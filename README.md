@@ -5,7 +5,7 @@
 > **Новое: Hivo Max** — несколько аккаунтов Max в одном окне на базе web.max.ru, вход сохраняется после
 > перезагрузки, без доступа к файлам и папкам на диске, со спящим режимом и облачными обновлениями.
 > Установщик — в [Releases](https://github.com/chvdbhcx-del/maxpatcher/releases) (`hivomax-v…`).
-> Исходники — `max/` в alltginone, сборка и подписанные выпуски — `.github/workflows/hivomax.yml`.
+> Исходники — папка [`hivomax/`](hivomax/README.md), сборка и подписанные выпуски — `.github/workflows/hivomax.yml`.
 
 Неофициальные PowerShell-скрипты для десктопного мессенджера Max под Windows. Они делают **копию** Max и запускают её в изоляции.
 

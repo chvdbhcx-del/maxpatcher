@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Демо</title>
+<style>
+  :root { --bg:#fff; --side:#fff; --fg:#111; --mut:#8b8f96; --line:#ececef; --sel:#f2f3f5; --me:#e9f3ff; --chatbg:#eef1f5; --acc:#3a7bd5; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17181b; --side:#1d1e22; --fg:#f1f2f4; --mut:#8e939b; --line:#2a2c31; --sel:#26282d; --me:#24344d; --chatbg:#121316; --acc:#6aa4ff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; height:100vh; display:flex; font:14px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  aside { width:330px; flex:none; background:var(--side); border-right:1px solid var(--line); display:flex; flex-direction:column; }
+  .search { margin:12px; padding:9px 14px; border-radius:20px; background:var(--sel); color:var(--mut); }
+  .chat { display:flex; gap:12px; padding:9px 12px; margin:0 6px; border-radius:12px; cursor:default; }
+  .chat.on { background:var(--sel); }
+  .av { flex:none; width:46px; height:46px; border-radius:50%; display:grid; place-items:center; color:#fff; font-weight:600; }
+  .mid { flex:1; min-width:0; }
+  .row { display:flex; justify-content:space-between; gap:8px; }
+  .nm { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tm { color:var(--mut); font-size:12px; flex:none; }
+  .msg { color:var(--mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cnt { flex:none; min-width:20px; padding:0 6px; height:20px; border-radius:10px; background:var(--acc); color:#fff; font-size:12px; line-height:20px; text-align:center; }
+  main { flex:1; display:flex; flex-direction:column; background:var(--chatbg); }
+  header { height:58px; display:flex; align-items:center; gap:12px; padding:0 18px; background:var(--side); border-bottom:1px solid var(--line); }
+  header .av { width:38px; height:38px; }
+  header small { display:block; color:var(--mut); font-size:12px; }
+  .msgs { flex:1; padding:20px 8%; display:flex; flex-direction:column; justify-content:flex-end; gap:6px; }
+  .b { max-width:60%; padding:8px 12px 6px; border-radius:16px; background:var(--side); box-shadow:0 1px 1px rgba(0,0,0,.05); }
+  .b.me { align-self:flex-end; background:var(--me); }
+  .b i { display:block; text-align:right; font-style:normal; font-size:11px; color:var(--mut); }
+  footer { margin:0 8% 16px; padding:12px 16px; border-radius:22px; background:var(--side); color:var(--mut); }
+  .demo { position:fixed; right:12px; top:12px; padding:3px 9px; border-radius:8px; background:rgba(0,0,0,.55); color:#fff; font-size:11px; }
+</style>
+</head>
+<body>
+<aside><div class="search">Поиск</div><div id="list"></div></aside>
+<main>
+  <header id="head"></header>
+  <div class="msgs" id="msgs"></div>
+  <footer>Сообщение</footer>
+</main>
+<div class="demo">демо-данные</div>
+<script src="demo.js"></script>
+</body>
+</html>

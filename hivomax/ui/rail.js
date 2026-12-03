@@ -1,0 +1,144 @@
+// Account rail (Web A folders sidebar look, as in Hivogram). Talks to the app only via IPC;
+// the Max pages themselves are native webviews to the right of it.
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+
+const list = document.getElementById('list');
+const pill = document.getElementById('pill');
+const upd = document.getElementById('update');
+const settingsBtn = document.getElementById('settings');
+let snap = { accounts: [], active: null, panel_open: false };
+let dragId = null;
+
+document.querySelector('#add .f-icon').innerHTML = hvIcon('plus');
+upd.querySelector('.f-icon').innerHTML = hvIcon('up');
+settingsBtn.querySelector('.f-icon').innerHTML = hvIcon('gear');
+document.querySelectorAll('.ripple').forEach(hvRipple);
+
+function fmtTime(sec) {
+  if (!sec) return '';
+  const d = new Date(sec * 1000);
+  return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+
+function tile(a) {
+  const b = document.createElement('button');
+  b.className = 'folder acct ripple';
+  b.dataset.id = a.id;
+  b.draggable = true;
+  const av = document.createElement('span');
+  av.className = 'avatar';
+  av.style.setProperty('--c', a.color);
+  av.textContent = hvInitials(a.name);
+  const icon = document.createElement('span');
+  icon.className = 'f-icon';
+  icon.append(av);
+  const title = document.createElement('span');
+  title.className = 'f-title';
+  title.textContent = a.name;
+  b.append(icon, title);
+  hvRipple(b);
+  b.addEventListener('click', () => invoke('account_select', { id: b.dataset.id }));
+  b.addEventListener('contextmenu', (e) => { e.preventDefault(); invoke('account_menu', { id: b.dataset.id }); });
+  b.addEventListener('dragstart', (e) => { dragId = b.dataset.id; b.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+  b.addEventListener('dragend', () => { dragId = null; b.classList.remove('dragging'); clearOver(); });
+  b.addEventListener('dragover', (e) => {
+    if (!dragId || dragId === b.dataset.id) return;
+    e.preventDefault();
+    clearOver();
+    const r = b.getBoundingClientRect();
+    b.classList.add(e.clientY > r.top + r.height / 2 ? 'over-after' : 'over');
+  });
+  b.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if (!dragId) return;
+    const ids = snap.accounts.map((x) => x.id).filter((x) => x !== dragId);
+    let to = ids.indexOf(b.dataset.id);
+    if (b.classList.contains('over-after')) to += 1;
+    clearOver();
+    invoke('account_move', { id: dragId, to });
+  });
+  return b;
+}
+
+function clearOver() { list.querySelectorAll('.over, .over-after').forEach((x) => x.classList.remove('over', 'over-after')); }
+
+function update(b, a) {
+  b.classList.toggle('active', a.id === snap.active && !snap.panel_open);
+  b.classList.toggle('asleep', a.asleep && !a.checking);
+  b.classList.toggle('checking', a.checking);
+  b.querySelector('.avatar').style.setProperty('--c', a.color);
+  b.querySelector('.avatar').firstChild.nodeValue = hvInitials(a.name);
+  b.querySelector('.f-title').textContent = a.name;
+  const state = a.checking ? 'Проверяется…' : a.asleep ? `Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}` : '';
+  b.title = [a.name, a.unread ? `${a.unread} непрочитанных` : '', state, 'Правый клик — меню, перетащите для порядка'].filter(Boolean).join('\n');
+  const icon = b.querySelector('.f-icon');
+  let badge = icon.querySelector('.badge');
+  if (a.unread) {
+    if (!badge) { badge = document.createElement('span'); badge.className = 'badge'; icon.append(badge); }
+    badge.textContent = a.unread > 99 ? '99+' : String(a.unread);
+  } else badge?.remove();
+  let moon = icon.querySelector('.mark.moon');
+  if (a.asleep && !a.checking) {
+    if (!moon) { moon = document.createElement('span'); moon.className = 'mark moon'; moon.innerHTML = hvIcon('moon'); icon.append(moon); }
+  } else moon?.remove();
+  let pin = icon.querySelector('.mark.pin');
+  if (a.keep_awake) {
+    if (!pin) { pin = document.createElement('span'); pin.className = 'mark pin'; pin.innerHTML = hvIcon('bolt'); icon.append(pin); }
+  } else pin?.remove();
+}
+
+function render() {
+  // keep existing tiles (no re-animation), add new, drop removed, reorder
+  const have = new Map([...list.querySelectorAll('.acct')].map((el) => [el.dataset.id, el]));
+  let prev = pill;
+  for (const a of snap.accounts) {
+    let b = have.get(a.id);
+    if (!b) b = tile(a);
+    have.delete(a.id);
+    if (prev.nextSibling !== b) prev.after(b);
+    update(b, a);
+    prev = b;
+  }
+  have.forEach((el) => el.remove());
+  settingsBtn.classList.toggle('active', snap.panel_open);
+  const u = snap.update;
+  upd.hidden = !u;
+  if (u) upd.title = `Обновить до ${u.version} (сборка ${u.build})`;
+  movePill();
+}
+
+function movePill() {
+  const act = list.querySelector('.acct.active');
+  if (!act) { pill.classList.remove('on'); return; }
+  pill.style.height = act.offsetHeight + 'px';
+  pill.style.transform = `translateY(${act.offsetTop}px)`;
+  pill.classList.add('on');
+}
+
+document.getElementById('add').addEventListener('click', () => invoke('account_add').catch((e) => alert(e)));
+settingsBtn.addEventListener('click', () => invoke(snap.panel_open ? 'panel_close' : 'panel_open', {}));
+upd.addEventListener('click', async () => {
+  const u = snap.update;
+  if (!u || !confirm(`Установить Hivo Max ${u.version} (сборка ${u.build})?\n\nПриложение закроется и откроется снова. Входы в аккаунты сохранятся.`)) return;
+  upd.disabled = true;
+  try { await invoke('update_install'); } catch (e) { alert('Обновление не установлено: ' + e); }
+  upd.disabled = false;
+});
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('resize', movePill);
+
+listen('state', (e) => { snap = e.payload; render(); });
+listen('notice', (e) => { if (!snap.panel_open) alert(e.payload); });
+listen('menu', async ({ payload: { action, id } }) => {
+  const a = snap.accounts.find((x) => x.id === id);
+  if (action === 'remove' && a && confirm(`Удалить «${a.name}»?\n\nВход в Max на этом компьютере для него будет удалён (куки и данные профиля). Сам аккаунт Max не удаляется.`)) {
+    await invoke('account_remove', { id });
+  }
+});
+
+invoke('state_get').then((s) => {
+  snap = s;
+  render();
+  if (!snap.accounts.length) invoke('account_add');
+});
