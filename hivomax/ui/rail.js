@@ -67,7 +67,7 @@ function tile(a) {
 
 function clearOver() { list.querySelectorAll('.over, .over-after').forEach((x) => x.classList.remove('over', 'over-after')); }
 
-function update(b, a) {
+function update(b, a, i) {
   b.classList.toggle('active', a.id === snap.active && !snap.panel_open);
   b.classList.toggle('asleep', a.asleep && !a.checking);
   b.classList.toggle('checking', a.checking);
@@ -79,6 +79,8 @@ function update(b, a) {
   const state = a.checking ? 'Проверяется…' : a.asleep ? `Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}` : '';
   b.title = [a.name, a.unread ? `${a.unread} непрочитанных` : '', state, 'Правый клик — меню, перетащите для порядка', 'Alt+↑/↓ — изменить порядок'].filter(Boolean).join('\n');
   b.setAttribute('aria-selected', String(b.classList.contains('active')));
+  b.setAttribute('aria-posinset', String(i + 1));
+  b.setAttribute('aria-setsize', String(snap.accounts.length));
   b.setAttribute('aria-label', [a.name, a.unread ? `${a.unread} непрочитанных` : '', a.checking ? 'проверяется' : a.asleep ? 'спит' : '', a.keep_awake && snap.settings?.sleep ? 'не усыплять' : ''].filter(Boolean).join(', '));
   const icon = b.querySelector('.f-icon');
   let badge = icon.querySelector('.badge');
@@ -102,12 +104,12 @@ function render() {
   const focused = document.activeElement;
   const have = new Map([...list.querySelectorAll('.acct')].map((el) => [el.dataset.id, el]));
   let prev = pill;
-  for (const a of snap.accounts) {
+  for (const [i, a] of snap.accounts.entries()) {
     let b = have.get(a.id);
     if (!b) b = tile(a);
     have.delete(a.id);
     if (prev.nextSibling !== b) prev.after(b);
-    update(b, a);
+    update(b, a, i);
     prev = b;
   }
   have.forEach((el) => el.remove());

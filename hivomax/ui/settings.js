@@ -19,16 +19,22 @@ function enter() {
   page.classList.remove('enter');
   void page.offsetWidth;
   page.classList.add('enter');
+  // give the scroller focus so PageDown/Space/End/arrows scroll at once (focus-account focuses the name field instead)
+  if (!focusId) page.focus({ preventScroll: true });
+}
+
+// announce through a live region that stays in the tree; clearing first repeats identical messages
+function announce(text) {
+  const sr = $('#sr');
+  sr.textContent = '';
+  requestAnimationFrame(() => { sr.textContent = text; });
 }
 
 function toast(text) {
   const t = $('#toast');
   t.textContent = text;
   t.hidden = false;
-  // announce through a live region that stays in the tree; clearing first repeats identical messages
-  const sr = $('#sr');
-  sr.textContent = '';
-  requestAnimationFrame(() => { sr.textContent = text; });
+  announce(text);
   t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
   clearTimeout(toast.t);
   toast.t = setTimeout(() => { t.hidden = true; }, 4000);
@@ -87,7 +93,9 @@ function move(id, d) {
   const i = snap.accounts.findIndex((x) => x.id === id);
   const to = i + d;
   if (to < 0 || to >= snap.accounts.length) return;
-  invoke('account_move', { id, to });
+  const a = snap.accounts[i];
+  const n = snap.accounts.length;
+  invoke('account_move', { id, to }).then(() => announce(`«${a.name}»: ${to + 1}-е место из ${n}`), () => {});
 }
 
 function renderAccounts() {
@@ -215,10 +223,16 @@ function checkDone() {
   checkTimer = 0;
   $('#check').textContent = 'Проверить';
   $('#check').removeAttribute('aria-busy');
-  $('#check').disabled = installBusy;
+  setBusyLock($('#check'), installBusy);
+}
+// Busy buttons use aria-disabled, not disabled: a disabled button drops keyboard focus,
+// and then the 'Проверяем…' label is never read and focus does not come back.
+function setBusyLock(btn, on) {
+  if (on) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');
 }
 $('#check').addEventListener('click', () => {
-  $('#check').disabled = true;
+  if (checkTimer || installBusy) return;
+  setBusyLock($('#check'), true);
   $('#check').setAttribute('aria-busy', 'true');
   $('#check').textContent = 'Проверяем…';
   checkTimer = setTimeout(checkDone, 20000);
@@ -229,10 +243,10 @@ let installBusy = false;
 function setInstallBusy(on) {
   installBusy = !!on;
   const btn = $('#install');
-  btn.disabled = installBusy;
+  setBusyLock(btn, installBusy);
   btn.textContent = installBusy ? 'Скачивается…' : 'Обновить';
   if (installBusy) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
-  $('#check').disabled = installBusy || !!checkTimer;
+  setBusyLock($('#check'), installBusy || !!checkTimer);
 }
 $('#install').addEventListener('click', async () => {
   if (!snap.update || installBusy) return;

@@ -22,6 +22,7 @@ window.HV_ICONS = {
 window.hvIcon = (name, cls = 'icon') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${window.HV_ICONS[name] || ''}</svg>`;
 // Web A-style ripple on press
 window.hvRipple = (el) => el.addEventListener('pointerdown', (e) => {
+  if (el.getAttribute('aria-disabled') === 'true') return;
   const r = el.getBoundingClientRect();
   const d = Math.max(r.width, r.height);
   const w = document.createElement('span');

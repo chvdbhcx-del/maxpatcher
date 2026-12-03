@@ -7,6 +7,7 @@ body { background: var(--color-background-secondary); color: var(--color-text); 
   transition: background var(--duration-state); }
 .round:hover { background: var(--color-background-secondary); }
 .page { flex: 1; overflow-y: auto; padding: 1.25rem 1rem 4.5rem; }
+.page:focus { outline: none; }
 .page > * { max-width: 44rem; margin-left: auto; margin-right: auto; }
 .page.enter .card { animation: slide-up var(--duration-slide) var(--ease-slide) both; animation-delay: calc(var(--i) * 40ms); }
 .card { background: var(--color-background); border-radius: var(--border-radius-default); padding: 0.5rem 0 0.5rem; margin-bottom: 0.75rem;
@@ -61,12 +62,12 @@ select:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--c
 .btn:active { transform: scale(0.97); }
 .btn.ghost { color: var(--color-primary-text); background: var(--color-primary-tint); }
 .btn.ghost:hover { background: rgba(247, 137, 31, 0.2); }
-.btn:disabled { opacity: 0.55; cursor: default; transform: none; }
-.btn:disabled:hover { background: var(--color-primary); }
-.btn.ghost:disabled:hover { background: var(--color-primary-tint); }
+.btn:is(:disabled, [aria-disabled="true"]) { opacity: 0.55; cursor: default; transform: none; }
+.btn:is(:disabled, [aria-disabled="true"]):hover { background: var(--color-primary); }
+.btn.ghost:is(:disabled, [aria-disabled="true"]):hover { background: var(--color-primary-tint); }
 /* busy (work in progress) stays readable; plain disabled keeps the faded look */
-.btn[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
-.btn.ghost[aria-busy="true"]:disabled, .btn.ghost[aria-busy="true"]:disabled:hover { color: var(--color-text-secondary); background: var(--color-background-secondary); }
+.btn[aria-busy="true"]:is(:disabled, [aria-disabled="true"]) { opacity: 1; cursor: progress; }
+.btn.ghost[aria-busy="true"]:is(:disabled, [aria-disabled="true"]), .btn.ghost[aria-busy="true"]:is(:disabled, [aria-disabled="true"]):hover { color: var(--color-text-secondary); background: var(--color-background-secondary); }
 
 /* account rows */
 .acc { display: flex; align-items: center; gap: 0.875rem; padding: 0.5rem 1rem 0.5rem 1.5rem; animation: slide-up var(--duration-slide) var(--ease-slide);
@@ -80,7 +81,7 @@ select:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--c
 .acc .mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
 .acc .name { width: 100%; box-sizing: border-box; text-overflow: ellipsis; font: inherit; font-size: 0.9375rem; font-weight: 500; color: var(--color-text); background: transparent; border: 1px solid transparent;
   border-radius: 0.5rem; padding: 0.25rem 0.375rem; margin-left: -0.375rem; outline: none; transition: border-color var(--duration-state), background var(--duration-state); }
-.acc .name:hover { border-color: var(--color-borders); }
+.acc .name:hover { border-color: var(--color-control-off); }
 .acc .name:focus { border-color: var(--color-primary); background: var(--color-background); box-shadow: 0 0 0 3px var(--color-primary-tint); }
 .acc .st { font-size: 0.8125rem; color: var(--color-text-secondary); }
 .acc .st .dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; margin-right: 0.375rem; background: var(--color-success); vertical-align: 0.05rem; }
