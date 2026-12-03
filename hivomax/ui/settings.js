@@ -89,7 +89,11 @@ function move(id, d) {
 function renderAccounts() {
   const box = $('#accounts');
   const have = new Map([...box.children].map((el) => [el.dataset.id, el]));
+  const f = document.activeElement;
+  const rows = [...box.children];
+  const fi = rows.findIndex((el) => el.contains(f));
   let prev = null;
+  const last = snap.accounts.length - 1;
   snap.accounts.forEach((a, i) => {
     let row = have.get(a.id);
     if (!row) row = accountRow(a);
@@ -97,7 +101,9 @@ function renderAccounts() {
     if (prev ? prev.nextSibling !== row : box.firstChild !== row) (prev ? prev.after(row) : box.prepend(row));
     prev = row;
     row.querySelector('.av').style.setProperty('--c', a.color);
-    row.querySelector('.ini').textContent = hvInitials(a.name);
+    const ini = hvInitials(a.name);
+    row.querySelector('.ini').textContent = ini;
+    row.querySelector('.av').dataset.len = ini.length;
     row.querySelector('input[type=color]').value = a.color;
     const name = row.querySelector('.name');
     if (document.activeElement !== name) name.value = a.name;
@@ -108,9 +114,18 @@ function renderAccounts() {
     row.querySelector('.keep').classList.toggle('on', a.keep_awake);
     row.querySelector('.keep').title = a.keep_awake ? 'Не усыплять: включено' : 'Не усыплять';
     row.querySelector('.keep').setAttribute('aria-pressed', String(a.keep_awake));
-    row.querySelector('.up').disabled = i === 0;
-    row.querySelector('.dn').disabled = i === snap.accounts.length - 1;
+    const up = row.querySelector('.up'), dn = row.querySelector('.dn');
+    up.disabled = i === 0;
+    dn.disabled = i === last;
+    // keep keyboard focus inside the row when its arrow button becomes disabled
+    if (f === dn && dn.disabled && !up.disabled) up.focus();
+    if (f === up && up.disabled && !dn.disabled) dn.focus();
   });
+  if (fi >= 0 && have.has(rows[fi].dataset.id)) {
+    const left = [...box.children].filter((el) => !have.has(el.dataset.id));
+    const next = left[fi] || left[fi - 1];
+    (next ? next.querySelector('.rm') : $('#add')).focus();
+  }
   have.forEach((el) => el.remove());
 }
 
@@ -122,9 +137,9 @@ function renderSettings() {
   });
   document.querySelectorAll('input[name=files]').forEach((r) => { r.checked = r.value === s.files; });
   document.querySelectorAll('.dep').forEach((d) => { d.classList.toggle('off', !s[d.dataset.dep]); d.inert = !s[d.dataset.dep]; });
-  $('#ver').textContent = `Hivo Max ${snap.version} · сборка ${snap.build}`;
+  $('#ver').textContent = `Hivo Max ${snap.version} · сборка\u00a0${snap.build}`;
   $('#install').hidden = !snap.update;
-  if (snap.update) $('#updState').textContent = `Доступна версия ${snap.update.version} (сборка ${snap.update.build})`;
+  if (snap.update) $('#updState').textContent = `Доступна версия ${snap.update.version} · сборка\u00a0${snap.update.build}`;
 }
 
 function applyFocus() {

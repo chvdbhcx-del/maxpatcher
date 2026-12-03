@@ -32,5 +32,7 @@ window.hvRipple = (el) => el.addEventListener('pointerdown', (e) => {
 });
 window.hvInitials = (name) => {
   const p = String(name).trim().split(/\s+/).filter(Boolean);
+  // "Аккаунт 12" -> "А12", so numbered accounts stay distinguishable
+  if (p.length > 1 && /^\d+$/.test(p[1])) return (p[0][0] + p[1].slice(0, 2)).toUpperCase();
   return (p.length > 1 ? p[0][0] + p[1][0] : (p[0] || '?').slice(0, 2)).toUpperCase();
 };

@@ -35,6 +35,7 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
   font-size: 0.9375rem; font-weight: 600; color: #fff; letter-spacing: 0.02em;
   background: linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.08)), var(--c);
   transition: filter var(--duration-slide) var(--ease-standard), box-shadow var(--duration-state); }
+.avatar[data-len="3"] { font-size: 0.8125rem; letter-spacing: 0; }
 .folder.active .avatar { box-shadow: 0 0 0 2px var(--rail-bg), 0 0 0 4px var(--color-primary); }
 .acct.asleep .avatar { filter: saturate(0.35) brightness(0.7); }
 .acct.checking .avatar::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid transparent;

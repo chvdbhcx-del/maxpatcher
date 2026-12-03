@@ -32,6 +32,7 @@ function tile(a) {
   av.setAttribute('aria-hidden', 'true');
   av.style.setProperty('--c', a.color);
   av.textContent = hvInitials(a.name);
+  av.dataset.len = av.textContent.length;
   const icon = document.createElement('span');
   icon.className = 'f-icon';
   icon.append(av);
@@ -71,7 +72,9 @@ function update(b, a) {
   b.classList.toggle('asleep', a.asleep && !a.checking);
   b.classList.toggle('checking', a.checking);
   b.querySelector('.avatar').style.setProperty('--c', a.color);
-  b.querySelector('.avatar').firstChild.nodeValue = hvInitials(a.name);
+  const ini = hvInitials(a.name);
+  b.querySelector('.avatar').firstChild.nodeValue = ini;
+  b.querySelector('.avatar').dataset.len = ini.length;
   b.querySelector('.f-title').textContent = a.name;
   const state = a.checking ? 'Проверяется…' : a.asleep ? `Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}` : '';
   b.title = [a.name, a.unread ? `${a.unread} непрочитанных` : '', state, 'Правый клик — меню, перетащите для порядка'].filter(Boolean).join('\n');
