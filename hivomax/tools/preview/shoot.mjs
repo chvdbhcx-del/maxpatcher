@@ -18,6 +18,9 @@ const ALL = {
   'install-busy': { s: 'settings-update', scheme: 'dark', click: 'pane:#install' },
   'rail-install-busy': { s: 'main-update', scheme: 'light', click: 'rail:#update' },
   'check-busy': { s: 'settings', scheme: 'light', scroll: 9999, click: 'pane:#check' },
+  'settings-allremoved': { s: 'settings-one', scheme: 'light', click: 'pane:.acc .rm' },
+  'settings-one': { s: 'settings-one', scheme: 'dark' },
+  'longname-small': { s: 'settings-longname', scheme: 'dark', w: 600, h: 440 },
   'sleep-off': { s: 'settings-nosleep', scheme: 'dark' },
 };
 const pick = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(ALL);

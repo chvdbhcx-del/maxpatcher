@@ -1,7 +1,7 @@
 // Account rail (Web A folders sidebar look, as in Hivogram). Talks to the app only via IPC;
 // the Max pages themselves are native webviews to the right of it.
 const { invoke } = window.__TAURI__.core;
-const { listen } = window.__TAURI__.event;
+const { listen, emit } = window.__TAURI__.event;
 
 const list = document.getElementById('list');
 const pill = document.getElementById('pill');
@@ -118,7 +118,7 @@ function render() {
   settingsBtn.setAttribute('aria-pressed', String(snap.panel_open));
   const u = snap.update;
   upd.hidden = !u;
-  if (u) upd.title = `Обновить до ${u.version} (сборка ${u.build})`;
+  if (u && !installBusy) upd.title = `Обновить до ${u.version} (сборка ${u.build})`;
   movePill();
 }
 
@@ -157,25 +157,32 @@ list.addEventListener('keydown', (e) => {
 
 document.getElementById('add').addEventListener('click', () => invoke('account_add').catch((e) => alert(e)));
 settingsBtn.addEventListener('click', () => invoke(snap.panel_open ? 'panel_close' : 'panel_open', {}));
+// The download state is shared with the settings page through the 'install-busy' event,
+// so both controls agree and the update cannot be started twice.
+let installBusy = false;
+function setInstallBusy(on) {
+  installBusy = !!on;
+  upd.disabled = installBusy;
+  upd.querySelector('.f-title').textContent = installBusy ? 'Загрузка…' : 'Обновить';
+  if (installBusy) upd.setAttribute('aria-busy', 'true'); else upd.removeAttribute('aria-busy');
+  upd.title = installBusy ? 'Скачивается обновление…'
+    : snap.update ? `Обновить до ${snap.update.version} (сборка ${snap.update.build})` : '';
+}
 upd.addEventListener('click', async () => {
   const u = snap.update;
-  if (!u || !confirm(`Установить Hivo Max ${u.version} (сборка ${u.build})?\n\nПриложение закроется и откроется снова. Входы в аккаунты сохранятся.`)) return;
-  const label = upd.querySelector('.f-title'), was = upd.title;
-  upd.disabled = true;
-  label.textContent = 'Загрузка…';
-  upd.setAttribute('aria-busy', 'true');
-  upd.title = 'Скачивается обновление…';
+  if (installBusy || !u || !confirm(`Установить Hivo Max ${u.version} (сборка ${u.build})?\n\nПриложение закроется и откроется снова. Входы в аккаунты сохранятся.`)) return;
+  setInstallBusy(true);
+  emit('install-busy', true);
   try { await invoke('update_install'); } catch (e) { alert('Обновление не установлено: ' + e); } finally {
-    label.textContent = 'Обновить';
-    upd.removeAttribute('aria-busy');
-    upd.title = snap.update ? `Обновить до ${snap.update.version} (сборка ${snap.update.build})` : was;
-    upd.disabled = false;
+    setInstallBusy(false);
+    emit('install-busy', false);
   }
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('resize', movePill);
 
 listen('state', (e) => { snap = e.payload; render(); });
+listen('install-busy', (e) => setInstallBusy(e.payload));
 listen('notice', (e) => { if (!snap.panel_open) alert(e.payload); });
 listen('menu', async ({ payload: { action, id } }) => {
   const a = snap.accounts.find((x) => x.id === id);

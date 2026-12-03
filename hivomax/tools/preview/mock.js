@@ -14,8 +14,9 @@
     ];
     let accounts = base.map((a) => ({ unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0, ...a }));
     if (scen === 'many') for (let i = 6; i <= 16; i++) accounts.push({ id: 'a' + i, name: 'Аккаунт ' + i, color: ['#00a7b5', '#d1499b', '#8a6a4f'][i % 3], unread: i % 4 ? 0 : i, asleep: i % 2 === 0, checking: false, keep_awake: false, checked_at: now - 900 });
-    if (scen === 'one') accounts = [accounts[0]];
+    if (/one\b/.test(scen)) accounts = [accounts[0]];
     if (scen === 'empty') accounts = [];
+    if (/longname/.test(scen)) accounts[0].name = 'Очень длинное название аккаунта для теста';
     top.__HV = {
       listeners: [],
       state: {
@@ -44,6 +45,6 @@
   };
   window.__TAURI__ = {
     core: { invoke: async (cmd, args = {}) => { H().log.push(cmd); const f = cmds[cmd]; const r = f ? f(args) : null; if (cmd !== 'state_get') setTimeout(() => H().push(), 0); return r; } },
-    event: { listen: async (ev, cb) => { H().listeners.push({ ev, cb }); return () => {}; } },
+    event: { listen: async (ev, cb) => { H().listeners.push({ ev, cb }); return () => {}; }, emit: async (ev, p) => { H().emit(ev, p); } },
   };
 })();

@@ -1,7 +1,7 @@
 // Settings panel: shared settings for all accounts and the account list. Local page with IPC,
 // shown in place of the Max page while open.
 const { invoke } = window.__TAURI__.core;
-const { listen } = window.__TAURI__.event;
+const { listen, emit } = window.__TAURI__.event;
 
 let snap = null;
 let focusId = (location.hash.match(/account=([0-9a-f]+)/) || [])[1] || null;
@@ -48,7 +48,7 @@ function accountRow(a) {
   row.innerHTML = `
     <label class="av" title="Цвет"><span class="ini"></span><input type="color" aria-label="Цвет аккаунта"></label>
     <div class="mid"><input class="name" aria-label="Имя аккаунта" maxlength="40" spellcheck="false"><span class="st"></span></div>
-    <span class="unread" hidden></span>
+    <span class="unread" role="img" hidden></span>
     <div class="tools">
       <button class="keep" title="Не усыплять">${hvIcon('bolt')}</button>
       <button class="rl" title="Перезагрузить">${hvIcon('reload')}</button>
@@ -111,12 +111,18 @@ function renderAccounts() {
     const u = row.querySelector('.unread');
     u.hidden = !a.unread;
     u.textContent = a.unread > 99 ? '99+' : a.unread;
+    u.setAttribute('aria-label', `Непрочитанных: ${a.unread}`);
     row.classList.toggle('asleep', a.asleep && !a.checking);
     const keep = row.querySelector('.keep');
     keep.classList.toggle('on', a.keep_awake);
     keep.disabled = !snap.settings.sleep;
     keep.title = !snap.settings.sleep ? 'Спящий режим выключен' : a.keep_awake ? 'Не усыплять: включено' : 'Не усыплять';
     keep.setAttribute('aria-pressed', String(a.keep_awake));
+    keep.setAttribute('aria-label', `Не усыплять «${a.name}»`);
+    row.querySelector('.rl').setAttribute('aria-label', `Перезагрузить «${a.name}»`);
+    row.querySelector('.up').setAttribute('aria-label', `Переместить «${a.name}» выше`);
+    row.querySelector('.dn').setAttribute('aria-label', `Переместить «${a.name}» ниже`);
+    row.querySelector('.rm').setAttribute('aria-label', `Удалить «${a.name}»`);
     const up = row.querySelector('.up'), dn = row.querySelector('.dn');
     up.disabled = i === 0;
     dn.disabled = i === last;
@@ -130,6 +136,8 @@ function renderAccounts() {
     (next ? next.querySelector('.rm') : $('#add')).focus();
   }
   have.forEach((el) => el.remove());
+  $('#noAcc').hidden = snap.accounts.length > 0;
+  $('#orderHint').hidden = snap.accounts.length < 2;
 }
 
 function renderSettings() {
@@ -186,7 +194,12 @@ document.addEventListener('keydown', (e) => {
   invoke('panel_close');
 });
 $('#add').addEventListener('click', () => invoke('account_add').catch((e) => toast(String(e))));
-$('#checkNow').addEventListener('click', () => { invoke('check_sleeping_now'); toast('Спящие аккаунты проверяются'); });
+$('#checkNow').addEventListener('click', () => {
+  const n = snap.accounts.filter((a) => a.asleep && !a.checking).length;
+  if (!n) return toast('Сейчас нет спящих аккаунтов');
+  invoke('check_sleeping_now');
+  toast(n === 1 ? 'Проверяем 1 спящий аккаунт' : `Проверяем спящие аккаунты: ${n}`);
+});
 $('#downloads').addEventListener('click', () => invoke('downloads_open'));
 let checkTimer = 0;
 function checkDone() {
@@ -194,7 +207,7 @@ function checkDone() {
   clearTimeout(checkTimer);
   checkTimer = 0;
   $('#check').textContent = 'Проверить';
-  $('#check').disabled = false;
+  $('#check').disabled = installBusy;
 }
 $('#check').addEventListener('click', () => {
   $('#check').disabled = true;
@@ -202,21 +215,29 @@ $('#check').addEventListener('click', () => {
   checkTimer = setTimeout(checkDone, 20000);
   invoke('update_check').catch((e) => { checkDone(); toast(String(e)); });
 });
-$('#install').addEventListener('click', async () => {
-  if (!snap.update) return;
+// Shared with the rail's update tile through the 'install-busy' event.
+let installBusy = false;
+function setInstallBusy(on) {
+  installBusy = !!on;
   const btn = $('#install');
-  btn.disabled = true;
-  $('#check').disabled = true;
-  btn.textContent = 'Скачивается…';
+  btn.disabled = installBusy;
+  btn.textContent = installBusy ? 'Скачивается…' : 'Обновить';
+  if (installBusy) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
+  $('#check').disabled = installBusy || !!checkTimer;
+}
+$('#install').addEventListener('click', async () => {
+  if (!snap.update || installBusy) return;
+  setInstallBusy(true);
+  emit('install-busy', true);
   toast('Скачиваем и проверяем обновление…');
   try { await invoke('update_install'); } catch (e) { toast('Обновление не установлено: ' + e); } finally {
-    btn.textContent = 'Обновить';
-    btn.disabled = false;
-    if (!checkTimer) $('#check').disabled = false;
+    setInstallBusy(false);
+    emit('install-busy', false);
   }
 });
 
 listen('state', (e) => { snap = e.payload; render(); });
+listen('install-busy', (e) => setInstallBusy(e.payload));
 listen('notice', (e) => { checkDone(); toast(e.payload); });
 listen('opened', () => enter());
 listen('focus-account', (e) => { focusId = e.payload; enter(); applyFocus(); });
