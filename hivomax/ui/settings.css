@@ -23,7 +23,8 @@ label.row:hover, .row.link:hover { background: var(--color-background-secondary)
 .row .btn { flex: none; white-space: nowrap; }
 .row.link { color: var(--color-primary); font-weight: 500; font-size: 0.9375rem; }
 .row > span.ic { flex: none; display: flex; }
-.row .ic .icon { width: 1.375rem; height: 1.375rem; }
+.row .ic .icon { width: 1.25rem; height: 1.25rem; }
+.row.link, .row.radio { gap: 0.75rem; }
 .hint { margin: 0.25rem 0 0.5rem; padding: 0 1.5rem; color: var(--color-text-secondary); font-size: 0.8125rem; line-height: 1.35; }
 .foot { text-align: center; color: var(--color-text-secondary); font-size: 0.75rem; }
 .dep { transition: opacity var(--duration-slide) var(--ease-standard); }
@@ -92,6 +93,7 @@ select:focus { border-color: var(--color-primary); }
 .acc .tools .icon { width: 1.25rem; height: 1.25rem; }
 .unread { flex: none; min-width: 1.5rem; padding: 0.125rem 0.5rem; border-radius: 0.75rem; background: var(--color-primary); color: #fff;
   font-size: 0.75rem; font-weight: 600; text-align: center; animation: badge-pop var(--duration-slide) var(--ease-slide); }
+.acc.asleep .unread { background: var(--color-badge-muted); }
 
 .toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); max-width: 90%; padding: 0.75rem 1.125rem; border-radius: 0.75rem;
   background: rgba(0,0,0,.82); color: #fff; font-size: 0.875rem; box-shadow: 0 4px 16px rgba(0,0,0,.25); animation: slide-up var(--duration-slide) var(--ease-slide); }

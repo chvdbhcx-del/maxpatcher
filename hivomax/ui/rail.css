@@ -48,7 +48,7 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
   font-size: 0.6875rem; font-weight: 600; line-height: 1rem; text-align: center; color: #fff; background: var(--color-primary);
   box-shadow: 0 0 0 2px var(--rail-bg); animation: badge-pop var(--duration-slide) var(--ease-slide); }
 .badge.wide { right: -0.875rem; padding: 0.125rem 0.25rem; font-size: 0.625rem; }
-.acct.asleep .badge { background: #707579; }
+.acct.asleep .badge { background: var(--color-badge-muted); }
 .mark { position: absolute; z-index: 2; right: -0.3rem; bottom: -0.25rem; display: grid; place-items: center; width: 1.125rem; height: 1.125rem;
   border-radius: 50%; color: #fff; background: #5f6368; box-shadow: 0 0 0 2px var(--rail-bg); animation: pop-in var(--duration-slide) var(--ease-slide); }
 .mark .icon { width: 0.7rem; height: 0.7rem; stroke-width: 2.4; }

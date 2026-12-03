@@ -22,7 +22,7 @@
         accounts, active: accounts[0]?.id ?? null, panel_open: /settings/.test(scen),
         update: /update/.test(scen) ? { version: '0.1.4', build: 42 } : null,
         version: '0.1.3', build: 17,
-        settings: { sleep: true, keep_recent: 2, sleep_after_min: 10, check_every_min: 15, files: 'picker', notifications: true, zoom: 100, autostart: false },
+        settings: { sleep: !/nosleep/.test(scen), keep_recent: 2, sleep_after_min: 10, check_every_min: 15, files: 'picker', notifications: true, zoom: 100, autostart: false },
       },
       log: [],
       emit(ev, payload) { for (const l of this.listeners) if (l.ev === ev) try { l.cb({ payload }); } catch (e) { console.error(e); } },

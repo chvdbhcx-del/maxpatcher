@@ -16,6 +16,9 @@ const ALL = {
   'focus-rail-next': { s: 'many', scheme: 'dark', rail: ['Tab', 'ArrowDown'] },
   'focus-rail-end': { s: 'many', scheme: 'light', rail: ['Tab', 'End', 'Tab'] },
   'install-busy': { s: 'settings-update', scheme: 'dark', click: 'pane:#install' },
+  'rail-install-busy': { s: 'main-update', scheme: 'light', click: 'rail:#update' },
+  'check-busy': { s: 'settings', scheme: 'light', scroll: 9999, click: 'pane:#check' },
+  'sleep-off': { s: 'settings-nosleep', scheme: 'dark' },
 };
 const pick = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(ALL);
 const srv = await serve(); const port = srv.address().port;
@@ -24,7 +27,7 @@ for (const name of pick) {
   const c = ALL[name];
   const ctx = await browser.newContext({ viewport: { width: c.w || 1280, height: c.h || 820 }, colorScheme: c.scheme, deviceScaleFactor: 1, reducedMotion: 'reduce', locale: 'ru-RU' });
   const page = await ctx.newPage();
-  const errs = []; page.on('pageerror', (e) => errs.push(String(e))); page.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
+  page.on('dialog', (d) => d.accept()); const errs = []; page.on('pageerror', (e) => errs.push(String(e))); page.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
   await page.goto(`http://127.0.0.1:${port}/?s=${c.s}`); await page.waitForTimeout(700);
   if (c.scroll) await page.frameLocator('#pane').locator('#page').evaluate((el, y) => el.scrollTo(0, y), c.scroll);
   if (c.hover) { const [fr, sel] = c.hover.split(':'); await page.frameLocator('#' + fr).locator(sel).hover(); await page.waitForTimeout(400); }

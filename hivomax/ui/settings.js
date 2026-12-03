@@ -111,9 +111,12 @@ function renderAccounts() {
     const u = row.querySelector('.unread');
     u.hidden = !a.unread;
     u.textContent = a.unread > 99 ? '99+' : a.unread;
-    row.querySelector('.keep').classList.toggle('on', a.keep_awake);
-    row.querySelector('.keep').title = a.keep_awake ? 'Не усыплять: включено' : 'Не усыплять';
-    row.querySelector('.keep').setAttribute('aria-pressed', String(a.keep_awake));
+    row.classList.toggle('asleep', a.asleep && !a.checking);
+    const keep = row.querySelector('.keep');
+    keep.classList.toggle('on', a.keep_awake);
+    keep.disabled = !snap.settings.sleep;
+    keep.title = !snap.settings.sleep ? 'Спящий режим выключен' : a.keep_awake ? 'Не усыплять: включено' : 'Не усыплять';
+    keep.setAttribute('aria-pressed', String(a.keep_awake));
     const up = row.querySelector('.up'), dn = row.querySelector('.dn');
     up.disabled = i === 0;
     dn.disabled = i === last;
@@ -185,7 +188,20 @@ document.addEventListener('keydown', (e) => {
 $('#add').addEventListener('click', () => invoke('account_add').catch((e) => toast(String(e))));
 $('#checkNow').addEventListener('click', () => { invoke('check_sleeping_now'); toast('Спящие аккаунты проверяются'); });
 $('#downloads').addEventListener('click', () => invoke('downloads_open'));
-$('#check').addEventListener('click', () => { invoke('update_check'); toast('Проверяем обновления…'); });
+let checkTimer = 0;
+function checkDone() {
+  if (!checkTimer) return;
+  clearTimeout(checkTimer);
+  checkTimer = 0;
+  $('#check').textContent = 'Проверить';
+  $('#check').disabled = false;
+}
+$('#check').addEventListener('click', () => {
+  $('#check').disabled = true;
+  $('#check').textContent = 'Проверяем…';
+  checkTimer = setTimeout(checkDone, 20000);
+  invoke('update_check').catch((e) => { checkDone(); toast(String(e)); });
+});
 $('#install').addEventListener('click', async () => {
   if (!snap.update) return;
   const btn = $('#install');
@@ -196,12 +212,12 @@ $('#install').addEventListener('click', async () => {
   try { await invoke('update_install'); } catch (e) { toast('Обновление не установлено: ' + e); } finally {
     btn.textContent = 'Обновить';
     btn.disabled = false;
-    $('#check').disabled = false;
+    if (!checkTimer) $('#check').disabled = false;
   }
 });
 
 listen('state', (e) => { snap = e.payload; render(); });
-listen('notice', (e) => toast(e.payload));
+listen('notice', (e) => { checkDone(); toast(e.payload); });
 listen('opened', () => enter());
 listen('focus-account', (e) => { focusId = e.payload; enter(); applyFocus(); });
 

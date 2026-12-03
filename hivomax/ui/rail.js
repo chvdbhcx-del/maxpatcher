@@ -79,7 +79,7 @@ function update(b, a) {
   const state = a.checking ? 'Проверяется…' : a.asleep ? `Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}` : '';
   b.title = [a.name, a.unread ? `${a.unread} непрочитанных` : '', state, 'Правый клик — меню, перетащите для порядка'].filter(Boolean).join('\n');
   b.setAttribute('aria-selected', String(b.classList.contains('active')));
-  b.setAttribute('aria-label', [a.name, a.unread ? `${a.unread} непрочитанных` : '', a.checking ? 'проверяется' : a.asleep ? 'спит' : '', a.keep_awake ? 'не усыплять' : ''].filter(Boolean).join(', '));
+  b.setAttribute('aria-label', [a.name, a.unread ? `${a.unread} непрочитанных` : '', a.checking ? 'проверяется' : a.asleep ? 'спит' : '', a.keep_awake && snap.settings?.sleep ? 'не усыплять' : ''].filter(Boolean).join(', '));
   const icon = b.querySelector('.f-icon');
   let badge = icon.querySelector('.badge');
   if (a.unread) {
@@ -92,7 +92,7 @@ function update(b, a) {
     if (!moon) { moon = document.createElement('span'); moon.className = 'mark moon'; moon.setAttribute('aria-hidden', 'true'); moon.innerHTML = hvIcon('moon'); icon.append(moon); }
   } else moon?.remove();
   let pin = icon.querySelector('.mark.pin');
-  if (a.keep_awake) {
+  if (a.keep_awake && snap.settings?.sleep) {
     if (!pin) { pin = document.createElement('span'); pin.className = 'mark pin'; pin.setAttribute('aria-hidden', 'true'); pin.innerHTML = hvIcon('bolt'); icon.append(pin); }
   } else pin?.remove();
 }
@@ -160,9 +160,17 @@ settingsBtn.addEventListener('click', () => invoke(snap.panel_open ? 'panel_clos
 upd.addEventListener('click', async () => {
   const u = snap.update;
   if (!u || !confirm(`Установить Hivo Max ${u.version} (сборка ${u.build})?\n\nПриложение закроется и откроется снова. Входы в аккаунты сохранятся.`)) return;
+  const label = upd.querySelector('.f-title'), was = upd.title;
   upd.disabled = true;
-  try { await invoke('update_install'); } catch (e) { alert('Обновление не установлено: ' + e); }
-  upd.disabled = false;
+  label.textContent = 'Загрузка…';
+  upd.setAttribute('aria-busy', 'true');
+  upd.title = 'Скачивается обновление…';
+  try { await invoke('update_install'); } catch (e) { alert('Обновление не установлено: ' + e); } finally {
+    label.textContent = 'Обновить';
+    upd.removeAttribute('aria-busy');
+    upd.title = snap.update ? `Обновить до ${snap.update.version} (сборка ${snap.update.build})` : was;
+    upd.disabled = false;
+  }
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('resize', movePill);
