@@ -40,6 +40,7 @@
     account_remove: ({ id }) => { const s = H().state; s.accounts = s.accounts.filter((x) => x.id !== id); if (s.active === id) s.active = s.accounts[0]?.id ?? null; },
     account_add: () => { const s = H().state; const id = 'n' + s.accounts.length; s.accounts.push({ id, name: 'Аккаунт ' + (s.accounts.length + 1), color: '#00a7b5', unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0 }); s.active = id; s.panel_open = false; },
     settings_set: ({ settings }) => { H().state.settings = settings; },
+    update_install: () => new Promise(() => {}), // download in progress: never resolves in the preview
   };
   window.__TAURI__ = {
     core: { invoke: async (cmd, args = {}) => { H().log.push(cmd); const f = cmds[cmd]; const r = f ? f(args) : null; if (cmd !== 'state_get') setTimeout(() => H().push(), 0); return r; } },

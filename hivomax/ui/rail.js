@@ -107,6 +107,10 @@ function render() {
     prev = b;
   }
   have.forEach((el) => el.remove());
+  // roving tabindex: one Tab stop for the whole list (focused tile, else active, else first)
+  const tiles = [...list.querySelectorAll('.acct')];
+  const cur = tiles.find((t) => t === document.activeElement) || tiles.find((t) => t.dataset.id === snap.active) || tiles[0];
+  tiles.forEach((t) => { t.tabIndex = t === cur ? 0 : -1; });
   settingsBtn.classList.toggle('active', snap.panel_open);
   settingsBtn.setAttribute('aria-pressed', String(snap.panel_open));
   const u = snap.update;
@@ -131,6 +135,22 @@ function updateFade() {
   list.classList.toggle('more-above', list.scrollTop > 0);
 }
 list.addEventListener('scroll', updateFade, { passive: true });
+// arrows move focus only (manual activation: selecting would wake the account)
+list.addEventListener('keydown', (e) => {
+  const tiles = [...list.querySelectorAll('.acct')];
+  const i = tiles.indexOf(document.activeElement);
+  if (i < 0 || !tiles.length) return;
+  let j;
+  if (e.key === 'ArrowDown') j = (i + 1) % tiles.length;
+  else if (e.key === 'ArrowUp') j = (i - 1 + tiles.length) % tiles.length;
+  else if (e.key === 'Home') j = 0;
+  else if (e.key === 'End') j = tiles.length - 1;
+  else return;
+  e.preventDefault();
+  tiles.forEach((t) => { t.tabIndex = t === tiles[j] ? 0 : -1; });
+  tiles[j].focus();
+  tiles[j].scrollIntoView({ block: 'nearest' });
+});
 
 document.getElementById('add').addEventListener('click', () => invoke('account_add').catch((e) => alert(e)));
 settingsBtn.addEventListener('click', () => invoke(snap.panel_open ? 'panel_close' : 'panel_open', {}));

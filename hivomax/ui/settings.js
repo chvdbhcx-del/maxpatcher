@@ -173,10 +173,16 @@ $('#downloads').addEventListener('click', () => invoke('downloads_open'));
 $('#check').addEventListener('click', () => { invoke('update_check'); toast('Проверяем обновления…'); });
 $('#install').addEventListener('click', async () => {
   if (!snap.update) return;
-  $('#install').disabled = true;
+  const btn = $('#install');
+  btn.disabled = true;
+  $('#check').disabled = true;
+  btn.textContent = 'Скачивается…';
   toast('Скачиваем и проверяем обновление…');
-  try { await invoke('update_install'); } catch (e) { toast('Обновление не установлено: ' + e); }
-  $('#install').disabled = false;
+  try { await invoke('update_install'); } catch (e) { toast('Обновление не установлено: ' + e); } finally {
+    btn.textContent = 'Обновить';
+    btn.disabled = false;
+    $('#check').disabled = false;
+  }
 });
 
 listen('state', (e) => { snap = e.payload; render(); });

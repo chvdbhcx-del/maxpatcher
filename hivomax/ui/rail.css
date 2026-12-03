@@ -16,7 +16,7 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
 .folder:hover::before { opacity: 1; }
 .folder.acct.active::before { opacity: 0; }
 #settings.active::before { opacity: 1; background: rgba(255, 255, 255, 0.12); }
-.folder:focus-visible .f-icon { box-shadow: 0 0 0 2px var(--rail-bg), 0 0 0 4px rgba(255, 255, 255, 0.6); border-radius: 50%; }
+.folder:focus-visible::before, .folder.acct.active:focus-visible::before { opacity: 1; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.6); }
 .tabs.more-below { -webkit-mask-image: linear-gradient(#000 calc(100% - 1.5rem), transparent); mask-image: linear-gradient(#000 calc(100% - 1.5rem), transparent); }
 .tabs.more-above:not(.more-below) { -webkit-mask-image: linear-gradient(transparent, #000 1.5rem); mask-image: linear-gradient(transparent, #000 1.5rem); }
 .tabs.more-above.more-below { -webkit-mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent);
