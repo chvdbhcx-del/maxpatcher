@@ -24,10 +24,12 @@ function fmtTime(sec) {
 function tile(a) {
   const b = document.createElement('button');
   b.className = 'folder acct ripple';
+  b.setAttribute('role', 'tab');
   b.dataset.id = a.id;
   b.draggable = true;
   const av = document.createElement('span');
   av.className = 'avatar';
+  av.setAttribute('aria-hidden', 'true');
   av.style.setProperty('--c', a.color);
   av.textContent = hvInitials(a.name);
   const icon = document.createElement('span');
@@ -35,6 +37,7 @@ function tile(a) {
   icon.append(av);
   const title = document.createElement('span');
   title.className = 'f-title';
+  title.setAttribute('aria-hidden', 'true');
   title.textContent = a.name;
   b.append(icon, title);
   hvRipple(b);
@@ -72,19 +75,22 @@ function update(b, a) {
   b.querySelector('.f-title').textContent = a.name;
   const state = a.checking ? 'Проверяется…' : a.asleep ? `Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}` : '';
   b.title = [a.name, a.unread ? `${a.unread} непрочитанных` : '', state, 'Правый клик — меню, перетащите для порядка'].filter(Boolean).join('\n');
+  b.setAttribute('aria-selected', String(b.classList.contains('active')));
+  b.setAttribute('aria-label', [a.name, a.unread ? `${a.unread} непрочитанных` : '', a.checking ? 'проверяется' : a.asleep ? 'спит' : '', a.keep_awake ? 'не усыплять' : ''].filter(Boolean).join(', '));
   const icon = b.querySelector('.f-icon');
   let badge = icon.querySelector('.badge');
   if (a.unread) {
-    if (!badge) { badge = document.createElement('span'); badge.className = 'badge'; icon.append(badge); }
+    if (!badge) { badge = document.createElement('span'); badge.className = 'badge'; badge.setAttribute('aria-hidden', 'true'); icon.append(badge); }
+    badge.classList.toggle('wide', a.unread > 99);
     badge.textContent = a.unread > 99 ? '99+' : String(a.unread);
   } else badge?.remove();
   let moon = icon.querySelector('.mark.moon');
   if (a.asleep && !a.checking) {
-    if (!moon) { moon = document.createElement('span'); moon.className = 'mark moon'; moon.innerHTML = hvIcon('moon'); icon.append(moon); }
+    if (!moon) { moon = document.createElement('span'); moon.className = 'mark moon'; moon.setAttribute('aria-hidden', 'true'); moon.innerHTML = hvIcon('moon'); icon.append(moon); }
   } else moon?.remove();
   let pin = icon.querySelector('.mark.pin');
   if (a.keep_awake) {
-    if (!pin) { pin = document.createElement('span'); pin.className = 'mark pin'; pin.innerHTML = hvIcon('bolt'); icon.append(pin); }
+    if (!pin) { pin = document.createElement('span'); pin.className = 'mark pin'; pin.setAttribute('aria-hidden', 'true'); pin.innerHTML = hvIcon('bolt'); icon.append(pin); }
   } else pin?.remove();
 }
 
@@ -102,6 +108,7 @@ function render() {
   }
   have.forEach((el) => el.remove());
   settingsBtn.classList.toggle('active', snap.panel_open);
+  settingsBtn.setAttribute('aria-pressed', String(snap.panel_open));
   const u = snap.update;
   upd.hidden = !u;
   if (u) upd.title = `Обновить до ${u.version} (сборка ${u.build})`;

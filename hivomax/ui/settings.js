@@ -46,8 +46,8 @@ function accountRow(a) {
   row.className = 'acc';
   row.dataset.id = a.id;
   row.innerHTML = `
-    <label class="av" title="Цвет"><span class="ini"></span><input type="color"></label>
-    <div class="mid"><input class="name" maxlength="40" spellcheck="false"><span class="st"></span></div>
+    <label class="av" title="Цвет"><span class="ini"></span><input type="color" aria-label="Цвет аккаунта"></label>
+    <div class="mid"><input class="name" aria-label="Имя аккаунта" maxlength="40" spellcheck="false"><span class="st"></span></div>
     <span class="unread" hidden></span>
     <div class="tools">
       <button class="keep" title="Не усыплять">${hvIcon('bolt')}</button>
@@ -107,6 +107,7 @@ function renderAccounts() {
     u.textContent = a.unread > 99 ? '99+' : a.unread;
     row.querySelector('.keep').classList.toggle('on', a.keep_awake);
     row.querySelector('.keep').title = a.keep_awake ? 'Не усыплять: включено' : 'Не усыплять';
+    row.querySelector('.keep').setAttribute('aria-pressed', String(a.keep_awake));
     row.querySelector('.up').disabled = i === 0;
     row.querySelector('.dn').disabled = i === snap.accounts.length - 1;
   });
@@ -155,7 +156,17 @@ document.querySelectorAll('input[name=files]').forEach((r) => r.addEventListener
   toast('Страницы Max перезапускаются с новым режимом файлов');
 }));
 $('#close').addEventListener('click', () => invoke('panel_close'));
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.activeElement?.tagName !== 'INPUT') invoke('panel_close'); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (e.target.matches?.('.acc .name')) {
+    // Esc in the rename field cancels the edit instead of closing the panel
+    const a = snap.accounts.find((x) => x.id === e.target.closest('.acc').dataset.id);
+    if (a) e.target.value = a.name;
+    e.target.blur();
+    return;
+  }
+  invoke('panel_close');
+});
 $('#add').addEventListener('click', () => invoke('account_add').catch((e) => toast(String(e))));
 $('#checkNow').addEventListener('click', () => { invoke('check_sleeping_now'); toast('Спящие аккаунты проверяются'); });
 $('#downloads').addEventListener('click', () => invoke('downloads_open'));
