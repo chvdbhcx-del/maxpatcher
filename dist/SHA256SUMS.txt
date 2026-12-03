@@ -1,1 +1,1 @@
-d67be4596f3804e19432bf298ce007fc73bf643989188642e9dd2ae4809fd56c  HivoMax-0.1.0-test-windows-x64-setup.exe
+aef53a09eaa9a1be7984074fe0172f52a76cc6bf8d3161dbff6359c98870e3c7  HivoMax-0.1.1-test-windows-x64-setup.exe
