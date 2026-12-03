@@ -244,7 +244,7 @@ function setInstallBusy(on) {
   installBusy = !!on;
   const btn = $('#install');
   setBusyLock(btn, installBusy);
-  btn.textContent = installBusy ? 'Скачивается…' : 'Обновить';
+  btn.textContent = installBusy ? 'Загрузка…' : 'Обновить';
   if (installBusy) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
   setBusyLock($('#check'), installBusy || !!checkTimer);
 }

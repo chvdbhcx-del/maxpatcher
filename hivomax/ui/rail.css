@@ -61,7 +61,8 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
 .add .f-icon .icon { width: 1.25rem; height: 1.25rem; }
 .upd .f-icon { width: 2.5rem; border-radius: 50%; color: #fff; background: var(--color-success); animation: pulse 2s ease-in-out infinite; }
 .upd .f-icon .icon { width: 1.25rem; height: 1.25rem; stroke-width: 2.4; }
-.upd[disabled] .f-icon { animation: none; opacity: 0.6; }
+.upd[aria-disabled="true"] { cursor: progress; }
+.upd[aria-disabled="true"] .f-icon { animation: none; opacity: 0.6; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(34, 176, 125, 0.25); } }
 .folder.dragging { opacity: 0.35; }
 .folder.over::after { content: ''; position: absolute; top: -2px; left: 1rem; right: 1rem; height: 3px; border-radius: 2px; background: var(--color-primary); }

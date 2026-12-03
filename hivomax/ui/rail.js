@@ -176,10 +176,10 @@ settingsBtn.addEventListener('click', () => invoke(snap.panel_open ? 'panel_clos
 let installBusy = false;
 function setInstallBusy(on) {
   installBusy = !!on;
-  upd.disabled = installBusy;
+  if (installBusy) upd.setAttribute('aria-disabled', 'true'); else upd.removeAttribute('aria-disabled');
   upd.querySelector('.f-title').textContent = installBusy ? 'Загрузка…' : 'Обновить';
   if (installBusy) upd.setAttribute('aria-busy', 'true'); else upd.removeAttribute('aria-busy');
-  upd.title = installBusy ? 'Скачивается обновление…'
+  upd.title = installBusy ? 'Загрузка обновления…'
     : snap.update ? `Обновить до ${snap.update.version} (сборка ${snap.update.build})` : '';
 }
 upd.addEventListener('click', async () => {
