@@ -25,6 +25,10 @@ function toast(text) {
   const t = $('#toast');
   t.textContent = text;
   t.hidden = false;
+  // announce through a live region that stays in the tree; clearing first repeats identical messages
+  const sr = $('#sr');
+  sr.textContent = '';
+  requestAnimationFrame(() => { sr.textContent = text; });
   t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
   clearTimeout(toast.t);
   toast.t = setTimeout(() => { t.hidden = true; }, 4000);
@@ -46,7 +50,7 @@ function accountRow(a) {
   row.className = 'acc';
   row.dataset.id = a.id;
   row.innerHTML = `
-    <label class="av" title="Цвет"><span class="ini"></span><input type="color" aria-label="Цвет аккаунта"></label>
+    <label class="av" title="Цвет"><span class="ini"></span><input type="color"></label>
     <div class="mid"><input class="name" aria-label="Имя аккаунта" maxlength="40" spellcheck="false"><span class="st"></span></div>
     <span class="unread" role="img" hidden></span>
     <div class="tools">
@@ -119,6 +123,8 @@ function renderAccounts() {
     keep.title = !snap.settings.sleep ? 'Спящий режим выключен' : a.keep_awake ? 'Не усыплять: включено' : 'Не усыплять';
     keep.setAttribute('aria-pressed', String(a.keep_awake));
     keep.setAttribute('aria-label', `Не усыплять «${a.name}»`);
+    row.querySelector('input[type=color]').setAttribute('aria-label', `Цвет «${a.name}»`);
+    row.querySelector('.av').title = 'Изменить цвет';
     row.querySelector('.rl').setAttribute('aria-label', `Перезагрузить «${a.name}»`);
     row.querySelector('.up').setAttribute('aria-label', `Переместить «${a.name}» выше`);
     row.querySelector('.dn').setAttribute('aria-label', `Переместить «${a.name}» ниже`);
@@ -158,7 +164,7 @@ function applyFocus() {
   const row = document.querySelector(`.acc[data-id="${focusId}"]`);
   focusId = null;
   if (!row) return;
-  row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  row.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   row.classList.add('focus');
   const name = row.querySelector('.name');
   name.focus(); name.select();
@@ -207,10 +213,12 @@ function checkDone() {
   clearTimeout(checkTimer);
   checkTimer = 0;
   $('#check').textContent = 'Проверить';
+  $('#check').removeAttribute('aria-busy');
   $('#check').disabled = installBusy;
 }
 $('#check').addEventListener('click', () => {
   $('#check').disabled = true;
+  $('#check').setAttribute('aria-busy', 'true');
   $('#check').textContent = 'Проверяем…';
   checkTimer = setTimeout(checkDone, 20000);
   invoke('update_check').catch((e) => { checkDone(); toast(String(e)); });

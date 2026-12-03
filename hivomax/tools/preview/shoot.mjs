@@ -15,6 +15,7 @@ const ALL = {
   'focus-rail-active': { s: 'main', scheme: 'dark', rail: ['Tab'] },
   'focus-rail-next': { s: 'many', scheme: 'dark', rail: ['Tab', 'ArrowDown'] },
   'focus-rail-end': { s: 'many', scheme: 'light', rail: ['Tab', 'End', 'Tab'] },
+  'rail-reorder': { s: 'many', scheme: 'dark', rail: ['Tab', 'ArrowDown', 'Alt+ArrowDown', 'Alt+ArrowDown'] },
   'install-busy': { s: 'settings-update', scheme: 'dark', click: 'pane:#install' },
   'rail-install-busy': { s: 'main-update', scheme: 'light', click: 'rail:#update' },
   'check-busy': { s: 'settings', scheme: 'light', scroll: 9999, click: 'pane:#check' },
@@ -34,7 +35,7 @@ for (const name of pick) {
   await page.goto(`http://127.0.0.1:${port}/?s=${c.s}`); await page.waitForTimeout(700);
   if (c.scroll) await page.frameLocator('#pane').locator('#page').evaluate((el, y) => el.scrollTo(0, y), c.scroll);
   if (c.hover) { const [fr, sel] = c.hover.split(':'); await page.frameLocator('#' + fr).locator(sel).hover(); await page.waitForTimeout(400); }
-  if (c.rail) { await page.frameLocator('#rail').locator('body').evaluate((b) => { b.tabIndex = -1; b.focus(); }); for (const k of c.rail) await page.keyboard.press(k); await page.waitForTimeout(200); }
+  if (c.rail) { await page.frameLocator('#rail').locator('body').evaluate((b) => { b.tabIndex = -1; b.focus(); }); for (const k of c.rail) { await page.keyboard.press(k); await page.waitForTimeout(60); } await page.waitForTimeout(200); }
   if (c.click) { const [fr, sel] = c.click.split(':'); await page.frameLocator('#' + fr).locator(sel).click(); await page.waitForTimeout(300); await page.mouse.move(0, 0); }
   if (c.tabs) { await page.frameLocator('#pane').locator('body').click({ position: { x: 5, y: 5 } }); for (let i = 0; i < c.tabs; i++) await page.keyboard.press('Tab'); await page.waitForTimeout(200); }
   await page.waitForTimeout(300);

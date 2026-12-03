@@ -11,17 +11,17 @@ body { background: var(--color-background-secondary); color: var(--color-text); 
 .page.enter .card { animation: slide-up var(--duration-slide) var(--ease-slide) both; animation-delay: calc(var(--i) * 40ms); }
 .card { background: var(--color-background); border-radius: var(--border-radius-default); padding: 0.5rem 0 0.5rem; margin-bottom: 0.75rem;
   box-shadow: 0 1px 2px rgba(0,0,0,.06); }
-.card h2 { display: flex; align-items: center; gap: 0.75rem; margin: 0; padding: 0.75rem 1.5rem 0.5rem; font-size: 0.9375rem; font-weight: 600; color: var(--color-primary); }
+.card h2 { display: flex; align-items: center; gap: 0.75rem; margin: 0; padding: 0.75rem 1.5rem 0.5rem; font-size: 0.9375rem; font-weight: 600; color: var(--color-primary-text); }
 .card h2 .icon { width: 1.25rem; height: 1.25rem; }
 .row { display: flex; align-items: center; gap: 1rem; width: 100%; min-height: 3.5rem; padding: 0.5rem 1.5rem; text-align: left; border-radius: 0;
   transition: background var(--duration-state) var(--ease-standard); }
 .row > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
 .row b { font-weight: 500; font-size: 0.9375rem; }
 .row small { color: var(--color-text-secondary); font-size: 0.8125rem; line-height: 1.3; }
-label.row, .row.link { cursor: pointer; }
-label.row:hover, .row.link:hover { background: var(--color-background-secondary); }
+label.row:not(.sel), .row.link { cursor: pointer; }
+label.row:not(.sel):hover, .row.link:hover { background: var(--color-background-secondary); }
 .row .btn { flex: none; white-space: nowrap; }
-.row.link { color: var(--color-primary); font-weight: 500; font-size: 0.9375rem; }
+.row.link { color: var(--color-primary-text); font-weight: 500; font-size: 0.9375rem; }
 .row > span.ic { flex: none; display: flex; }
 .row .ic .icon { width: 1.25rem; height: 1.25rem; }
 .row.link, .row.radio { gap: 0.75rem; }
@@ -52,17 +52,21 @@ button:focus-visible, select:focus-visible, .acc .name:focus-visible, .acc .av:f
 .row:focus-visible { outline-offset: -2px; }
 select { font: inherit; font-size: 0.9375rem; color: var(--color-text); background: var(--color-background-secondary); border: 1px solid var(--color-borders);
   border-radius: 0.625rem; padding: 0.375rem 0.625rem; outline: none; cursor: pointer; }
+select:hover { border-color: var(--color-control-off); }
 select:focus { border-color: var(--color-primary); }
 .row.sel select { min-width: 6.5rem; }
 .btn { padding: 0.5rem 1rem; border-radius: 0.625rem; font-weight: 600; font-size: 0.875rem; color: #fff; background: var(--color-primary);
   transition: background var(--duration-state), transform 120ms; }
 .btn:hover { background: var(--color-primary-shade); }
 .btn:active { transform: scale(0.97); }
-.btn.ghost { color: var(--color-primary); background: var(--color-primary-tint); }
+.btn.ghost { color: var(--color-primary-text); background: var(--color-primary-tint); }
 .btn.ghost:hover { background: rgba(247, 137, 31, 0.2); }
 .btn:disabled { opacity: 0.55; cursor: default; transform: none; }
 .btn:disabled:hover { background: var(--color-primary); }
 .btn.ghost:disabled:hover { background: var(--color-primary-tint); }
+/* busy (work in progress) stays readable; plain disabled keeps the faded look */
+.btn[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
+.btn.ghost[aria-busy="true"]:disabled, .btn.ghost[aria-busy="true"]:disabled:hover { color: var(--color-text-secondary); background: var(--color-background-secondary); }
 
 /* account rows */
 .acc { display: flex; align-items: center; gap: 0.875rem; padding: 0.5rem 1rem 0.5rem 1.5rem; animation: slide-up var(--duration-slide) var(--ease-slide);

@@ -77,7 +77,7 @@ function update(b, a) {
   b.querySelector('.avatar').dataset.len = ini.length;
   b.querySelector('.f-title').textContent = a.name;
   const state = a.checking ? 'Проверяется…' : a.asleep ? `Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}` : '';
-  b.title = [a.name, a.unread ? `${a.unread} непрочитанных` : '', state, 'Правый клик — меню, перетащите для порядка'].filter(Boolean).join('\n');
+  b.title = [a.name, a.unread ? `${a.unread} непрочитанных` : '', state, 'Правый клик — меню, перетащите для порядка', 'Alt+↑/↓ — изменить порядок'].filter(Boolean).join('\n');
   b.setAttribute('aria-selected', String(b.classList.contains('active')));
   b.setAttribute('aria-label', [a.name, a.unread ? `${a.unread} непрочитанных` : '', a.checking ? 'проверяется' : a.asleep ? 'спит' : '', a.keep_awake && snap.settings?.sleep ? 'не усыплять' : ''].filter(Boolean).join(', '));
   const icon = b.querySelector('.f-icon');
@@ -99,6 +99,7 @@ function update(b, a) {
 
 function render() {
   // keep existing tiles (no re-animation), add new, drop removed, reorder
+  const focused = document.activeElement;
   const have = new Map([...list.querySelectorAll('.acct')].map((el) => [el.dataset.id, el]));
   let prev = pill;
   for (const a of snap.accounts) {
@@ -110,6 +111,8 @@ function render() {
     prev = b;
   }
   have.forEach((el) => el.remove());
+  // moving a node in the DOM drops its focus: give it back (keyboard reorder keeps the tile focused)
+  if (focused?.classList?.contains('acct') && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
   // roving tabindex: one Tab stop for the whole list (focused tile, else active, else first)
   const tiles = [...list.querySelectorAll('.acct')];
   const cur = tiles.find((t) => t === document.activeElement) || tiles.find((t) => t.dataset.id === snap.active) || tiles[0];
@@ -143,6 +146,15 @@ list.addEventListener('keydown', (e) => {
   const tiles = [...list.querySelectorAll('.acct')];
   const i = tiles.indexOf(document.activeElement);
   if (i < 0 || !tiles.length) return;
+  // Alt+Up/Down reorders: the keyboard path when 'Выше'/'Ниже' are hidden in a narrow settings pane
+  if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    e.preventDefault();
+    const id = tiles[i].dataset.id;
+    const ids = snap.accounts.map((x) => x.id);
+    const k = ids.indexOf(id) + (e.key === 'ArrowUp' ? -1 : 1);
+    if (k >= 0 && k < ids.length) invoke('account_move', { id, to: k });
+    return;
+  }
   let j;
   if (e.key === 'ArrowDown') j = (i + 1) % tiles.length;
   else if (e.key === 'ArrowUp') j = (i - 1 + tiles.length) % tiles.length;
