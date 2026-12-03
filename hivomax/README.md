@@ -4,7 +4,9 @@
 Из линейки Hivo: тот же подход, что у Hivogram (Tauri 2, WebView2), та же полоса аккаунтов, сон
 неактивных аккаунтов и облачные обновления.
 
-Скачать: [Releases](https://github.com/chvdbhcx-del/maxpatcher/releases).
+Скачать: [последний выпуск](https://github.com/chvdbhcx-del/maxpatcher/releases/latest), файл
+`HivoMax-<версия>-windows-x64-setup.exe`. Установка — для текущего пользователя, без прав администратора.
+Установщик не подписан: если SmartScreen предупредит, нажмите **Подробнее → Выполнить в любом случае**.
 
 ![Hivo Max: аккаунты слева, открыт «Работа»](docs/screens/main.png)
 
@@ -86,5 +88,14 @@ cargo tauri build --bundles nsis
 
 Демо-режим для скриншотов: `HIVOMAX_DEMO=1` — вместо web.max.ru аккаунты показывают локальную
 страницу `ui/demo.html` с выдуманными чатами, в сеть ничего не уходит.
+
+## Выпуск новой версии
+
+1. По желанию поднять `version` в `Cargo.toml` и `tauri.conf.json`. Это не обязательно: номер сборки растёт
+   с каждым запуском workflow, и сборка с той же версией тоже приходит как обновление.
+2. Влить изменения в `main`.
+3. Actions → **Hivo Max** (`hivomax.yml`) → Run workflow, ref = `main`. Через ~15 минут появится выпуск
+   `hivomax-vX.Y.Z-build.N`, установленные копии предложат обновиться. Запуск с другой ветки даёт pre-release,
+   который приложение не берёт.
 
 Проверки: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
