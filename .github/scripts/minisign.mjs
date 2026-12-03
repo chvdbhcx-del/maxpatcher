@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Signs a file in minisign's format ("ED": Ed25519 over the file's BLAKE2b-512, as `minisign -S` does), with Node's
-// own crypto and no packages. The in-app updaters (alltginone: src-tauri/src/update.rs, lite/core/src/update.rs) check
+// own crypto and no packages. The in-app updater (hivomax/src/update.rs) checks
 // SHA256SUMS.txt with this signature and the public key built into them before trusting any checksum.
 //
 //   UPDATE_SIGNING_KEY=<secret key file> node minisign.mjs <file> <trusted comment>  ->  <file>.minisig
@@ -10,8 +10,8 @@
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-// The public key of the updaters (minisign format, key id D1A95BB642FD7144)
-const PUBLIC_KEY = 'RWREcf1Ctlup0X1o4PMGGXIGBJL4XwWVfMDdkasA9j787S+nJefsATMJ';
+// The public key of the updaters (minisign format, key id D6022E365AB58E35, Hivo Max only)
+const PUBLIC_KEY = 'RWQ1jrVaNi4C1t+8CrboABU47ay/EUXl8w2LYFiTLyGnofg1QKRDlF9Y';
 
 const [file, trusted] = process.argv.slice(2);
 if (!file || !trusted || /[\r\n]/.test(trusted)) {
@@ -55,7 +55,7 @@ if (!verify(null, data, publicKey, sig) || !verify(null, Buffer.concat([sig, com
 }
 
 const out = [
-  `untrusted comment: signature from Hivogram update key ${Buffer.from(keyId).reverse().toString('hex').toUpperCase()}`,
+  `untrusted comment: signature from Hivo Max update key ${Buffer.from(keyId).reverse().toString('hex').toUpperCase()}`,
   Buffer.concat([Buffer.from('ED'), keyId, sig]).toString('base64'),
   `trusted comment: ${trusted}`,
   globalSig.toString('base64'),

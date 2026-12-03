@@ -19,9 +19,9 @@ const SUMS_NAME: &str = "SHA256SUMS-hivomax.txt";
 const MAX_INSTALLER: u64 = 200 * 1024 * 1024;
 const MAX_SMALL: u64 = 2 * 1024 * 1024;
 
-/// The update signing key of the Hivo apps (secret UPDATE_SIGNING_KEY in the release repos) (minisign, key id D1A95BB642FD7144), the same one
-/// Hivogram and Hivogram Lite check.
-const UPDATE_PUBLIC_KEY: &str = "RWREcf1Ctlup0X1o4PMGGXIGBJL4XwWVfMDdkasA9j787S+nJefsATMJ";
+/// The update signing key of Hivo Max (minisign, key id D6022E365AB58E35). The secret half is the
+/// maxpatcher secret UPDATE_SIGNING_KEY (.github/scripts/minisign.mjs signs with it).
+const UPDATE_PUBLIC_KEY: &str = "RWQ1jrVaNi4C1t+8CrboABU47ay/EUXl8w2LYFiTLyGnofg1QKRDlF9Y";
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Update {
@@ -293,5 +293,23 @@ mod tests {
         let s = format!("{}  HivoMax-setup.exe\n", "a".repeat(64));
         assert_eq!(expected_sum(&s, "HivoMax-setup.exe"), Some("a".repeat(64)));
         assert_eq!(expected_sum(&s, "other.exe"), None);
+    }
+
+    /// Signed by .github/scripts/minisign.mjs with the real Hivo Max key.
+    const SIGNED_SUMS: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  HivoMax-9.9.9-windows-x64-setup.exe\n";
+    const SIGNED_SIG: &str = "untrusted comment: signature from Hivo Max update key D6022E365AB58E35\nRUQ1jrVaNi4C1hgBy9UwK6E1SDf12IQ1D+7NWRV5e4e/K61wHnf2pmlFOYf7rcfpRC78bM+KI5irLXtEW6qna5k2CduSEw/a6gU=\ntrusted comment: timestamp:1796311816\tfile:SHA256SUMS-hivomax.txt\ttag:hivomax-v9.9.9-build.1\nnW9kdUHa8ljVxgcHrORydsJlUibZFKfMhtuz3nG0scZmeZdHbqa5NN9jlAAeMbsE1jVss8hk5ENqfkUR9lEiBQ==\n";
+
+    #[test]
+    fn real_signature() {
+        assert!(
+            check_signature(SIGNED_SUMS.as_bytes(), SIGNED_SIG, "hivomax-v9.9.9-build.1").is_ok()
+        );
+        // another release's tag
+        assert!(
+            check_signature(SIGNED_SUMS.as_bytes(), SIGNED_SIG, "hivomax-v9.9.9-build.2").is_err()
+        );
+        // tampered list
+        let bad = SIGNED_SUMS.replace('a', "b");
+        assert!(check_signature(bad.as_bytes(), SIGNED_SIG, "hivomax-v9.9.9-build.1").is_err());
     }
 }

@@ -64,7 +64,7 @@ web.max.ru запрещает встраивание в iframe (`X-Frame-Options
 
 Как у Hivogram: workflow `hivomax.yml` в [maxpatcher](https://github.com/chvdbhcx-del/maxpatcher)
 собирает `hivomax/` и публикует выпуск `hivomax-vX.Y.Z-build.N` с установщиком и `SHA256SUMS-hivomax.txt`,
-подписанным ключом minisign линейки Hivo (секрет `UPDATE_SIGNING_KEY`). Приложение проверяет выпуски
+подписанным отдельным ключом minisign Hivo Max (секрет `UPDATE_SIGNING_KEY`, публичная часть — `UPDATE_PUBLIC_KEY` в `src/update.rs`). Приложение проверяет выпуски
 через 20 с после запуска и раз в 6 часов; при новом показывает зелёную кнопку «Обновить» в полосе.
 По нажатию скачивает, проверяет подпись и SHA-256, запускает установщик в тихом режиме и
 перезапускается. Pre-release выпуски приложение пропускает.

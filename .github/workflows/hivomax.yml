@@ -1,6 +1,6 @@
 # Hivo Max (Tauri 2, several web.max.ru accounts) from hivomax/ of this repo:
 # Windows x64 NSIS installer into a release here, with signed SHA256SUMS-hivomax.txt for the in-app updater
-# (hivomax/src/update.rs checks hivomax-v…-build.N releases of this repo with the Hivo minisign key).
+# (hivomax/src/update.rs checks hivomax-v…-build.N releases of this repo with its own minisign key).
 # Secret: UPDATE_SIGNING_KEY (minisign secret key; its public half is UPDATE_PUBLIC_KEY in hivomax/src/update.rs).
 name: Hivo Max
 
