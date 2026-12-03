@@ -1,0 +1,36 @@
+# Publishes the Hivo Max installer committed to dist/ on this branch as a GitHub release.
+# Tag = hivomax-v<version from the file name>; re-running for the same version adds a -<run> suffix.
+name: Hivo Max release
+
+on:
+  push:
+    branches: [hivomax-release]
+    paths: ['dist/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          FILE=$(ls HivoMax-*-setup.exe | head -1)
+          VERSION=$(echo "$FILE" | sed -E 's/^HivoMax-([0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.-]*)-windows-x64-setup\.exe$/\1/')
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.-]*$ ]] || { echo "::error::Bad file name $FILE"; exit 1; }
+          TAG="hivomax-v${VERSION}"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && TAG="${TAG}-${GITHUB_RUN_NUMBER}"
+          PRE=""
+          [[ "$VERSION" == *test* ]] && PRE="--prerelease"
+          gh release create "$TAG" "$FILE" SHA256SUMS.txt $PRE \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Hivo Max ${VERSION}" --notes-file NOTES.md
