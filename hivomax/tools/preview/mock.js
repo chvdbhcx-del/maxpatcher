@@ -1,0 +1,48 @@
+// Mock of the Tauri IPC for UI previews (tools/preview). Injected into every frame; state lives in
+// the top frame so the rail and the right pane see the same snapshot, like in the real app.
+(() => {
+  const top = window.top;
+  if (window === top) {
+    const now = Math.floor(Date.now() / 1000);
+    const scen = new URLSearchParams(location.search).get('s') || 'main';
+    const base = [
+      { id: 'a1', name: 'Работа', color: '#e5574d', unread: 3 },
+      { id: 'a2', name: 'Личный', color: '#2a9df4', unread: 0, keep_awake: true },
+      { id: 'a3', name: 'Магазин', color: '#22b07d', unread: 12, asleep: true, checked_at: now - 600 },
+      { id: 'a4', name: 'Поддержка клиентов', color: '#7b61ff', unread: 0, checking: true },
+      { id: 'a5', name: 'Семья', color: '#f7891f', unread: 128, asleep: true, checked_at: now - 3000 },
+    ];
+    let accounts = base.map((a) => ({ unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0, ...a }));
+    if (scen === 'many') for (let i = 6; i <= 16; i++) accounts.push({ id: 'a' + i, name: 'Аккаунт ' + i, color: ['#00a7b5', '#d1499b', '#8a6a4f'][i % 3], unread: i % 4 ? 0 : i, asleep: i % 2 === 0, checking: false, keep_awake: false, checked_at: now - 900 });
+    if (scen === 'one') accounts = [accounts[0]];
+    if (scen === 'empty') accounts = [];
+    top.__HV = {
+      listeners: [],
+      state: {
+        accounts, active: accounts[0]?.id ?? null, panel_open: /settings/.test(scen),
+        update: /update/.test(scen) ? { version: '0.1.4', build: 42 } : null,
+        version: '0.1.3', build: 17,
+        settings: { sleep: true, keep_recent: 2, sleep_after_min: 10, check_every_min: 15, files: 'picker', notifications: true, zoom: 100, autostart: false },
+      },
+      log: [],
+      emit(ev, payload) { for (const l of this.listeners) if (l.ev === ev) try { l.cb({ payload }); } catch (e) { console.error(e); } },
+      push() { this.emit('state', structuredClone(this.state)); if (this.onchange) this.onchange(this.state); },
+    };
+  }
+  const H = () => top.__HV;
+  const cmds = {
+    state_get: () => structuredClone(H().state),
+    account_select: ({ id }) => { const s = H().state; s.active = id; s.panel_open = false; const a = s.accounts.find((x) => x.id === id); if (a) a.asleep = false; },
+    panel_open: () => { H().state.panel_open = true; },
+    panel_close: () => { H().state.panel_open = false; },
+    account_update: ({ id, patch }) => { Object.assign(H().state.accounts.find((x) => x.id === id), patch); },
+    account_move: ({ id, to }) => { const l = H().state.accounts; const i = l.findIndex((x) => x.id === id); const [a] = l.splice(i, 1); l.splice(to, 0, a); },
+    account_remove: ({ id }) => { const s = H().state; s.accounts = s.accounts.filter((x) => x.id !== id); if (s.active === id) s.active = s.accounts[0]?.id ?? null; },
+    account_add: () => { const s = H().state; const id = 'n' + s.accounts.length; s.accounts.push({ id, name: 'Аккаунт ' + (s.accounts.length + 1), color: '#00a7b5', unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0 }); s.active = id; s.panel_open = false; },
+    settings_set: ({ settings }) => { H().state.settings = settings; },
+  };
+  window.__TAURI__ = {
+    core: { invoke: async (cmd, args = {}) => { H().log.push(cmd); const f = cmds[cmd]; const r = f ? f(args) : null; if (cmd !== 'state_get') setTimeout(() => H().push(), 0); return r; } },
+    event: { listen: async (ev, cb) => { H().listeners.push({ ev, cb }); return () => {}; } },
+  };
+})();
