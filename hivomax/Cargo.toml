@@ -1,0 +1,33 @@
+[workspace]
+
+[package]
+name = "hivomax"
+version = "0.1.2"
+edition = "2021"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+description = "Hivo Max: several Max (web.max.ru) accounts, each in its own persistent WebView2 profile"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2.12", features = ["unstable"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+# Cloud updates (src/update.rs), as in Hivogram: rustls HTTPS, minisign-signed checksums.
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
+minisign-verify = "0.2"
+sha2 = "0.10"
+getrandom = "0.2"
+tauri-plugin-notification = "2"
+
+[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
+tauri-plugin-single-instance = "2.5"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

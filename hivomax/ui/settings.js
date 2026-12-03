@@ -1,0 +1,174 @@
+// Settings panel: shared settings for all accounts and the account list. Local page with IPC,
+// shown in place of the Max page while open.
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+
+let snap = null;
+let focusId = (location.hash.match(/account=([0-9a-f]+)/) || [])[1] || null;
+const page = document.getElementById('page');
+const $ = (s) => document.querySelector(s);
+
+document.querySelectorAll('[data-icon]').forEach((el) => {
+  const svg = hvIcon(el.dataset.icon);
+  if (el.tagName === 'H2') el.insertAdjacentHTML('afterbegin', svg); else el.innerHTML = svg;
+});
+$('#close').innerHTML = hvIcon('close');
+document.querySelectorAll('.ripple').forEach(hvRipple);
+
+function enter() {
+  page.classList.remove('enter');
+  void page.offsetWidth;
+  page.classList.add('enter');
+}
+
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.hidden = false;
+  t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => { t.hidden = true; }, 4000);
+}
+
+function fmtTime(sec) {
+  return sec ? new Date(sec * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
+}
+
+function status(a) {
+  if (a.id === snap.active) return '<span class="dot"></span>Открыт сейчас';
+  if (a.checking) return '<span class="dot check"></span>Проверяется…';
+  if (a.asleep) return `<span class="dot sleep"></span>Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}`;
+  return '<span class="dot"></span>Загружен';
+}
+
+function accountRow(a) {
+  const row = document.createElement('div');
+  row.className = 'acc';
+  row.dataset.id = a.id;
+  row.innerHTML = `
+    <label class="av" title="Цвет"><span class="ini"></span><input type="color"></label>
+    <div class="mid"><input class="name" maxlength="40" spellcheck="false"><span class="st"></span></div>
+    <span class="unread" hidden></span>
+    <div class="tools">
+      <button class="keep" title="Не усыплять">${hvIcon('pin')}</button>
+      <button class="rl" title="Перезагрузить">${hvIcon('reload')}</button>
+      <button class="mv up" title="Выше">${hvIcon('up')}</button>
+      <button class="mv dn" title="Ниже">${hvIcon('down')}</button>
+      <button class="danger rm" title="Удалить аккаунт">${hvIcon('trash')}</button>
+    </div>`;
+  const id = a.id;
+  const name = row.querySelector('.name');
+  const save = () => invoke('account_update', { id, patch: { name: name.value } });
+  name.addEventListener('change', save);
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+  row.querySelector('input[type=color]').addEventListener('change', (e) => invoke('account_update', { id, patch: { color: e.target.value } }));
+  row.querySelector('.keep').addEventListener('click', () => {
+    const cur = snap.accounts.find((x) => x.id === id);
+    invoke('account_update', { id, patch: { keep_awake: !cur.keep_awake } });
+  });
+  row.querySelector('.rl').addEventListener('click', () => { invoke('account_reload', { id }); toast('Страница перезагружается'); });
+  row.querySelector('.up').addEventListener('click', () => move(id, -1));
+  row.querySelector('.dn').addEventListener('click', () => move(id, 1));
+  row.querySelector('.rm').addEventListener('click', async () => {
+    const cur = snap.accounts.find((x) => x.id === id);
+    if (confirm(`Удалить «${cur.name}»?\n\nВход в Max на этом компьютере для него будет удалён (куки и данные профиля). Сам аккаунт Max не удаляется.`)) {
+      await invoke('account_remove', { id });
+    }
+  });
+  row.querySelector('.av').addEventListener('click', (e) => { if (e.target.tagName !== 'INPUT') row.querySelector('input[type=color]').click(); });
+  return row;
+}
+
+function move(id, d) {
+  const i = snap.accounts.findIndex((x) => x.id === id);
+  const to = i + d;
+  if (to < 0 || to >= snap.accounts.length) return;
+  invoke('account_move', { id, to });
+}
+
+function renderAccounts() {
+  const box = $('#accounts');
+  const have = new Map([...box.children].map((el) => [el.dataset.id, el]));
+  let prev = null;
+  for (const a of snap.accounts) {
+    let row = have.get(a.id);
+    if (!row) row = accountRow(a);
+    have.delete(a.id);
+    if (prev ? prev.nextSibling !== row : box.firstChild !== row) (prev ? prev.after(row) : box.prepend(row));
+    prev = row;
+    row.querySelector('.av').style.setProperty('--c', a.color);
+    row.querySelector('.ini').textContent = hvInitials(a.name);
+    row.querySelector('input[type=color]').value = a.color;
+    const name = row.querySelector('.name');
+    if (document.activeElement !== name) name.value = a.name;
+    row.querySelector('.st').innerHTML = status(a);
+    const u = row.querySelector('.unread');
+    u.hidden = !a.unread;
+    u.textContent = a.unread > 99 ? '99+' : a.unread;
+    row.querySelector('.keep').classList.toggle('on', a.keep_awake);
+    row.querySelector('.keep').title = a.keep_awake ? 'Не усыплять: включено' : 'Не усыплять';
+  }
+  have.forEach((el) => el.remove());
+}
+
+function renderSettings() {
+  const s = snap.settings;
+  document.querySelectorAll('[data-k]').forEach((el) => {
+    const v = s[el.dataset.k];
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = String(v);
+  });
+  document.querySelectorAll('input[name=files]').forEach((r) => { r.checked = r.value === s.files; });
+  document.querySelectorAll('.dep').forEach((d) => d.classList.toggle('off', !s[d.dataset.dep]));
+  $('#ver').textContent = `Hivo Max ${snap.version} · сборка ${snap.build}`;
+  $('#install').hidden = !snap.update;
+  if (snap.update) $('#updState').textContent = `Доступна версия ${snap.update.version} (сборка ${snap.update.build})`;
+}
+
+function applyFocus() {
+  if (!focusId) return;
+  const row = document.querySelector(`.acc[data-id="${focusId}"]`);
+  focusId = null;
+  if (!row) return;
+  row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  row.classList.add('focus');
+  const name = row.querySelector('.name');
+  name.focus(); name.select();
+  setTimeout(() => row.classList.remove('focus'), 1800);
+}
+
+function render() { renderAccounts(); renderSettings(); applyFocus(); }
+
+function save(patch) {
+  const settings = { ...snap.settings, ...patch };
+  snap.settings = settings;
+  renderSettings();
+  invoke('settings_set', { settings });
+}
+
+document.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('change', () => {
+  save({ [el.dataset.k]: el.type === 'checkbox' ? el.checked : 'num' in el.dataset ? Number(el.value) : el.value });
+}));
+document.querySelectorAll('input[name=files]').forEach((r) => r.addEventListener('change', () => {
+  save({ files: r.value });
+  toast('Страницы Max перезапускаются с новым режимом файлов');
+}));
+$('#close').addEventListener('click', () => invoke('panel_close'));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.activeElement?.tagName !== 'INPUT') invoke('panel_close'); });
+$('#add').addEventListener('click', () => invoke('account_add').catch((e) => toast(String(e))));
+$('#checkNow').addEventListener('click', () => { invoke('check_sleeping_now'); toast('Спящие аккаунты проверяются'); });
+$('#downloads').addEventListener('click', () => invoke('downloads_open'));
+$('#check').addEventListener('click', () => { invoke('update_check'); toast('Проверяем обновления…'); });
+$('#install').addEventListener('click', async () => {
+  if (!snap.update) return;
+  $('#install').disabled = true;
+  toast('Скачиваем и проверяем обновление…');
+  try { await invoke('update_install'); } catch (e) { toast('Обновление не установлено: ' + e); }
+  $('#install').disabled = false;
+});
+
+listen('state', (e) => { snap = e.payload; render(); });
+listen('notice', (e) => toast(e.payload));
+listen('opened', () => enter());
+listen('focus-account', (e) => { focusId = e.payload; enter(); applyFocus(); });
+
+invoke('state_get').then((s) => { snap = s; render(); enter(); });

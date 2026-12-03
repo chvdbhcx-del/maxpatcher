@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Настройки — Hivo Max</title>
+<link rel="stylesheet" href="hivo.css">
+<link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header class="head">
+    <h1>Настройки</h1>
+    <button class="round ripple" id="close" title="Закрыть (Esc)"></button>
+  </header>
+  <main class="page" id="page">
+    <section class="card" style="--i:0">
+      <h2 data-icon="user">Аккаунты</h2>
+      <div id="accounts"></div>
+      <button class="row link ripple" id="add"><span class="ic" data-icon="plus"></span>Добавить аккаунт</button>
+      <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база), вход сохраняется после перезагрузки. Порядок можно менять перетаскиванием в левой полосе.</p>
+    </section>
+
+    <section class="card" style="--i:1">
+      <h2 data-icon="moon">Спящий режим</h2>
+      <label class="row sw"><span><b>Усыплять неактивные аккаунты</b><small>Экономит память: загружены только активный, последние и «Не усыплять». Спящие проверяются по очереди, счётчики обновляются.</small></span><input type="checkbox" data-k="sleep"><i></i></label>
+      <div class="dep" data-dep="sleep">
+        <label class="row sel"><span>Не усыплять последние</span><select data-k="keep_recent" data-num>
+          <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option><option value="8">8</option><option value="12">12</option></select></label>
+        <label class="row sel"><span>Усыплять после</span><select data-k="sleep_after_min" data-num>
+          <option value="2">2 мин</option><option value="5">5 мин</option><option value="10">10 мин</option><option value="30">30 мин</option><option value="60">1 ч</option></select></label>
+        <label class="row sel"><span>Проверять спящие каждые</span><select data-k="check_every_min" data-num>
+          <option value="5">5 мин</option><option value="10">10 мин</option><option value="15">15 мин</option><option value="30">30 мин</option><option value="60">1 ч</option></select></label>
+        <button class="row link ripple" id="checkNow"><span class="ic" data-icon="reload"></span>Проверить спящие сейчас</button>
+      </div>
+    </section>
+
+    <section class="card" style="--i:2">
+      <h2 data-icon="shield">Файлы и память устройства</h2>
+      <label class="row radio"><input type="radio" name="files" value="picker"><i></i><span><b>Только через окно выбора</b><small>Max видит только файл, который вы сами выбрали, перетащили или вставили. Папки, доступ к диску и файловой системе закрыты.</small></span></label>
+      <label class="row radio"><input type="radio" name="files" value="off"><i></i><span><b>Полностью запретить</b><small>Кнопка «прикрепить» ничего не откроет, перетаскивание и вставка файлов игнорируются.</small></span></label>
+      <button class="row link ripple" id="downloads"><span class="ic" data-icon="folder"></span>Открыть папку загрузок (Загрузки\Hivo Max)</button>
+    </section>
+
+    <section class="card" style="--i:3">
+      <h2 data-icon="bell">Общие</h2>
+      <label class="row sw"><span><b>Уведомления</b><small>Уведомления Max и сводки о новых сообщениях в спящих аккаунтах.</small></span><input type="checkbox" data-k="notifications"><i></i></label>
+      <label class="row sel"><span><b>Масштаб страниц Max</b></span><select data-k="zoom" data-num>
+        <option value="80">80%</option><option value="90">90%</option><option value="100">100%</option><option value="110">110%</option><option value="125">125%</option><option value="150">150%</option></select></label>
+      <label class="row sw"><span><b>Запускать вместе с Windows</b></span><input type="checkbox" data-k="autostart"><i></i></label>
+    </section>
+
+    <section class="card" style="--i:4">
+      <h2 data-icon="download">Обновления</h2>
+      <div class="row"><span><b id="ver"></b><small id="updState">Проверяются автоматически раз в 6 часов.</small></span>
+        <button class="btn ripple" id="install" hidden>Обновить</button>
+        <button class="btn ghost ripple" id="check">Проверить</button></div>
+    </section>
+    <p class="foot">Hivo Max — неофициальный клиент. Работает через веб-версию web.max.ru.</p>
+  </main>
+  <div class="toast" id="toast" hidden></div>
+  <script src="icons.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

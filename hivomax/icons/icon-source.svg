@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc44d"/><stop offset="1" stop-color="#f7891f"/></linearGradient></defs>
+  <rect width="1024" height="1024" rx="200" fill="url(#bg)"/>
+  <path d="M512.0,102.0 L867.1,307.0 L867.1,717.0 L512.0,922.0 L156.9,717.0 L156.9,307.0 Z" fill="#fff" fill-opacity=".16" stroke="#fff" stroke-width="60" stroke-linejoin="round"/>
+  <!-- Hivo Max: a chat bubble with an M -->
+  <path d="M512 300 C640 300 730 382 730 492 C730 602 640 684 512 684 C478 684 446 678 418 668 L326 716 Q306 726 310 704 L326 628 C300 592 294 550 294 492 C294 382 384 300 512 300 Z" fill="#fff"/>
+  <path d="M418 576 L418 418 L512 512 L606 418 L606 576" fill="none" stroke="#f7891f" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
