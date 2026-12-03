@@ -50,7 +50,7 @@ function accountRow(a) {
     <div class="mid"><input class="name" maxlength="40" spellcheck="false"><span class="st"></span></div>
     <span class="unread" hidden></span>
     <div class="tools">
-      <button class="keep" title="Не усыплять">${hvIcon('pin')}</button>
+      <button class="keep" title="Не усыплять">${hvIcon('bolt')}</button>
       <button class="rl" title="Перезагрузить">${hvIcon('reload')}</button>
       <button class="mv up" title="Выше">${hvIcon('up')}</button>
       <button class="mv dn" title="Ниже">${hvIcon('down')}</button>
@@ -90,7 +90,7 @@ function renderAccounts() {
   const box = $('#accounts');
   const have = new Map([...box.children].map((el) => [el.dataset.id, el]));
   let prev = null;
-  for (const a of snap.accounts) {
+  snap.accounts.forEach((a, i) => {
     let row = have.get(a.id);
     if (!row) row = accountRow(a);
     have.delete(a.id);
@@ -107,7 +107,9 @@ function renderAccounts() {
     u.textContent = a.unread > 99 ? '99+' : a.unread;
     row.querySelector('.keep').classList.toggle('on', a.keep_awake);
     row.querySelector('.keep').title = a.keep_awake ? 'Не усыплять: включено' : 'Не усыплять';
-  }
+    row.querySelector('.up').disabled = i === 0;
+    row.querySelector('.dn').disabled = i === snap.accounts.length - 1;
+  });
   have.forEach((el) => el.remove());
 }
 
@@ -118,7 +120,7 @@ function renderSettings() {
     if (el.type === 'checkbox') el.checked = !!v; else el.value = String(v);
   });
   document.querySelectorAll('input[name=files]').forEach((r) => { r.checked = r.value === s.files; });
-  document.querySelectorAll('.dep').forEach((d) => d.classList.toggle('off', !s[d.dataset.dep]));
+  document.querySelectorAll('.dep').forEach((d) => { d.classList.toggle('off', !s[d.dataset.dep]); d.inert = !s[d.dataset.dep]; });
   $('#ver').textContent = `Hivo Max ${snap.version} · сборка ${snap.build}`;
   $('#install').hidden = !snap.update;
   if (snap.update) $('#updState').textContent = `Доступна версия ${snap.update.version} (сборка ${snap.update.build})`;

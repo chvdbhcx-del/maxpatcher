@@ -24,11 +24,11 @@
       <h2 data-icon="moon">Спящий режим</h2>
       <label class="row sw"><span><b>Усыплять неактивные аккаунты</b><small>Экономит память: загружены только активный, последние и «Не усыплять». Спящие проверяются по очереди, счётчики обновляются.</small></span><input type="checkbox" data-k="sleep"><i></i></label>
       <div class="dep" data-dep="sleep">
-        <label class="row sel"><span>Не усыплять последние</span><select data-k="keep_recent" data-num>
+        <label class="row sel"><span><b>Не усыплять последние</b></span><select data-k="keep_recent" data-num>
           <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option><option value="8">8</option><option value="12">12</option></select></label>
-        <label class="row sel"><span>Усыплять после</span><select data-k="sleep_after_min" data-num>
+        <label class="row sel"><span><b>Усыплять после</b></span><select data-k="sleep_after_min" data-num>
           <option value="2">2 мин</option><option value="5">5 мин</option><option value="10">10 мин</option><option value="30">30 мин</option><option value="60">1 ч</option></select></label>
-        <label class="row sel"><span>Проверять спящие каждые</span><select data-k="check_every_min" data-num>
+        <label class="row sel"><span><b>Проверять спящие каждые</b></span><select data-k="check_every_min" data-num>
           <option value="5">5 мин</option><option value="10">10 мин</option><option value="15">15 мин</option><option value="30">30 мин</option><option value="60">1 ч</option></select></label>
         <button class="row link ripple" id="checkNow"><span class="ic" data-icon="reload"></span>Проверить спящие сейчас</button>
       </div>

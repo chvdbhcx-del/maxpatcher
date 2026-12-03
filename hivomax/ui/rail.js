@@ -108,13 +108,22 @@ function render() {
   movePill();
 }
 
+let pillFor = null;
 function movePill() {
   const act = list.querySelector('.acct.active');
-  if (!act) { pill.classList.remove('on'); return; }
+  updateFade();
+  if (!act) { pill.classList.remove('on'); pillFor = null; return; }
+  if (act.dataset.id !== pillFor) { pillFor = act.dataset.id; act.scrollIntoView({ block: 'nearest' }); }
   pill.style.height = act.offsetHeight + 'px';
   pill.style.transform = `translateY(${act.offsetTop}px)`;
   pill.classList.add('on');
 }
+
+function updateFade() {
+  list.classList.toggle('more-below', list.scrollTop + list.clientHeight < list.scrollHeight - 1);
+  list.classList.toggle('more-above', list.scrollTop > 0);
+}
+list.addEventListener('scroll', updateFade, { passive: true });
 
 document.getElementById('add').addEventListener('click', () => invoke('account_add').catch((e) => alert(e)));
 settingsBtn.addEventListener('click', () => invoke(snap.panel_open ? 'panel_close' : 'panel_open', {}));

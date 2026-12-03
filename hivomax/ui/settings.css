@@ -31,16 +31,21 @@ label.row:hover, .row.link:hover { background: var(--color-background-secondary)
 .sw input, .radio input { position: absolute; opacity: 0; pointer-events: none; }
 .sw i { position: relative; flex: none; width: 2.125rem; height: 0.875rem; border-radius: 0.5rem; background: var(--color-borders);
   transition: background var(--duration-slide) var(--ease-standard); }
-.sw i::after { content: ''; position: absolute; top: -0.1875rem; left: -0.125rem; width: 1.25rem; height: 1.25rem; border-radius: 50%;
-  background: var(--color-background); border: 2px solid var(--color-borders); transition: transform var(--duration-slide) var(--ease-slide), border-color var(--duration-slide); }
+.sw i::after { content: ''; box-sizing: border-box; position: absolute; top: -0.1875rem; left: 0; width: 1.25rem; height: 1.25rem; border-radius: 50%;
+  background: var(--color-background); border: 2px solid var(--color-borders); transition: transform var(--duration-slide) var(--ease-slide), border-color var(--duration-slide), box-shadow var(--duration-state); }
 .sw input:checked + i { background: var(--color-primary); }
-.sw input:checked + i::after { transform: translateX(1.125rem); border-color: var(--color-primary); }
+.sw input:checked + i::after { transform: translateX(0.875rem); border-color: var(--color-primary); }
 .radio i { position: relative; flex: none; width: 1.25rem; height: 1.25rem; border-radius: 50%; border: 2px solid var(--color-borders);
   transition: border-color var(--duration-state); align-self: flex-start; margin-top: 0.15rem; }
 .radio i::after { content: ''; position: absolute; inset: 0.1875rem; border-radius: 50%; background: var(--color-primary); transform: scale(0);
   transition: transform var(--duration-slide) var(--ease-slide); }
 .radio input:checked + i { border-color: var(--color-primary); }
 .radio input:checked + i::after { transform: scale(1); }
+
+/* keyboard focus: one treatment for every control */
+.sw input:focus-visible + i::after, .radio input:focus-visible + i { box-shadow: 0 0 0 3px var(--color-primary-tint), 0 0 0 1.5px var(--color-primary); }
+button:focus-visible, select:focus-visible, .acc .name:focus-visible, .acc .av:focus-within { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.row:focus-visible { outline-offset: -2px; }
 select { font: inherit; font-size: 0.9375rem; color: var(--color-text); background: var(--color-background-secondary); border: 1px solid var(--color-borders);
   border-radius: 0.625rem; padding: 0.375rem 0.625rem; outline: none; cursor: pointer; }
 select:focus { border-color: var(--color-primary); }
@@ -74,6 +79,8 @@ select:focus { border-color: var(--color-primary); }
   transition: background var(--duration-state), color var(--duration-state); }
 .acc .tools button:hover { background: var(--color-background-secondary); color: var(--color-text); }
 .acc .tools button.on { color: var(--color-primary); }
+.acc .tools button.on .icon { fill: currentColor; stroke-width: 1; }
+.acc .tools button:disabled { opacity: 0.3; cursor: default; background: none; color: var(--color-text-secondary); }
 .acc .tools button.danger:hover { color: var(--color-error); }
 .acc .tools .icon { width: 1.25rem; height: 1.25rem; }
 .unread { flex: none; min-width: 1.5rem; padding: 0.125rem 0.5rem; border-radius: 0.75rem; background: var(--color-primary); color: #fff;

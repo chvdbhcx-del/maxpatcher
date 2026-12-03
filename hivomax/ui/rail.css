@@ -13,8 +13,14 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
   width: 72px; min-height: 4.5rem; padding: 0.5rem 0.25rem; color: #fff; border-radius: 1.25rem; outline: none; }
 .folder::before { content: ''; position: absolute; inset: 0 0.25rem; border-radius: 1.25rem; opacity: 0; background: rgba(255, 255, 255, 0.07);
   transition: opacity var(--duration-state) var(--ease-standard); }
-.folder:hover::before, .folder:focus-visible::before { opacity: 1; }
-.folder.active::before { opacity: 0; }
+.folder:hover::before { opacity: 1; }
+.folder.acct.active::before { opacity: 0; }
+#settings.active::before { opacity: 1; background: rgba(255, 255, 255, 0.12); }
+.folder:focus-visible .f-icon { box-shadow: 0 0 0 2px var(--rail-bg), 0 0 0 4px rgba(255, 255, 255, 0.6); border-radius: 50%; }
+.tabs.more-below { -webkit-mask-image: linear-gradient(#000 calc(100% - 1.5rem), transparent); mask-image: linear-gradient(#000 calc(100% - 1.5rem), transparent); }
+.tabs.more-above:not(.more-below) { -webkit-mask-image: linear-gradient(transparent, #000 1.5rem); mask-image: linear-gradient(transparent, #000 1.5rem); }
+.tabs.more-above.more-below { -webkit-mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent);
+  mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent); }
 .folder .rw { color: #fff; }
 .f-icon { position: relative; display: flex; align-items: center; justify-content: center; min-width: 2.5rem; height: 2.5rem;
   color: rgba(255, 255, 255, 0.75); transition: color var(--duration-state) var(--ease-standard), transform 120ms var(--ease-standard); }
