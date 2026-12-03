@@ -152,6 +152,8 @@ struct State {
     update: Mutex<Option<update::Update>>,
     panel_open: Mutex<bool>,
     last_cycle: Mutex<Option<Instant>>,
+    /// One webview is built at a time, so two clicks never build the same label twice.
+    building: Mutex<()>,
 }
 
 #[derive(Clone, Serialize)]
@@ -405,19 +407,38 @@ fn permission<R: Runtime>(webview: &Webview<R>, kind: PermissionKind) -> Permiss
     guard::permission(kind)
 }
 
+/// Registers an account in the live table. A sleeping account gets no webview until it wakes.
+fn ensure_live<R: Runtime>(app: &AppHandle<R>, id: &str, asleep: bool) {
+    app.state::<State>()
+        .live
+        .lock()
+        .unwrap()
+        .entry(id.to_string())
+        .or_insert(Live {
+            last_used: (!asleep).then(Instant::now),
+            asleep,
+            wake_until: None,
+            last_check: None,
+            checked_at: None,
+        });
+}
+
+/// Builds the account's webview on first load. Sleeping accounts are only registered.
 fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: bool, asleep: bool) {
+    ensure_live(app, id, asleep);
+    if asleep {
+        return;
+    }
     let label = label_of(id);
+    let state = app.state::<State>();
+    let _building = state.building.lock().unwrap();
     if app.get_webview(&label).is_some() {
         return;
     }
     let Some(window) = app.get_window("main") else {
         return;
     };
-    let url: Url = if asleep {
-        BLANK.parse().expect("valid url")
-    } else {
-        account_url(app, id)
-    };
+    let url = account_url(app, id);
     let settings = settings(app);
     let mut builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
         .initialization_script_for_all_frames(guard::init_script(settings.files))
@@ -480,17 +501,6 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
             if settings.zoom != 100 {
                 let _ = webview.set_zoom(settings.zoom as f64 / 100.0);
             }
-            let state = app.state::<State>();
-            state.live.lock().unwrap().insert(
-                id.to_string(),
-                Live {
-                    last_used: (!asleep).then(Instant::now),
-                    asleep,
-                    wake_until: None,
-                    last_check: None,
-                    checked_at: None,
-                },
-            );
         }
         Err(e) => eprintln!("cannot create webview for {id}: {e}"),
     }
@@ -567,9 +577,6 @@ fn show_current<R: Runtime>(app: &AppHandle<R>) {
 }
 
 fn set_asleep<R: Runtime>(app: &AppHandle<R>, id: &str, asleep: bool) {
-    let Some(webview) = app.get_webview(&label_of(id)) else {
-        return;
-    };
     {
         let state = app.state::<State>();
         let mut live = state.live.lock().unwrap();
@@ -581,6 +588,14 @@ fn set_asleep<R: Runtime>(app: &AppHandle<R>, id: &str, asleep: bool) {
         }
         l.asleep = asleep;
     }
+    let Some(webview) = app.get_webview(&label_of(id)) else {
+        if !asleep {
+            // Not loaded since start: build it now, hidden (show_current decides what is shown).
+            create_account_webview(app, id, false, false);
+            show_current(app);
+        }
+        return;
+    };
     let url = if asleep {
         BLANK.parse().expect("valid url")
     } else {
@@ -747,13 +762,10 @@ fn rebuild_webviews<R: Runtime>(app: &AppHandle<R>) {
     // Closing is asynchronous: give WebView2 a moment before the same labels are used again.
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(400));
-        let h = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            for (id, asleep) in &ids {
-                create_account_webview(&h, id, false, *asleep);
-            }
-            show_current(&h);
-        });
+        for (id, asleep) in &ids {
+            create_account_webview(&app, id, false, *asleep);
+        }
+        show_current(&app);
     });
 }
 
@@ -895,7 +907,7 @@ fn from_ui<R: Runtime>(webview: &Webview<R>) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn state_get<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<Snapshot, String> {
     from_ui(&webview)?;
     Ok(snapshot(&app))
@@ -923,7 +935,7 @@ fn select<R: Runtime>(app: &AppHandle<R>, id: &str) {
     notify_changed(app);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn account_add<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<String, String> {
     from_ui(&webview)?;
     let state = app.state::<State>();
@@ -948,7 +960,7 @@ fn account_add<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<Str
     Ok(id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn account_select<R: Runtime>(
     webview: Webview<R>,
     app: AppHandle<R>,
@@ -978,7 +990,7 @@ struct AccountPatch {
     keep_awake: Option<bool>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn account_update<R: Runtime>(
     webview: Webview<R>,
     app: AppHandle<R>,
@@ -1016,7 +1028,7 @@ fn account_update<R: Runtime>(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn account_reload<R: Runtime>(
     webview: Webview<R>,
     app: AppHandle<R>,
@@ -1043,7 +1055,7 @@ fn reload<R: Runtime>(app: &AppHandle<R>, id: &str) {
 }
 
 /// Moves the account to position `to` (drag-and-drop in the rail, arrows in settings).
-#[tauri::command]
+#[tauri::command(async)]
 fn account_move<R: Runtime>(
     webview: Webview<R>,
     app: AppHandle<R>,
@@ -1109,7 +1121,7 @@ async fn account_remove<R: Runtime>(
 }
 
 /// Native context menu for an account tile (a page menu could not draw over the Max webview).
-#[tauri::command]
+#[tauri::command(async)]
 fn account_menu<R: Runtime>(
     webview: Webview<R>,
     app: AppHandle<R>,
@@ -1162,27 +1174,50 @@ fn account_menu<R: Runtime>(
     Ok(())
 }
 
-fn open_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<String>) {
-    if app.get_webview(PANEL_LABEL).is_none() {
-        if let Some(window) = app.get_window("main") {
-            let (pos, size) = content_bounds(app);
-            let page = match &focus {
-                Some(id) => format!("settings.html#account={id}"),
-                None => "settings.html".into(),
-            };
-            let _ = window.add_child(local_page(app, PANEL_LABEL, &page), pos, size);
+/// Builds the settings page if it is not there yet (hidden unless the panel is open).
+/// Returns true if it was built now.
+fn ensure_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<&str>) -> bool {
+    let state = app.state::<State>();
+    let _building = state.building.lock().unwrap();
+    if app.get_webview(PANEL_LABEL).is_some() {
+        return false;
+    }
+    let Some(window) = app.get_window("main") else {
+        return false;
+    };
+    let (pos, size) = content_bounds(app);
+    let page = match focus {
+        Some(id) => format!("settings.html#account={id}"),
+        None => "settings.html".into(),
+    };
+    match window.add_child(local_page(app, PANEL_LABEL, &page), pos, size) {
+        Ok(w) => {
+            if !*state.panel_open.lock().unwrap() {
+                let _ = w.hide();
+            }
+            true
         }
+        Err(e) => {
+            eprintln!("cannot create the settings page: {e}");
+            false
+        }
+    }
+}
+
+fn open_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<String>) {
+    *app.state::<State>().panel_open.lock().unwrap() = true;
+    if ensure_panel(app, focus.as_deref()) {
+        // Just built: the page reads the focused account from its URL.
     } else if let Some(id) = focus {
         let _ = app.emit_to(PANEL_LABEL, "focus-account", id);
     } else {
         let _ = app.emit_to(PANEL_LABEL, "opened", ());
     }
-    *app.state::<State>().panel_open.lock().unwrap() = true;
     show_current(app);
     notify_changed(app);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn panel_open<R: Runtime>(
     webview: Webview<R>,
     app: AppHandle<R>,
@@ -1193,7 +1228,7 @@ fn panel_open<R: Runtime>(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn panel_close<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
     from_ui(&webview)?;
     *app.state::<State>().panel_open.lock().unwrap() = false;
@@ -1202,7 +1237,7 @@ fn panel_close<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(),
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn settings_set<R: Runtime>(
     webview: Webview<R>,
     app: AppHandle<R>,
@@ -1236,7 +1271,7 @@ fn settings_set<R: Runtime>(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn check_sleeping_now<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
     from_ui(&webview)?;
     sleep_tick(&app, true);
@@ -1244,7 +1279,7 @@ fn check_sleeping_now<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Res
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn downloads_open<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
     from_ui(&webview)?;
     if let Some(dir) = downloads_dir(&app) {
@@ -1253,7 +1288,7 @@ fn downloads_open<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn update_check<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
     from_ui(&webview)?;
     check_update(&app, true);
@@ -1286,6 +1321,50 @@ async fn update_install<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> R
 struct MenuAction {
     action: String,
     id: String,
+}
+
+fn on_menu<R: Runtime>(app: &AppHandle<R>, raw: &str) {
+    let Some((action, id)) = raw.split_once(':') else {
+        return;
+    };
+    match action {
+        "reload" => reload(app, id),
+        "edit" => open_panel(app, Some(id.to_string())),
+        "sleep" => {
+            let state = app.state::<State>();
+            let active = state.store.lock().unwrap().active.clone();
+            if active.as_deref() != Some(id) {
+                if let Some(l) = state.live.lock().unwrap().get_mut(id) {
+                    l.last_used = None;
+                    l.wake_until = None;
+                }
+                set_asleep(app, id, true);
+                notify_changed(app);
+            }
+        }
+        "keep" => {
+            {
+                let state = app.state::<State>();
+                let mut store = state.store.lock().unwrap();
+                if let Some(a) = store.accounts.iter_mut().find(|a| a.id == id) {
+                    a.keep_awake = !a.keep_awake;
+                }
+                save_store(app, &store);
+            }
+            reconcile(app);
+            notify_changed(app);
+        }
+        _ => {
+            let _ = app.emit_to(
+                RAIL_LABEL,
+                "menu",
+                MenuAction {
+                    action: action.to_string(),
+                    id: id.to_string(),
+                },
+            );
+        }
+    }
 }
 
 pub fn main() {
@@ -1341,10 +1420,30 @@ pub fn main() {
                 LogicalSize::new(RAIL_WIDTH, size.height),
             )?;
 
+            // The window shows right away with the rail; pages load behind it, one by one:
+            // the open account first, then the settings page (hidden, so the gear opens it
+            // instantly), then the other awake accounts. Sleeping accounts get no webview at all
+            // until they are opened or checked.
             for (id, asleep) in &plan {
-                create_account_webview(&handle, id, false, *asleep);
+                ensure_live(&handle, id, *asleep);
             }
-            show_current(&handle);
+            let h = handle.clone();
+            std::thread::spawn(move || {
+                let active = h.state::<State>().store.lock().unwrap().active.clone();
+                if let Some(id) = &active {
+                    create_account_webview(&h, id, false, false);
+                    show_current(&h);
+                }
+                ensure_panel(&h, None);
+                for (id, asleep) in &plan {
+                    if *asleep || Some(id) == active.as_ref() {
+                        continue;
+                    }
+                    std::thread::sleep(Duration::from_millis(1500));
+                    create_account_webview(&h, id, false, false);
+                    show_current(&h);
+                }
+            });
 
             let h = handle.clone();
             window.on_window_event(move |event| {
@@ -1365,8 +1464,7 @@ pub fn main() {
             let h = handle.clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(10));
-                let h2 = h.clone();
-                let _ = h.run_on_main_thread(move || sleep_tick(&h2, false));
+                sleep_tick(&h, false);
             });
 
             // Cloud updates: 20 s after start, then every 6 hours.
@@ -1381,48 +1479,10 @@ pub fn main() {
             Ok(())
         })
         .on_menu_event(|app, event| {
-            let raw = event.id().as_ref();
-            let Some((action, id)) = raw.split_once(':') else {
-                return;
-            };
-            match action {
-                "reload" => reload(app, id),
-                "edit" => open_panel(app, Some(id.to_string())),
-                "sleep" => {
-                    let state = app.state::<State>();
-                    let active = state.store.lock().unwrap().active.clone();
-                    if active.as_deref() != Some(id) {
-                        if let Some(l) = state.live.lock().unwrap().get_mut(id) {
-                            l.last_used = None;
-                            l.wake_until = None;
-                        }
-                        set_asleep(app, id, true);
-                        notify_changed(app);
-                    }
-                }
-                "keep" => {
-                    {
-                        let state = app.state::<State>();
-                        let mut store = state.store.lock().unwrap();
-                        if let Some(a) = store.accounts.iter_mut().find(|a| a.id == id) {
-                            a.keep_awake = !a.keep_awake;
-                        }
-                        save_store(app, &store);
-                    }
-                    reconcile(app);
-                    notify_changed(app);
-                }
-                _ => {
-                    let _ = app.emit_to(
-                        RAIL_LABEL,
-                        "menu",
-                        MenuAction {
-                            action: action.to_string(),
-                            id: id.to_string(),
-                        },
-                    );
-                }
-            }
+            // Off the menu callback: "edit" may build the settings page.
+            let app = app.clone();
+            let raw = event.id().as_ref().to_string();
+            std::thread::spawn(move || on_menu(&app, &raw));
         })
         .invoke_handler(tauri::generate_handler![
             state_get,
