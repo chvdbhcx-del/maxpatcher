@@ -132,6 +132,7 @@ function renderAccounts() {
     const up = row.querySelector('.up'), dn = row.querySelector('.dn');
     up.disabled = i === 0;
     dn.disabled = i === last;
+    row.querySelectorAll('.mv').forEach((b) => { b.hidden = snap.accounts.length < 2; });
     // keep keyboard focus inside the row when its arrow button becomes disabled
     if (f === dn && dn.disabled && !up.disabled) up.focus();
     if (f === up && up.disabled && !dn.disabled) dn.focus();

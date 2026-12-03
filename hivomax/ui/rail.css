@@ -34,10 +34,11 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
 .avatar { position: relative; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%;
   font-size: 0.9375rem; font-weight: 600; color: #fff; letter-spacing: 0.02em;
   background: linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.08)), var(--c);
-  transition: filter var(--duration-slide) var(--ease-standard), box-shadow var(--duration-state); }
+  transition: background var(--duration-slide) var(--ease-standard), box-shadow var(--duration-state); }
 .avatar[data-len="3"] { font-size: 0.8125rem; letter-spacing: 0; }
 .folder.active .avatar { box-shadow: 0 0 0 2px var(--rail-bg), 0 0 0 4px var(--color-primary); }
-.acct.asleep .avatar { filter: saturate(0.35) brightness(0.7); }
+.acct.asleep .avatar { filter: none; color: rgba(255, 255, 255, 0.9);
+  background: linear-gradient(rgba(0,0,0,.38), rgba(0,0,0,.38)), linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.08)), color-mix(in srgb, var(--c) 40%, #808080); }
 .acct.checking .avatar::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid transparent;
   border-top-color: var(--color-primary); animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
