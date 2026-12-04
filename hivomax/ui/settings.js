@@ -77,6 +77,10 @@ function accountRow(a) {
     invoke('account_update', { id, patch: { keep_awake: !cur.keep_awake } });
   });
   row.querySelector('.rl').addEventListener('click', () => { invoke('account_reload', { id }); toast('Страница перезагружается'); });
+  // Alt+↑/↓ anywhere in the row: same keys as on rail tiles (and the only keyboard path when 'Выше'/'Ниже' are hidden)
+  row.addEventListener('keydown', (e) => {
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); move(id, e.key === 'ArrowUp' ? -1 : 1); }
+  });
   row.querySelector('.up').addEventListener('click', () => move(id, -1));
   row.querySelector('.dn').addEventListener('click', () => move(id, 1));
   row.querySelector('.rm').addEventListener('click', async () => {
@@ -147,6 +151,8 @@ function renderAccounts() {
     if (f === dn && dn.disabled && !up.disabled) up.focus();
     if (f === up && up.disabled && !dn.disabled) dn.focus();
   });
+  // moving a row in the DOM drops focus inside it (Alt+↑/↓ in the name field): give it back
+  if (f && f !== document.body && f.isConnected && document.activeElement === document.body && !f.disabled) f.focus();
   if (fi >= 0 && have.has(rows[fi].dataset.id)) {
     const left = [...box.children].filter((el) => !have.has(el.dataset.id));
     const next = left[fi] || left[fi - 1];

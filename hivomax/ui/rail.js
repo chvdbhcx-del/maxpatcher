@@ -9,6 +9,7 @@ const upd = document.getElementById('update');
 const settingsBtn = document.getElementById('settings');
 let snap = { accounts: [], active: null, panel_open: false };
 let dragId = null;
+let pendingReveal = null; // id of a tile moved with Alt+↑/↓: scroll it into view on the next render
 
 document.querySelector('#add .f-icon').innerHTML = hvIcon('plus');
 upd.querySelector('.f-icon').innerHTML = hvIcon('up');
@@ -115,6 +116,8 @@ function render() {
   have.forEach((el) => el.remove());
   // moving a node in the DOM drops its focus: give it back (keyboard reorder keeps the tile focused)
   if (focused?.classList?.contains('acct') && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+  // only a keyboard reorder reveals the tile: ordinary pushes (unread etc.) must not pull a wheel-scrolled list back
+  if (pendingReveal && focused?.dataset?.id === pendingReveal) { focused.scrollIntoView({ block: 'nearest' }); pendingReveal = null; updateFade(); }
   // roving tabindex: one Tab stop for the whole list (focused tile, else active, else first)
   const tiles = [...list.querySelectorAll('.acct')];
   const cur = tiles.find((t) => t === document.activeElement) || tiles.find((t) => t.dataset.id === snap.active) || tiles[0];
@@ -156,7 +159,7 @@ list.addEventListener('keydown', (e) => {
     const id = tiles[i].dataset.id;
     const ids = snap.accounts.map((x) => x.id);
     const k = ids.indexOf(id) + (e.key === 'ArrowUp' ? -1 : 1);
-    if (k >= 0 && k < ids.length) invoke('account_move', { id, to: k });
+    if (k >= 0 && k < ids.length) { pendingReveal = id; invoke('account_move', { id, to: k }); }
     return;
   }
   let j;
