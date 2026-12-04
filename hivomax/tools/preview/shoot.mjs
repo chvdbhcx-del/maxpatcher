@@ -1,0 +1,51 @@
+// Usage: node tools/preview/shoot.mjs <outdir> [scenario...]
+// Renders the Hivo Max window (rail + account page / settings) with mocked IPC and demo data.
+import { createRequire } from 'node:module'; const { chromium } = createRequire(import.meta.url)('playwright'); import { serve } from './serve.mjs'; import fs from 'node:fs';
+const out = process.argv[2] || 'shots'; fs.mkdirSync(out, { recursive: true });
+const ALL = {
+  'main-light': { s: 'main', scheme: 'light' }, 'main-dark': { s: 'main', scheme: 'dark' },
+  'settings-light': { s: 'settings', scheme: 'light' }, 'settings-dark': { s: 'settings', scheme: 'dark' },
+  'settings-scrolled': { s: 'settings', scheme: 'light', scroll: 9999 },
+  'update-light': { s: 'main-update', scheme: 'light' }, 'settings-update': { s: 'settings-update', scheme: 'dark' },
+  'many-dark': { s: 'many', scheme: 'dark' }, 'one-light': { s: 'one', scheme: 'light' },
+  'empty-dark': { s: 'empty', scheme: 'dark' },
+  'small-light': { s: 'main', scheme: 'light', w: 600, h: 440 }, 'small-settings': { s: 'settings', scheme: 'light', w: 600, h: 440 },
+  'hover-rail': { s: 'main', scheme: 'dark', hover: 'rail:.acct[data-id=a3]' },
+  'focus-keyboard': { s: 'settings', scheme: 'light', tabs: 6 },
+  'focus-rail-active': { s: 'main', scheme: 'dark', rail: ['Tab'] },
+  'focus-rail-next': { s: 'many', scheme: 'dark', rail: ['Tab', 'ArrowDown'] },
+  'focus-rail-end': { s: 'many', scheme: 'light', rail: ['Tab', 'End', 'Tab'] },
+  'rail-reorder': { s: 'many', scheme: 'dark', rail: ['Tab', 'ArrowDown', 'Alt+ArrowDown', 'Alt+ArrowDown'] },
+  'install-busy': { s: 'settings-update', scheme: 'dark', click: 'pane:#install' },
+  'rail-install-busy': { s: 'main-update', scheme: 'light', click: 'rail:#update' },
+  'check-busy': { s: 'settings', scheme: 'light', scroll: 9999, click: 'pane:#check' },
+  'settings-allremoved': { s: 'settings-one', scheme: 'light', click: 'pane:.acc .rm' },
+  'settings-one': { s: 'settings-one', scheme: 'dark' },
+  'longname-small': { s: 'settings-longname', scheme: 'dark', w: 600, h: 440 },
+  'small-update': { s: 'main-update', scheme: 'light', w: 600, h: 440 },
+  'sleep-off': { s: 'settings-nosleep', scheme: 'dark' },
+  'symbols-light': { s: 'settings-symbols', scheme: 'light' }, 'symbols-dark': { s: 'symbols', scheme: 'dark' },
+  'install-fail': { s: 'settings-update-fail', scheme: 'dark', click: 'pane:#install' },
+  'install-fail-light': { s: 'settings-update-fail', scheme: 'light', click: 'pane:#install' },
+  'small-settings-update': { s: 'settings-update', scheme: 'light', w: 600, h: 440, scroll: 9999 },
+};
+const pick = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(ALL);
+const srv = await serve(); const port = srv.address().port;
+const browser = await chromium.launch();
+for (const name of pick) {
+  const c = ALL[name];
+  const ctx = await browser.newContext({ viewport: { width: c.w || 1280, height: c.h || 820 }, colorScheme: c.scheme, deviceScaleFactor: 1, reducedMotion: 'reduce', locale: 'ru-RU' });
+  const page = await ctx.newPage();
+  page.on('dialog', (d) => d.accept()); const errs = []; page.on('pageerror', (e) => errs.push(String(e))); page.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
+  await page.goto(`http://127.0.0.1:${port}/?s=${c.s}`); await page.waitForTimeout(700);
+  if (c.scroll) await page.frameLocator('#pane').locator('#page').evaluate((el, y) => el.scrollTo(0, y), c.scroll);
+  if (c.hover) { const [fr, sel] = c.hover.split(':'); await page.frameLocator('#' + fr).locator(sel).hover(); await page.waitForTimeout(400); }
+  if (c.rail) { await page.frameLocator('#rail').locator('body').evaluate((b) => { b.tabIndex = -1; b.focus(); }); for (const k of c.rail) { await page.keyboard.press(k); await page.waitForTimeout(60); } await page.waitForTimeout(200); }
+  if (c.click) { const [fr, sel] = c.click.split(':'); await page.frameLocator('#' + fr).locator(sel).click(); await page.waitForTimeout(300); await page.mouse.move(0, 0); }
+  if (c.tabs) { await page.frameLocator('#pane').locator('body').click({ position: { x: 5, y: 5 } }); for (let i = 0; i < c.tabs; i++) await page.keyboard.press('Tab'); await page.waitForTimeout(200); }
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}/${name}.png` });
+  if (errs.length) console.log(name, 'ERRORS:', errs.join(' | '));
+  await ctx.close();
+}
+await browser.close(); srv.close(); console.log('ok', pick.length, '->', out);

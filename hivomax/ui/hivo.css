@@ -3,11 +3,17 @@
   --color-primary: #f7891f;
   --color-primary-shade: #e0760f;
   --color-primary-tint: #f7891f1f;
+  --color-primary-text: #a65300; /* orange text on light surfaces: 5.4:1 on #fff, 4.9:1 on #f4f4f5 and on the ghost tint */
+  --color-primary-fill: var(--color-primary); /* brand orange for badges, buttons, CTA (as in Hivogram); counters are bold white */
   --color-background: #ffffff;
   --color-background-secondary: #f4f4f5;
   --color-text: #000000;
   --color-text-secondary: #707579;
+  --color-badge-muted: #707579;
   --color-borders: #dadce0;
+  --color-control-off: #80868b; /* off track/border: 3.7:1 on #fff, 3.35:1 on #f4f4f5 */
+  --color-control-on: var(--color-primary); /* checked switch/radio in brand orange */
+  --color-focus: #d96c00; /* focus rings: >=3:1 non-text contrast on light */
   --color-error: #e53935;
   --color-success: #22b07d;
   --rail-bg: #212121;
@@ -26,23 +32,30 @@
     --color-text: #ffffff;
     --color-text-secondary: #aaaaaa;
     --color-borders: #303030;
+    --color-control-off: #6a6a6a;
     --rail-bg: #181818;
+    --color-primary-text: var(--color-primary);
+    --color-control-on: var(--color-primary);
+    --color-focus: var(--color-primary);
     color-scheme: dark;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   :root { --duration-state: 0ms; --duration-slide: 0ms; }
   *, *::before, *::after { animation-duration: 0ms !important; }
+  html, .page { scroll-behavior: auto !important; }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; font-family: var(--font); -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 [hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .icon { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Web A ripple */
 .ripple { position: relative; overflow: hidden; }
 .ripple .rw { position: absolute; border-radius: 50%; transform: scale(0); opacity: .35; background: currentColor; pointer-events: none; animation: ripple 600ms var(--ease-standard) forwards; }
+@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes ripple { to { transform: scale(2.4); opacity: 0; } }
 @keyframes badge-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
