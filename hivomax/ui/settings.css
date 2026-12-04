@@ -58,7 +58,7 @@ select:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--col
 .row.sel select { min-width: 6.5rem; }
 .btn { padding: 0.5rem 1rem; border-radius: 0.625rem; font-weight: 600; font-size: 0.875rem; color: #fff; background: var(--color-primary-fill);
   transition: background var(--duration-state), transform 120ms; }
-.btn:hover { background: #a85400; }
+.btn:hover { background: var(--color-primary-shade); }
 .btn:active { transform: scale(0.97); }
 .btn.ghost { color: var(--color-primary-text); background: var(--color-primary-tint); }
 .btn.ghost:hover { background: rgba(247, 137, 31, 0.2); }
