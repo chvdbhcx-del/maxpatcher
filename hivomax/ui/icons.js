@@ -32,11 +32,20 @@ window.hvRipple = (el) => el.addEventListener('pointerdown', (e) => {
   setTimeout(() => w.remove(), 650);
 });
 window.hvInitials = (name) => {
-  const p = String(name).trim().split(/\s+/).filter(Boolean);
+  // letters and digits only, whole code points: "🏠 Дом" -> "ДО", "ООО «Вектор»" -> "ОВ"
+  const words = String(name).trim().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+  if (!words.length) {
+    // emoji-only name: show its first grapheme rather than a broken half of it
+    const t = String(name).trim();
+    return (t && [...new Intl.Segmenter().segment(t)][0]?.segment) || '?';
+  }
+  const first = (w) => [...w][0];
   // "Аккаунт 12" -> "А12", so numbered accounts stay distinguishable
-  if (p.length > 1 && /^\d+$/.test(p[1])) return (p[0][0] + p[1].slice(0, 2)).toUpperCase();
-  return (p.length > 1 ? p[0][0] + p[1][0] : (p[0] || '?').slice(0, 2)).toUpperCase();
+  if (words.length > 1 && /^\d+$/.test(words[1])) return (first(words[0]) + words[1].slice(0, 2)).toUpperCase();
+  return (words.length > 1 ? first(words[0]) + first(words[1]) : [...words[0]].slice(0, 2).join('')).toUpperCase();
 };
+// Quote an account name in «…»; quotes already inside it become „…“, as Russian typography nests them.
+window.hvQ = (n) => '«' + String(n).replace(/«/g, '„').replace(/»/g, '“') + '»';
 
 // One install confirmation for the rail tile and the settings button, so the wording cannot drift apart.
 window.hvConfirmInstall = (u) => confirm(`Установить Hivo Max ${u.version} (сборка ${u.build})?\n\nПриложение закроется и откроется снова. Входы в аккаунты сохранятся.`);

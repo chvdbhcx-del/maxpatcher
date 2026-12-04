@@ -113,4 +113,6 @@ select:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--col
 @media (prefers-color-scheme: dark) {
   .toast { background: #2f2f2f; box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 6px 20px rgba(0,0,0,.5); }
 }
+/* errors stay longer (10s, paused on hover); the red edge sets them apart from routine notes */
+.toast.err { border-left: 3px solid var(--color-error); }
 @media (max-width: 560px) { .acc .tools button.mv { display: none; } }

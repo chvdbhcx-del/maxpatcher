@@ -33,7 +33,7 @@ function tile(a) {
   av.setAttribute('aria-hidden', 'true');
   av.style.setProperty('--c', a.color);
   av.textContent = hvInitials(a.name);
-  av.dataset.len = av.textContent.length;
+  av.dataset.len = [...av.textContent].length;
   const icon = document.createElement('span');
   icon.className = 'f-icon';
   icon.append(av);
@@ -77,7 +77,7 @@ function update(b, a, i) {
   b.querySelector('.avatar').style.setProperty('--c', a.color);
   const ini = hvInitials(a.name);
   b.querySelector('.avatar').firstChild.nodeValue = ini;
-  b.querySelector('.avatar').dataset.len = ini.length;
+  b.querySelector('.avatar').dataset.len = [...ini].length;
   b.querySelector('.f-title').textContent = a.name;
   const state = a.checking ? 'Проверяется…' : a.asleep ? `Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}` : '';
   b.title = [a.name, a.unread ? `${a.unread} ${unreadWord(a.unread)}` : '', state, a.keep_awake && snap.settings?.sleep ? 'Не усыплять' : '', 'Правый клик — меню · порядок: перетаскивание или Alt+↑/↓'].filter(Boolean).join('\n');
@@ -253,7 +253,7 @@ listen('install-busy', (e) => setInstallBusy(e.payload));
 listen('notice', (e) => { if (!snap.panel_open) alert(String(e.payload).replace('«Обновить»', '«Установить»')); });
 listen('menu', async ({ payload: { action, id } }) => {
   const a = snap.accounts.find((x) => x.id === id);
-  if (action === 'remove' && a && confirm(`Удалить «${a.name}»?\n\nВход в Max на этом компьютере для него будет удалён (куки и данные профиля). Сам аккаунт Max не удаляется.`)) {
+  if (action === 'remove' && a && confirm(`Удалить ${hvQ(a.name)}?\n\nВход в Max на этом компьютере для него будет удалён (куки и данные профиля). Сам аккаунт Max не удаляется.`)) {
     await invoke('account_remove', { id });
   }
 });

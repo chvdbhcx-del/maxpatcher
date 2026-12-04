@@ -17,6 +17,8 @@
     if (/one\b/.test(scen)) accounts = [accounts[0]];
     if (scen === 'empty') accounts = [];
     if (/longname/.test(scen)) accounts[0].name = 'Очень длинное название аккаунта для теста';
+    // names people really type: emoji, guillemets, symbols
+    if (/symbols/.test(scen)) ['🏠 Дом', '«Ромашка» опт', 'ООО «Вектор»', '#1 магазин', '📱'].forEach((n, i) => { accounts[i].name = n; });
     top.__HV = {
       listeners: [],
       state: {
@@ -26,6 +28,7 @@
         settings: { sleep: !/nosleep/.test(scen), keep_recent: 2, sleep_after_min: 10, check_every_min: 15, files: 'picker', notifications: true, zoom: 100, autostart: false },
       },
       log: [],
+      fail: /fail/.test(scen),
       emit(ev, payload) { for (const l of this.listeners) if (l.ev === ev) try { l.cb({ payload }); } catch (e) { console.error(e); } },
       push() { this.emit('state', structuredClone(this.state)); if (this.onchange) this.onchange(this.state); },
     };
@@ -41,7 +44,7 @@
     account_remove: ({ id }) => { const s = H().state; s.accounts = s.accounts.filter((x) => x.id !== id); if (s.active === id) s.active = s.accounts[0]?.id ?? null; },
     account_add: () => { const s = H().state; const id = 'n' + s.accounts.length; s.accounts.push({ id, name: 'Аккаунт ' + (s.accounts.length + 1), color: '#00a7b5', unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0 }); s.active = id; s.panel_open = false; },
     settings_set: ({ settings }) => { H().state.settings = settings; },
-    update_install: () => new Promise(() => {}), // download in progress: never resolves in the preview
+    update_install: () => (H().fail ? Promise.reject('не удалось проверить подпись пакета обновления (ошибка сети: соединение сброшено)') : new Promise(() => {})), // download in progress: never resolves in the preview
   };
   window.__TAURI__ = {
     core: { invoke: async (cmd, args = {}) => { H().log.push(cmd); const f = cmds[cmd]; const r = f ? f(args) : null; if (cmd !== 'state_get') setTimeout(() => H().push(), 0); return r; } },

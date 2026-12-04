@@ -24,6 +24,9 @@ const ALL = {
   'longname-small': { s: 'settings-longname', scheme: 'dark', w: 600, h: 440 },
   'small-update': { s: 'main-update', scheme: 'light', w: 600, h: 440 },
   'sleep-off': { s: 'settings-nosleep', scheme: 'dark' },
+  'symbols-light': { s: 'settings-symbols', scheme: 'light' }, 'symbols-dark': { s: 'symbols', scheme: 'dark' },
+  'install-fail': { s: 'settings-update-fail', scheme: 'dark', click: 'pane:#install' },
+  'install-fail-light': { s: 'settings-update-fail', scheme: 'light', click: 'pane:#install' },
   'small-settings-update': { s: 'settings-update', scheme: 'light', w: 600, h: 440, scroll: 9999 },
 };
 const pick = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(ALL);

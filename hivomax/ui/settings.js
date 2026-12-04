@@ -30,14 +30,18 @@ function announce(text) {
   requestAnimationFrame(() => { sr.textContent = text; });
 }
 
-function toast(text) {
+function toast(text, { error = false } = {}) {
   const t = $('#toast');
   t.textContent = text;
+  t.classList.toggle('err', error);
   t.hidden = false;
   announce(text);
   t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => { t.hidden = true; }, 4000);
+  toast.t = setTimeout(() => { t.hidden = true; }, error ? 10000 : 4000);
+  // hovering keeps it up for reading; leaving gives a few more seconds
+  t.onmouseenter = () => clearTimeout(toast.t);
+  t.onmouseleave = () => { clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3000); };
 }
 
 function fmtTime(sec) {
@@ -86,7 +90,7 @@ function accountRow(a) {
   row.querySelector('.rl').addEventListener('click', () => {
     const cur = snap.accounts.find((x) => x.id === id);
     // a sleeping account has no loaded page: the backend skips the reload
-    if (cur && cur.asleep && !cur.checking) return toast(`«${cur.name}» спит — страница загрузится при открытии`);
+    if (cur && cur.asleep && !cur.checking) return toast(`${hvQ(cur.name)} спит — страница загрузится при открытии`);
     invoke('account_reload', { id });
     toast('Страница перезагружается');
   });
@@ -98,7 +102,7 @@ function accountRow(a) {
   row.querySelector('.dn').addEventListener('click', () => move(id, 1));
   row.querySelector('.rm').addEventListener('click', async () => {
     const cur = snap.accounts.find((x) => x.id === id);
-    if (confirm(`Удалить «${cur.name}»?\n\nВход в Max на этом компьютере для него будет удалён (куки и данные профиля). Сам аккаунт Max не удаляется.`)) {
+    if (confirm(`Удалить ${hvQ(cur.name)}?\n\nВход в Max на этом компьютере для него будет удалён (куки и данные профиля). Сам аккаунт Max не удаляется.`)) {
       await invoke('account_remove', { id });
     }
   });
@@ -136,7 +140,7 @@ function move(id, d) {
   if (to < 0 || to >= snap.accounts.length) return;
   const a = snap.accounts[i];
   const n = snap.accounts.length;
-  invoke('account_move', { id, to }).then(() => announce(`«${a.name}»: ${to + 1}-е место из ${n}`), () => {});
+  invoke('account_move', { id, to }).then(() => announce(`${hvQ(a.name)}: ${to + 1}-е место из ${n}`), () => {});
 }
 
 function renderAccounts() {
@@ -158,7 +162,7 @@ function renderAccounts() {
     row.querySelector('.av').style.setProperty('--c', a.color);
     const ini = hvInitials(a.name);
     row.querySelector('.ini').textContent = ini;
-    row.querySelector('.av').dataset.len = ini.length;
+    row.querySelector('.av').dataset.len = [...ini].length;
     row.querySelector('input[type=color]').value = a.color;
     const name = row.querySelector('.name');
     if (document.activeElement !== name) name.value = a.name;
@@ -176,17 +180,17 @@ function renderAccounts() {
     keep.hidden = !snap.settings.sleep;
     keep.title = a.keep_awake ? 'Не усыплять: включено' : 'Не усыплять';
     keep.setAttribute('aria-pressed', String(a.keep_awake));
-    keep.setAttribute('aria-label', `Не усыплять «${a.name}»`);
-    row.querySelector('input[type=color]').setAttribute('aria-label', `Цвет «${a.name}»`);
+    keep.setAttribute('aria-label', `Не усыплять ${hvQ(a.name)}`);
+    row.querySelector('input[type=color]').setAttribute('aria-label', `Цвет ${hvQ(a.name)}`);
     row.querySelector('.av').title = 'Изменить цвет';
     const rl = row.querySelector('.rl');
     const sleeping = a.asleep && !a.checking;
-    rl.setAttribute('aria-label', `Перезагрузить «${a.name}»`);
+    rl.setAttribute('aria-label', `Перезагрузить ${hvQ(a.name)}`);
     rl.setAttribute('aria-disabled', String(sleeping));
     rl.title = sleeping ? 'Аккаунт спит — загрузится при открытии' : 'Перезагрузить';
-    row.querySelector('.up').setAttribute('aria-label', `Переместить «${a.name}» выше`);
-    row.querySelector('.dn').setAttribute('aria-label', `Переместить «${a.name}» ниже`);
-    row.querySelector('.rm').setAttribute('aria-label', `Удалить «${a.name}»`);
+    row.querySelector('.up').setAttribute('aria-label', `Переместить ${hvQ(a.name)} выше`);
+    row.querySelector('.dn').setAttribute('aria-label', `Переместить ${hvQ(a.name)} ниже`);
+    row.querySelector('.rm').setAttribute('aria-label', `Удалить ${hvQ(a.name)}`);
     const up = row.querySelector('.up'), dn = row.querySelector('.dn');
     up.disabled = i === 0;
     dn.disabled = i === last;
@@ -194,7 +198,7 @@ function renderAccounts() {
     // keep keyboard focus inside the row when its arrow button becomes disabled
     if (f === dn && dn.disabled && !up.disabled) up.focus();
     if (f === up && up.disabled && !dn.disabled) dn.focus();
-    row.querySelector('.tools').setAttribute('aria-label', `Действия: «${a.name}»`);
+    row.querySelector('.tools').setAttribute('aria-label', `Действия: ${hvQ(a.name)}`);
     syncTools(row, row.contains(document.activeElement) ? document.activeElement : null);
   });
   // moving a row in the DOM drops focus inside it (Alt+↑/↓ in the name field): give it back
@@ -279,7 +283,7 @@ document.addEventListener('keydown', (e) => {
   }
   invoke('panel_close');
 });
-$('#add').addEventListener('click', () => invoke('account_add').catch((e) => toast(String(e))));
+$('#add').addEventListener('click', () => invoke('account_add').catch((e) => toast(String(e), { error: true })));
 $('#checkNow').addEventListener('click', () => {
   const n = snap.accounts.filter((a) => a.asleep && !a.checking).length;
   if (!n) return toast('Сейчас нет спящих аккаунтов');
@@ -310,7 +314,7 @@ $('#check').addEventListener('click', () => {
   $('#check').setAttribute('aria-label', 'Проверяем обновления…');
   announce('Проверяем обновления…');
   checkTimer = setTimeout(checkDone, 20000);
-  invoke('update_check').catch((e) => { checkDone(); toast(String(e)); });
+  invoke('update_check').catch((e) => { checkDone(); toast(String(e), { error: true }); });
 });
 // Shared with the rail's update tile through the 'install-busy' event.
 let installBusy = false;
@@ -328,7 +332,7 @@ $('#install').addEventListener('click', async () => {
   setInstallBusy(true);
   emit('install-busy', true);
   toast('Скачиваем и проверяем обновление…');
-  try { await invoke('update_install'); } catch (e) { toast('Обновление не установлено: ' + e); } finally {
+  try { await invoke('update_install'); } catch (e) { toast('Обновление не установлено: ' + e, { error: true }); } finally {
     setInstallBusy(false);
     emit('install-busy', false);
   }
