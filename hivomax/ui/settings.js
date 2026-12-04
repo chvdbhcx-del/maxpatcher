@@ -70,7 +70,14 @@ function accountRow(a) {
   const name = row.querySelector('.name');
   const save = () => invoke('account_update', { id, patch: { name: name.value } });
   name.addEventListener('change', save);
-  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+  name.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    // keep focus in the field: blurring would drop it to <body> and lose the screen reader's place
+    e.preventDefault();
+    const cur = snap.accounts.find((x) => x.id === id);
+    if (name.value.trim() && cur && name.value !== cur.name) { save(); announce('Имя сохранено'); }
+    name.select();
+  });
   row.querySelector('input[type=color]').addEventListener('change', (e) => invoke('account_update', { id, patch: { color: e.target.value } }));
   row.querySelector('.keep').addEventListener('click', () => {
     const cur = snap.accounts.find((x) => x.id === id);
@@ -217,9 +224,12 @@ document.addEventListener('keydown', (e) => {
   if (e.target.matches?.('.acc .name')) {
     // Esc in the rename field cancels the edit instead of closing the panel
     const a = snap.accounts.find((x) => x.id === e.target.closest('.acc').dataset.id);
-    if (a) e.target.value = a.name;
-    e.target.blur();
-    return;
+    // first Esc reverts an edit and keeps focus here; Esc on an unchanged name closes the panel
+    if (a && e.target.value !== a.name) {
+      e.target.value = a.name;
+      e.target.select();
+      return;
+    }
   }
   invoke('panel_close');
 });

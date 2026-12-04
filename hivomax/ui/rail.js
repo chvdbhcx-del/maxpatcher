@@ -128,7 +128,10 @@ function render() {
   document.getElementById('add').classList.toggle('cta', !snap.accounts.length);
   const u = snap.update;
   upd.hidden = !u;
-  if (u && !installBusy) upd.title = `Обновить до ${u.version} (сборка ${u.build})`;
+  if (u && !installBusy) {
+    upd.title = `Обновить до ${u.version} (сборка ${u.build})`;
+    upd.setAttribute('aria-label', `Установить обновление ${u.version}`);
+  }
   movePill();
 }
 
@@ -187,7 +190,7 @@ function setInstallBusy(on) {
   installBusy = !!on;
   if (installBusy) upd.setAttribute('aria-disabled', 'true'); else upd.removeAttribute('aria-disabled');
   upd.querySelector('.f-title').textContent = installBusy ? 'Загрузка…' : 'Обновить';
-  upd.setAttribute('aria-label', installBusy ? 'Загрузка…' : 'Обновить');
+  upd.setAttribute('aria-label', installBusy ? 'Загрузка обновления…' : snap.update ? `Установить обновление ${snap.update.version}` : 'Установить обновление');
   if (installBusy) upd.setAttribute('aria-busy', 'true'); else upd.removeAttribute('aria-busy');
   upd.title = installBusy ? 'Загрузка обновления…'
     : snap.update ? `Обновить до ${snap.update.version} (сборка ${snap.update.build})` : '';
