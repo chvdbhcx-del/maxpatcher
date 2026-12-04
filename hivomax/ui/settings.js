@@ -57,8 +57,8 @@ function accountRow(a) {
   row.dataset.id = a.id;
   row.innerHTML = `
     <label class="av" title="Цвет"><span class="ini"></span><input type="color"></label>
-    <div class="mid"><input class="name" aria-label="Имя аккаунта" maxlength="40" spellcheck="false"><span class="st"></span></div>
-    <span class="unread" role="img" hidden></span>
+    <div class="mid"><input class="name" aria-label="Имя аккаунта" maxlength="40" spellcheck="false"><span class="st" id="st-${a.id}"></span></div>
+    <span class="unread" id="un-${a.id}" role="img" hidden></span>
     <div class="tools">
       <button class="keep" title="Не усыплять">${hvIcon('bolt')}</button>
       <button class="rl" title="Перезагрузить">${hvIcon('reload')}</button>
@@ -68,6 +68,8 @@ function accountRow(a) {
     </div>`;
   const id = a.id;
   const name = row.querySelector('.name');
+  // status line and unread count are not focusable: read them with the name field
+  name.setAttribute('aria-describedby', `st-${id} un-${id}`);
   const save = () => invoke('account_update', { id, patch: { name: name.value } });
   name.addEventListener('change', save);
   name.addEventListener('keydown', (e) => {
@@ -261,6 +263,7 @@ function checkDone() {
   clearTimeout(checkTimer);
   checkTimer = 0;
   $('#check').textContent = 'Проверить';
+  $('#check').setAttribute('aria-label', 'Проверить обновления');
   $('#check').removeAttribute('aria-busy');
   setBusyLock($('#check'), installBusy);
 }
@@ -274,6 +277,8 @@ $('#check').addEventListener('click', () => {
   setBusyLock($('#check'), true);
   $('#check').setAttribute('aria-busy', 'true');
   $('#check').textContent = 'Проверяем…';
+  $('#check').setAttribute('aria-label', 'Проверяем обновления…');
+  announce('Проверяем обновления…');
   checkTimer = setTimeout(checkDone, 20000);
   invoke('update_check').catch((e) => { checkDone(); toast(String(e)); });
 });
@@ -283,7 +288,7 @@ function setInstallBusy(on) {
   installBusy = !!on;
   const btn = $('#install');
   setBusyLock(btn, installBusy);
-  btn.textContent = installBusy ? 'Загрузка…' : 'Обновить';
+  btn.textContent = installBusy ? 'Загрузка…' : 'Установить';
   btn.setAttribute('aria-label', installBusy ? 'Загрузка обновления…' : snap?.update ? `Установить обновление ${snap.update.version}` : 'Установить обновление');
   if (installBusy) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
   setBusyLock($('#check'), installBusy || !!checkTimer);

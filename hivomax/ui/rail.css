@@ -22,6 +22,15 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
 .tabs.more-above:not(.more-below) { -webkit-mask-image: linear-gradient(transparent, #000 1.5rem); mask-image: linear-gradient(transparent, #000 1.5rem); }
 .tabs.more-above.more-below { -webkit-mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent);
   mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent); }
+/* a chip at an edge: fully clear band under it, then the fade */
+.tabs.more-below.chip-below:not(.chip-above) { -webkit-mask-image: linear-gradient(#000 calc(100% - 3rem), transparent calc(100% - 1.5rem)); mask-image: linear-gradient(#000 calc(100% - 3rem), transparent calc(100% - 1.5rem)); }
+.tabs.more-above.chip-above:not(.chip-below) { -webkit-mask-image: linear-gradient(transparent 1.5rem, #000 3rem); mask-image: linear-gradient(transparent 1.5rem, #000 3rem); }
+.tabs.more-above.more-below.chip-below:not(.chip-above) { -webkit-mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 3rem), transparent calc(100% - 1.5rem));
+  mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 3rem), transparent calc(100% - 1.5rem)); }
+.tabs.more-above.more-below.chip-above:not(.chip-below) { -webkit-mask-image: linear-gradient(transparent 1.5rem, #000 3rem, #000 calc(100% - 1.5rem), transparent);
+  mask-image: linear-gradient(transparent 1.5rem, #000 3rem, #000 calc(100% - 1.5rem), transparent); }
+.tabs.more-above.more-below.chip-above.chip-below { -webkit-mask-image: linear-gradient(transparent 1.5rem, #000 3rem, #000 calc(100% - 3rem), transparent calc(100% - 1.5rem));
+  mask-image: linear-gradient(transparent 1.5rem, #000 3rem, #000 calc(100% - 3rem), transparent calc(100% - 1.5rem)); }
 .folder .rw { color: #fff; }
 /* unread accounts scrolled out of view: a small chip at that edge of the list */
 .more-unread { position: absolute; z-index: 3; left: 0; right: 0; margin: 0 auto; display: grid; place-items: center;

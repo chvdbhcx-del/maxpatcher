@@ -129,7 +129,7 @@ function render() {
   const u = snap.update;
   upd.hidden = !u;
   if (u && !installBusy) {
-    upd.title = `Обновить до ${u.version} (сборка ${u.build})`;
+    upd.title = `Установить ${u.version} (сборка ${u.build})`;
     upd.setAttribute('aria-label', `Установить обновление ${u.version}`);
   }
   movePill();
@@ -165,6 +165,9 @@ function updateFade() {
     if (b.bottom - 24 > r.bottom) { if (!below) below = t; belowAsleep &&= asleep; }
   }
   unreadAbove = above; unreadBelow = below;
+  // clear band under each chip, so it sits on plain rail background, not on a half-faded tile
+  list.classList.toggle('chip-below', !!below);
+  list.classList.toggle('chip-above', !!above);
   moreAbove.hidden = !above; moreAbove.classList.toggle('muted', !!above && aboveAsleep);
   moreBelow.hidden = !below; moreBelow.classList.toggle('muted', !!below && belowAsleep);
 }
@@ -211,11 +214,11 @@ let installBusy = false;
 function setInstallBusy(on) {
   installBusy = !!on;
   if (installBusy) upd.setAttribute('aria-disabled', 'true'); else upd.removeAttribute('aria-disabled');
-  upd.querySelector('.f-title').textContent = installBusy ? 'Загрузка…' : 'Обновить';
+  upd.querySelector('.f-title').textContent = installBusy ? 'Загрузка…' : 'Установить';
   upd.setAttribute('aria-label', installBusy ? 'Загрузка обновления…' : snap.update ? `Установить обновление ${snap.update.version}` : 'Установить обновление');
   if (installBusy) upd.setAttribute('aria-busy', 'true'); else upd.removeAttribute('aria-busy');
   upd.title = installBusy ? 'Загрузка обновления…'
-    : snap.update ? `Обновить до ${snap.update.version} (сборка ${snap.update.build})` : '';
+    : snap.update ? `Установить ${snap.update.version} (сборка ${snap.update.build})` : '';
 }
 upd.addEventListener('click', async () => {
   const u = snap.update;
