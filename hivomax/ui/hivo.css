@@ -4,7 +4,7 @@
   --color-primary-shade: #e0760f;
   --color-primary-tint: #f7891f1f;
   --color-primary-text: #a65300; /* orange text on light surfaces: 5.4:1 on #fff, 4.9:1 on #f4f4f5 and on the ghost tint */
-  --color-primary-fill: #b45a00; /* filled buttons/badges: white text on it is ~4.8:1, both themes */
+  --color-primary-fill: var(--color-primary); /* brand orange for badges, buttons, CTA (as in Hivogram); counters are bold white */
   --color-background: #ffffff;
   --color-background-secondary: #f4f4f5;
   --color-text: #000000;
@@ -12,8 +12,8 @@
   --color-badge-muted: #707579;
   --color-borders: #dadce0;
   --color-control-off: #80868b; /* off track/border: 3.7:1 on #fff, 3.35:1 on #f4f4f5 */
-  --color-control-on: #d96c00; /* checked switch/radio: 3.45:1 on #fff */
-  --color-focus: var(--color-control-on); /* focus rings: >=3:1 non-text contrast */
+  --color-control-on: var(--color-primary); /* checked switch/radio in brand orange */
+  --color-focus: #d96c00; /* focus rings: >=3:1 non-text contrast on light */
   --color-error: #e53935;
   --color-success: #22b07d;
   --rail-bg: #212121;
@@ -36,6 +36,7 @@
     --rail-bg: #181818;
     --color-primary-text: var(--color-primary);
     --color-control-on: var(--color-primary);
+    --color-focus: var(--color-primary);
     color-scheme: dark;
   }
 }
