@@ -68,8 +68,6 @@ function accountRow(a) {
     </div>`;
   const id = a.id;
   const name = row.querySelector('.name');
-  // status line and unread count are not focusable: read them with the name field
-  name.setAttribute('aria-describedby', `st-${id} un-${id}`);
   const save = () => invoke('account_update', { id, patch: { name: name.value } });
   name.addEventListener('change', save);
   name.addEventListener('keydown', (e) => {
@@ -169,6 +167,8 @@ function renderAccounts() {
     u.hidden = !a.unread;
     u.textContent = a.unread > 99 ? '99+' : a.unread;
     u.setAttribute('aria-label', `Непрочитанных: ${a.unread}`);
+    // status line and unread count are not focusable: read them with the name field; a zero count is left out, like the badge
+    name.setAttribute('aria-describedby', a.unread ? `st-${a.id} un-${a.id}` : `st-${a.id}`);
     row.classList.toggle('asleep', a.asleep && !a.checking);
     const keep = row.querySelector('.keep');
     keep.classList.toggle('on', a.keep_awake);
