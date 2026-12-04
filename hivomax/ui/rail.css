@@ -47,20 +47,20 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
   .upd[aria-busy="true"] .f-icon::after { animation: none; border: 2px dashed var(--color-success); opacity: 0.8; }
 }
 .badge { position: absolute; z-index: 2; top: -0.3rem; right: -0.6rem; min-width: 1.25rem; padding: 0.125rem 0.375rem; border-radius: 0.75rem;
-  font-size: 0.6875rem; font-weight: 600; line-height: 1rem; text-align: center; color: #fff; background: var(--color-primary);
+  font-size: 0.6875rem; font-weight: 600; line-height: 1rem; text-align: center; color: #fff; background: var(--color-primary-fill);
   box-shadow: 0 0 0 2px var(--rail-bg); animation: badge-pop var(--duration-slide) var(--ease-slide); }
 .badge.wide { right: -0.875rem; padding: 0.125rem 0.25rem; font-size: 0.625rem; }
 .acct.asleep .badge { background: var(--color-badge-muted); }
 .mark { position: absolute; z-index: 2; right: -0.3rem; bottom: -0.25rem; display: grid; place-items: center; width: 1.125rem; height: 1.125rem;
   border-radius: 50%; color: #fff; background: #5f6368; box-shadow: 0 0 0 2px var(--rail-bg); animation: pop-in var(--duration-slide) var(--ease-slide); }
 .mark .icon { width: 0.7rem; height: 0.7rem; stroke-width: 2.4; }
-.mark.pin { left: -0.3rem; right: auto; background: var(--color-primary); }
+.mark.pin { left: -0.3rem; right: auto; background: var(--color-primary-fill); }
 .mark.pin .icon { fill: currentColor; stroke-width: 1; }
 
 .add .f-icon { width: 2.5rem; border: 1.5px dashed rgba(255, 255, 255, 0.45); border-radius: 50%; transition: border-color var(--duration-state), color var(--duration-state), transform 120ms; }
 .add:hover .f-icon { border-color: #fff; }
 .add .f-icon .icon { width: 1.25rem; height: 1.25rem; }
-.add.cta .f-icon { border-style: solid; border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.add.cta .f-icon { border-style: solid; border-color: var(--color-primary-fill); background: var(--color-primary-fill); color: #fff; }
 .add.cta .f-title { color: #fff; }
 #settings[aria-disabled="true"] { cursor: default; }
 .upd .f-icon { width: 2.5rem; border-radius: 50%; color: #fff; background: var(--color-success); animation: pulse 2s ease-in-out infinite; }
