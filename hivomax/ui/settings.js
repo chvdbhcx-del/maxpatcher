@@ -83,7 +83,13 @@ function accountRow(a) {
     const cur = snap.accounts.find((x) => x.id === id);
     invoke('account_update', { id, patch: { keep_awake: !cur.keep_awake } });
   });
-  row.querySelector('.rl').addEventListener('click', () => { invoke('account_reload', { id }); toast('Страница перезагружается'); });
+  row.querySelector('.rl').addEventListener('click', () => {
+    const cur = snap.accounts.find((x) => x.id === id);
+    // a sleeping account has no loaded page: the backend skips the reload
+    if (cur && cur.asleep && !cur.checking) return toast(`«${cur.name}» спит — страница загрузится при открытии`);
+    invoke('account_reload', { id });
+    toast('Страница перезагружается');
+  });
   // Alt+↑/↓ anywhere in the row: same keys as on rail tiles (and the only keyboard path when 'Выше'/'Ниже' are hidden)
   row.addEventListener('keydown', (e) => {
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); move(id, e.key === 'ArrowUp' ? -1 : 1); }
@@ -140,13 +146,18 @@ function renderAccounts() {
     row.classList.toggle('asleep', a.asleep && !a.checking);
     const keep = row.querySelector('.keep');
     keep.classList.toggle('on', a.keep_awake);
-    keep.disabled = !snap.settings.sleep;
-    keep.title = !snap.settings.sleep ? 'Спящий режим выключен' : a.keep_awake ? 'Не усыплять: включено' : 'Не усыплять';
+    // sleep mode off: the per-account switch means nothing, hide it (as the rail hides its bolt mark)
+    keep.hidden = !snap.settings.sleep;
+    keep.title = a.keep_awake ? 'Не усыплять: включено' : 'Не усыплять';
     keep.setAttribute('aria-pressed', String(a.keep_awake));
     keep.setAttribute('aria-label', `Не усыплять «${a.name}»`);
     row.querySelector('input[type=color]').setAttribute('aria-label', `Цвет «${a.name}»`);
     row.querySelector('.av').title = 'Изменить цвет';
-    row.querySelector('.rl').setAttribute('aria-label', `Перезагрузить «${a.name}»`);
+    const rl = row.querySelector('.rl');
+    const sleeping = a.asleep && !a.checking;
+    rl.setAttribute('aria-label', `Перезагрузить «${a.name}»`);
+    rl.setAttribute('aria-disabled', String(sleeping));
+    rl.title = sleeping ? 'Аккаунт спит — загрузится при открытии' : 'Перезагрузить';
     row.querySelector('.up').setAttribute('aria-label', `Переместить «${a.name}» выше`);
     row.querySelector('.dn').setAttribute('aria-label', `Переместить «${a.name}» ниже`);
     row.querySelector('.rm').setAttribute('aria-label', `Удалить «${a.name}»`);
@@ -180,7 +191,10 @@ function renderSettings() {
   document.querySelectorAll('.dep').forEach((d) => { d.classList.toggle('off', !s[d.dataset.dep]); d.inert = !s[d.dataset.dep]; });
   $('#ver').textContent = `Hivo Max ${snap.version} · сборка\u00a0${snap.build}`;
   $('#install').hidden = !snap.update;
-  if (snap.update) $('#updState').textContent = `Доступна версия ${snap.update.version} · сборка\u00a0${snap.update.build}`;
+  if (snap.update) {
+    $('#updState').textContent = `Доступна версия ${snap.update.version} · сборка\u00a0${snap.update.build}`;
+    if (!installBusy) $('#install').setAttribute('aria-label', `Установить обновление ${snap.update.version}`);
+  }
 }
 
 function applyFocus() {
@@ -270,6 +284,7 @@ function setInstallBusy(on) {
   const btn = $('#install');
   setBusyLock(btn, installBusy);
   btn.textContent = installBusy ? 'Загрузка…' : 'Обновить';
+  btn.setAttribute('aria-label', installBusy ? 'Загрузка обновления…' : snap?.update ? `Установить обновление ${snap.update.version}` : 'Установить обновление');
   if (installBusy) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
   setBusyLock($('#check'), installBusy || !!checkTimer);
 }

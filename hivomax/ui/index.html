@@ -9,8 +9,12 @@
 </head>
 <body>
   <nav class="rail">
-    <div class="tabs" id="list" role="tablist" aria-orientation="vertical" aria-label="Аккаунты">
-      <div class="pill" id="pill" aria-hidden="true"></div>
+    <div class="tabs-wrap">
+      <div class="tabs" id="list" role="tablist" aria-orientation="vertical" aria-label="Аккаунты">
+        <div class="pill" id="pill" aria-hidden="true"></div>
+      </div>
+      <button class="more-unread up" id="moreAbove" tabindex="-1" aria-hidden="true" title="Выше есть непрочитанные" hidden></button>
+      <button class="more-unread down" id="moreBelow" tabindex="-1" aria-hidden="true" title="Ниже есть непрочитанные" hidden></button>
     </div>
     <div class="divider"></div>
     <button class="folder add ripple" id="add" aria-label="Добавить аккаунт" title="Добавить аккаунт">

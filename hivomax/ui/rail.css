@@ -1,7 +1,8 @@
 /* Rail = Web A folders sidebar, as in Hivogram (host/src/styles/host.css «rail»). */
 body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hidden; }
 .rail { display: flex; flex-direction: column; height: 100%; width: 72px; padding: 0.25rem 0 0.375rem; }
-.tabs { position: relative; flex: 1; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+.tabs-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tabs { position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .pill { position: absolute; z-index: 0; top: 0; left: 0.25rem; right: 0.25rem; height: 4.5rem; border-radius: 1.25rem;
   background: rgba(255, 255, 255, 0.12); pointer-events: none; opacity: 0;
@@ -22,6 +23,15 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
 .tabs.more-above.more-below { -webkit-mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent);
   mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent); }
 .folder .rw { color: #fff; }
+/* unread accounts scrolled out of view: a small chip at that edge of the list */
+.more-unread { position: absolute; z-index: 3; left: 0; right: 0; margin: 0 auto; display: grid; place-items: center;
+  width: 1.5rem; height: 1rem; padding: 0; border-radius: 0.5rem; color: #fff; background: var(--color-primary-fill); cursor: pointer;
+  box-shadow: 0 0 0 2px var(--rail-bg); animation: pop-in var(--duration-slide) var(--ease-slide); }
+.more-unread.down { bottom: 0.25rem; }
+.more-unread.up { top: 0.25rem; }
+.more-unread.muted { background: var(--color-badge-muted); }
+.more-unread:hover { filter: brightness(1.12); }
+.more-unread .icon { width: 0.75rem; height: 0.75rem; stroke-width: 2.6; }
 .f-icon { position: relative; display: flex; align-items: center; justify-content: center; min-width: 2.5rem; height: 2.5rem;
   color: rgba(255, 255, 255, 0.75); transition: color var(--duration-state) var(--ease-standard), transform 120ms var(--ease-standard); }
 .folder:active .f-icon { transform: scale(0.92); }
@@ -59,7 +69,8 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
 .add.cta .f-icon { border-style: solid; border-color: var(--color-primary-fill); background: var(--color-primary-fill); color: #fff; }
 .add.cta .f-title { color: #fff; }
 #settings[aria-disabled="true"] { cursor: default; }
-.upd .f-icon { width: 2.5rem; border-radius: 50%; color: #fff; background: var(--color-success); animation: pulse 2s ease-in-out infinite; }
+.upd .f-icon { width: 2.5rem; border-radius: 50%; color: #fff; background: var(--color-success); animation: pulse 2s ease-in-out 3; }
+.upd.again .f-icon { animation-name: pulse-again; }
 .upd .f-icon .icon { width: 1.25rem; height: 1.25rem; stroke-width: 2.4; }
 .upd[aria-disabled="true"] { cursor: progress; }
 .upd[aria-disabled="true"] .f-icon { animation: none; opacity: 0.6; }
@@ -72,6 +83,7 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
   .upd[aria-busy="true"] .f-icon::after { animation: none; border: 2px dashed var(--color-success); opacity: 0.8; }
 }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(34, 176, 125, 0.25); } }
+@keyframes pulse-again { 50% { box-shadow: 0 0 0 6px rgba(34, 176, 125, 0.25); } }
 /* short windows: compact the bottom stack (icons only, names stay in aria-label/title) so more account tiles fit */
 @media (max-height: 560px) {
   .rail > .folder { min-height: 3.5rem; padding: 0.25rem; }

@@ -23,7 +23,7 @@
 
     <section class="card" style="--i:1">
       <h2 data-icon="moon">Спящий режим</h2>
-      <label class="row sw"><span><b>Усыплять неактивные аккаунты</b><small>Экономит память: загружены только активный, последние и «Не усыплять». Спящие проверяются по очереди, счётчики обновляются.</small></span><input type="checkbox" data-k="sleep"><i></i></label>
+      <label class="row sw"><span><b>Усыплять неактивные аккаунты</b><small>Экономит память: загружены только активный, последние и «Не усыплять». Спящие проверяются по очереди, счётчики обновляются. Для каждого аккаунта можно включить «Не усыплять».</small></span><input type="checkbox" data-k="sleep"><i></i></label>
       <div class="dep" data-dep="sleep">
         <label class="row sel"><span><b>Не усыплять последние</b></span><select data-k="keep_recent" data-num>
           <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option><option value="8">8</option><option value="12">12</option></select></label>
@@ -54,8 +54,8 @@
     <section class="card" style="--i:4">
       <h2 data-icon="download">Обновления</h2>
       <div class="row"><span><b id="ver"></b><small id="updState">Проверяются автоматически раз в 6 часов.</small></span>
-        <button class="btn ripple" id="install" hidden>Обновить</button>
-        <button class="btn ghost ripple" id="check">Проверить</button></div>
+        <button class="btn ripple" id="install" aria-label="Установить обновление" aria-describedby="updState" hidden>Обновить</button>
+        <button class="btn ghost ripple" id="check" aria-label="Проверить обновления" aria-describedby="updState">Проверить</button></div>
     </section>
     <p class="foot">Hivo Max — неофициальный клиент. Работает через веб-версию web.max.ru.</p>
   </main>

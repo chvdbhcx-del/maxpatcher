@@ -146,11 +146,33 @@ function movePill() {
   pill.classList.add('on');
 }
 
+const moreAbove = document.getElementById('moreAbove');
+const moreBelow = document.getElementById('moreBelow');
+moreAbove.innerHTML = hvIcon('up');
+moreBelow.innerHTML = hvIcon('down');
+let unreadAbove = null, unreadBelow = null;
 function updateFade() {
   list.classList.toggle('more-below', list.scrollTop + list.clientHeight < list.scrollHeight - 1);
   list.classList.toggle('more-above', list.scrollTop > 0);
+  // unread accounts scrolled (mostly) out of view: show a chip at that edge so the counts are never lost
+  const r = list.getBoundingClientRect();
+  let above = null, below = null, aboveAsleep = true, belowAsleep = true;
+  for (const t of list.querySelectorAll('.acct')) {
+    if (!t.querySelector('.badge')) continue;
+    const b = t.getBoundingClientRect();
+    const asleep = t.classList.contains('asleep');
+    if (b.top + 24 < r.top) { above = t; aboveAsleep &&= asleep; }
+    if (b.bottom - 24 > r.bottom) { if (!below) below = t; belowAsleep &&= asleep; }
+  }
+  unreadAbove = above; unreadBelow = below;
+  moreAbove.hidden = !above; moreAbove.classList.toggle('muted', !!above && aboveAsleep);
+  moreBelow.hidden = !below; moreBelow.classList.toggle('muted', !!below && belowAsleep);
 }
 list.addEventListener('scroll', updateFade, { passive: true });
+const reveal = (t) => t?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+for (const chip of [moreAbove, moreBelow]) chip.addEventListener('mousedown', (e) => e.preventDefault()); // don't take focus
+moreAbove.addEventListener('click', () => reveal(unreadAbove));
+moreBelow.addEventListener('click', () => reveal(unreadBelow));
 // arrows move focus only (manual activation: selecting would wake the account)
 list.addEventListener('keydown', (e) => {
   const tiles = [...list.querySelectorAll('.acct')];
@@ -204,6 +226,13 @@ upd.addEventListener('click', async () => {
     setInstallBusy(false);
     emit('install-busy', false);
   }
+});
+// the update tile pulses 3 times only; returning to the window reminds again, at most once an hour
+let lastPulse = Date.now();
+window.addEventListener('focus', () => {
+  if (upd.hidden || installBusy || Date.now() - lastPulse < 3600e3) return;
+  lastPulse = Date.now();
+  upd.classList.toggle('again'); // switching the animation name restarts it
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('resize', movePill);

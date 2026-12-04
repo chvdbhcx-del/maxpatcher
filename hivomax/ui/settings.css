@@ -94,7 +94,7 @@ select:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--col
 .acc .tools button:hover { background: var(--color-background-secondary); color: var(--color-text); }
 .acc .tools button.on { color: var(--color-primary-text); }
 .acc .tools button.on .icon { fill: currentColor; stroke-width: 1; }
-.acc .tools button:disabled { opacity: 0.3; cursor: default; background: none; color: var(--color-text-secondary); }
+.acc .tools button:is(:disabled, [aria-disabled="true"]) { opacity: 0.3; cursor: default; background: none; color: var(--color-text-secondary); }
 .acc .tools button.danger:hover { color: var(--color-error); }
 .acc .tools .icon { width: 1.25rem; height: 1.25rem; }
 .unread { flex: none; min-width: 1.5rem; padding: 0.125rem 0.5rem; border-radius: 0.75rem; background: var(--color-primary-fill); color: #fff;
