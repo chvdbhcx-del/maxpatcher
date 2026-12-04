@@ -68,6 +68,13 @@ select:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--col
 /* busy (work in progress) stays readable; plain disabled keeps the faded look */
 .btn[aria-busy="true"]:is(:disabled, [aria-disabled="true"]) { opacity: 1; cursor: progress; }
 .btn.ghost[aria-busy="true"]:is(:disabled, [aria-disabled="true"]), .btn.ghost[aria-busy="true"]:is(:disabled, [aria-disabled="true"]):hover { color: color-mix(in srgb, var(--color-text-secondary) 80%, var(--color-text)); background: var(--color-background-secondary); }
+/* busy spinner, matches the rail update tile's ring */
+.btn[aria-busy="true"] { display: inline-flex; align-items: center; gap: 0.5rem; }
+.btn[aria-busy="true"]::before { content: ''; flex: none; width: 0.875rem; height: 0.875rem; box-sizing: border-box; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 35%, transparent); border-top-color: currentColor; animation: spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .btn[aria-busy="true"]::before { animation: none; border-style: dotted; border-color: currentColor; }
+}
 
 /* account rows */
 .acc { display: flex; align-items: center; gap: 0.875rem; padding: 0.5rem 1rem 0.5rem 1.5rem; animation: slide-up var(--duration-slide) var(--ease-slide);

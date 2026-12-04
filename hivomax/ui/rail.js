@@ -68,6 +68,8 @@ function tile(a) {
 
 function clearOver() { list.querySelectorAll('.over, .over-after').forEach((x) => x.classList.remove('over', 'over-after')); }
 
+const unreadWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'непрочитанное' : 'непрочитанных');
+
 function update(b, a, i) {
   b.classList.toggle('active', a.id === snap.active && !snap.panel_open);
   b.classList.toggle('asleep', a.asleep && !a.checking);
@@ -78,11 +80,11 @@ function update(b, a, i) {
   b.querySelector('.avatar').dataset.len = ini.length;
   b.querySelector('.f-title').textContent = a.name;
   const state = a.checking ? 'Проверяется…' : a.asleep ? `Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}` : '';
-  b.title = [a.name, a.unread ? `${a.unread} непрочитанных` : '', state, a.keep_awake && snap.settings?.sleep ? 'Не усыплять' : '', 'Правый клик — меню · порядок: перетаскивание или Alt+↑/↓'].filter(Boolean).join('\n');
+  b.title = [a.name, a.unread ? `${a.unread} ${unreadWord(a.unread)}` : '', state, a.keep_awake && snap.settings?.sleep ? 'Не усыплять' : '', 'Правый клик — меню · порядок: перетаскивание или Alt+↑/↓'].filter(Boolean).join('\n');
   b.setAttribute('aria-selected', String(b.classList.contains('active')));
   b.setAttribute('aria-posinset', String(i + 1));
   b.setAttribute('aria-setsize', String(snap.accounts.length));
-  b.setAttribute('aria-label', [a.name, a.unread ? `${a.unread} непрочитанных` : '', a.checking ? 'проверяется' : a.asleep ? 'спит' : '', a.keep_awake && snap.settings?.sleep ? 'не усыплять' : ''].filter(Boolean).join(', '));
+  b.setAttribute('aria-label', [a.name, a.unread ? `${a.unread} ${unreadWord(a.unread)}` : '', a.checking ? 'проверяется' : a.asleep ? 'спит' : '', a.keep_awake && snap.settings?.sleep ? 'не усыплять' : ''].filter(Boolean).join(', '));
   const icon = b.querySelector('.f-icon');
   let badge = icon.querySelector('.badge');
   if (a.unread) {

@@ -54,6 +54,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* Web A ripple */
 .ripple { position: relative; overflow: hidden; }
 .ripple .rw { position: absolute; border-radius: 50%; transform: scale(0); opacity: .35; background: currentColor; pointer-events: none; animation: ripple 600ms var(--ease-standard) forwards; }
+@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes ripple { to { transform: scale(2.4); opacity: 0; } }
 @keyframes badge-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
