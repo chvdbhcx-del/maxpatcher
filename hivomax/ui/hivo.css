@@ -4,6 +4,7 @@
   --color-primary-shade: #e0760f;
   --color-primary-tint: #f7891f1f;
   --color-primary-text: #b45a00; /* orange for text on light surfaces (4.6:1 on #fff) */
+  --color-primary-fill: #c46200; /* filled buttons: white text on it is ~4.6:1, both themes */
   --color-background: #ffffff;
   --color-background-secondary: #f4f4f5;
   --color-text: #000000;

@@ -195,6 +195,12 @@ document.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('chang
   save({ [el.dataset.k]: el.type === 'checkbox' ? el.checked : 'num' in el.dataset ? Number(el.value) : el.value });
 }));
 document.querySelectorAll('input[name=files]').forEach((r) => r.addEventListener('change', () => {
+  // Changing the files mode reloads every Max page (rebuild_webviews), so ask first;
+  // this also keeps arrow keys in the radio group from rebuilding pages on each step.
+  if (!confirm('Сменить режим файлов?\n\nВсе страницы Max перезагрузятся, недописанные сообщения могут пропасть.')) {
+    document.querySelectorAll('input[name=files]').forEach((x) => { x.checked = x.value === snap.settings.files; });
+    return;
+  }
   save({ files: r.value });
   toast('Страницы Max перезапускаются с новым режимом файлов');
 }));

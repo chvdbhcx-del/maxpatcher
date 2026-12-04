@@ -18,7 +18,7 @@
       <div id="accounts"></div>
       <p class="empty" id="noAcc" hidden>Аккаунтов пока нет. Добавьте первый — откроется вход в Max.</p>
       <button class="row link ripple" id="add"><span class="ic" data-icon="plus"></span>Добавить аккаунт</button>
-      <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база), вход сохраняется после перезагрузки.<span id="orderHint"> Порядок можно менять перетаскиванием в левой полосе.</span></p>
+      <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база), вход сохраняется после перезагрузки.<span id="orderHint"> Порядок меняется перетаскиванием в левой полосе или клавишами Alt+↑/↓ на выбранном аккаунте.</span></p>
     </section>
 
     <section class="card" style="--i:1">
@@ -39,6 +39,7 @@
       <h2 data-icon="shield">Файлы и память устройства</h2>
       <label class="row radio"><input type="radio" name="files" value="picker"><i></i><span><b>Только через окно выбора</b><small>Max видит только файл, который вы сами выбрали, перетащили или вставили. Папки, доступ к диску и файловой системе закрыты.</small></span></label>
       <label class="row radio"><input type="radio" name="files" value="off"><i></i><span><b>Полностью запретить</b><small>Кнопка «прикрепить» ничего не откроет, перетаскивание и вставка файлов игнорируются.</small></span></label>
+      <p class="hint">При смене режима страницы Max перезагрузятся.</p>
       <button class="row link ripple" id="downloads"><span class="ic" data-icon="folder"></span>Открыть папку загрузок (Загрузки\Hivo Max)</button>
     </section>
 
