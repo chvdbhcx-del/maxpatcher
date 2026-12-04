@@ -245,7 +245,199 @@ function applyFocus() {
   setTimeout(() => row.classList.remove('focus'), 1800);
 }
 
-function render() { renderAccounts(); renderSettings(); applyFocus(); }
+// ---------- calls: microphone, camera, screen per account ----------
+
+const ACCESS3 = [['ask', 'Спрашивать'], ['allow', 'Разрешить'], ['block', 'Запретить']];
+const ACCESS2 = [['allow', 'Разрешить'], ['block', 'Запретить']];
+const DEVICES = [
+  { k: 'mic', icon: 'mic', label: 'Микрофон', opts: ACCESS3 },
+  { k: 'camera', icon: 'camera', label: 'Камера', opts: ACCESS3 },
+  { k: 'screen', icon: 'screen', label: 'Показ экрана', opts: ACCESS2 },
+];
+
+function mediaRow(a) {
+  const row = document.createElement('div');
+  row.className = 'media-acc';
+  row.dataset.id = a.id;
+  row.innerHTML = `<span class="av" aria-hidden="true"></span><span class="nm"></span><div class="pick"></div>`;
+  const pick = row.querySelector('.pick');
+  for (const d of DEVICES) {
+    const l = document.createElement('label');
+    l.title = d.label;
+    l.innerHTML = hvIcon(d.icon) + `<select data-m="${d.k}">${d.opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>`;
+    pick.append(l);
+    const sel = l.querySelector('select');
+    sel.addEventListener('change', () => {
+      const cur = snap.accounts.find((x) => x.id === a.id);
+      if (!cur) return;
+      if (d.k === 'screen' && !confirm(`${sel.value === 'block' ? 'Запретить' : 'Разрешить'} показ экрана для ${hvQ(cur.name)}?\n\nСтраница этого аккаунта перезагрузится.`)) {
+        sel.value = cur.media.screen === 'block' ? 'block' : 'allow';
+        return;
+      }
+      const media = { ...cur.media, [d.k]: sel.value };
+      cur.media = media;
+      paintSelect(sel);
+      invoke('account_update', { id: a.id, patch: { media } });
+      announce(`${d.label} для ${hvQ(cur.name)}: ${sel.selectedOptions[0].textContent.toLowerCase()}`);
+    });
+  }
+  return row;
+}
+
+function paintSelect(sel) {
+  sel.classList.toggle('allow', sel.value === 'allow');
+  sel.classList.toggle('block', sel.value === 'block');
+}
+
+function renderMedia() {
+  const box = $('#media');
+  const have = new Map([...box.children].map((el) => [el.dataset.id, el]));
+  let prev = null;
+  for (const a of snap.accounts) {
+    let row = have.get(a.id);
+    if (!row) row = mediaRow(a);
+    have.delete(a.id);
+    if (prev ? prev.nextSibling !== row : box.firstChild !== row) (prev ? prev.after(row) : box.prepend(row));
+    prev = row;
+    const av = row.querySelector('.av');
+    av.style.setProperty('--c', a.color);
+    av.textContent = hvInitials(a.name);
+    const nm = row.querySelector('.nm');
+    nm.textContent = a.name;
+    if (a.audio) nm.insertAdjacentHTML('beforeend', '<small>Идёт звонок · не засыпает</small>');
+    const m = a.media || { mic: 'ask', camera: 'ask', screen: 'allow' };
+    row.querySelectorAll('select').forEach((sel) => {
+      const k = sel.dataset.m;
+      const v = k === 'screen' ? (m.screen === 'block' ? 'block' : 'allow') : m[k];
+      if (document.activeElement !== sel) sel.value = v;
+      const d = DEVICES.find((x) => x.k === k);
+      sel.setAttribute('aria-label', `${d.label}: ${hvQ(a.name)}`);
+      paintSelect(sel);
+    });
+  }
+  have.forEach((el) => el.remove());
+  const none = !snap.accounts.length;
+  $('#mediaHint').hidden = none;
+  document.querySelector('.media-head').hidden = none;
+}
+
+// «Проверить»: the device in this settings page only (it has nothing to do with Max's pages).
+const tests = { mic: null, cam: null };
+function testError(e, what) {
+  const n = e && e.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError') return `Windows не даёт приложениям доступ к ${what}. Откройте «Параметры Windows» ниже и включите доступ для классических приложений.`;
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return what === 'микрофону' ? 'Микрофон не найден. Подключите его и проверьте ещё раз.' : 'Камера не найдена. Подключите её и проверьте ещё раз.';
+  if (n === 'NotReadableError' || n === 'AbortError') return `Устройство занято другой программой или выключено. Закройте её и проверьте ещё раз.`;
+  return 'Не удалось проверить: ' + (e && e.message ? e.message : String(e));
+}
+function setState(id, text, cls) {
+  const el = $(id);
+  el.textContent = text;
+  el.classList.toggle('state-err', cls === 'err');
+  el.classList.toggle('state-ok', cls === 'ok');
+  announce(text);
+}
+function stopMic() {
+  const t = tests.mic;
+  if (!t) return;
+  tests.mic = null;
+  cancelAnimationFrame(t.raf);
+  clearTimeout(t.timer);
+  t.stream.getTracks().forEach((x) => x.stop());
+  t.ctx.close().catch(() => {});
+  $('#micTest').textContent = 'Проверить';
+  $('#micMeter').hidden = true;
+  if (t.peak > 0.06) setState('#micState', 'Микрофон работает: звук слышен.', 'ok');
+  else if (!t.failed) setState('#micState', 'Звук почти не слышен. Выберите другой микрофон в списке или проверьте, не выключен ли он.', 'err');
+}
+async function startMic(deviceId) {
+  stopMic();
+  const btn = $('#micTest');
+  btn.setAttribute('aria-busy', 'true');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { deviceId: { exact: deviceId } } : true });
+    const ctx = new AudioContext();
+    const an = ctx.createAnalyser();
+    an.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    const t = { stream, ctx, peak: 0, raf: 0, timer: 0 };
+    tests.mic = t;
+    const bar = $('#micLevel');
+    const meter = bar.parentElement;
+    const tick = () => {
+      an.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) sum += v * v;
+      const level = Math.min(1, Math.sqrt(sum / buf.length) * 6);
+      t.peak = Math.max(t.peak, level);
+      bar.style.width = Math.round(level * 100) + '%';
+      meter.setAttribute('aria-valuenow', String(Math.round(level * 100)));
+      t.raf = requestAnimationFrame(tick);
+    };
+    tick();
+    t.timer = setTimeout(stopMic, 15000);
+    btn.textContent = 'Остановить';
+    $('#micMeter').hidden = false;
+    setState('#micState', 'Говорите: полоска должна двигаться. Проверка остановится через 15 секунд.');
+    // device names are known only after access was given
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+    const cur = stream.getAudioTracks()[0]?.getSettings().deviceId;
+    const sel = $('#micDev');
+    sel.innerHTML = '';
+    devs.forEach((d, i) => sel.append(new Option(d.label || `Микрофон ${i + 1}`, d.deviceId, false, d.deviceId === cur)));
+    sel.hidden = devs.length < 2;
+  } catch (e) {
+    setState('#micState', testError(e, 'микрофону'), 'err');
+    if (e && e.name === 'NotAllowedError') $('#help').open = true;
+  } finally {
+    btn.removeAttribute('aria-busy');
+  }
+}
+$('#micTest').addEventListener('click', () => (tests.mic ? stopMic() : startMic()));
+$('#micDev').addEventListener('change', (e) => startMic(e.target.value));
+
+function stopCam() {
+  if (!tests.cam) return;
+  tests.cam.getTracks().forEach((x) => x.stop());
+  tests.cam = null;
+  const v = $('#camVideo');
+  v.srcObject = null;
+  v.hidden = true;
+  $('#camTest').textContent = 'Проверить';
+}
+$('#camTest').addEventListener('click', async () => {
+  if (tests.cam) { stopCam(); setState('#camState', 'Проверка камеры остановлена.'); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    tests.cam = stream;
+    const v = $('#camVideo');
+    v.srcObject = stream;
+    v.hidden = false;
+    await v.play().catch(() => {});
+    $('#camTest').textContent = 'Остановить';
+    setState('#camState', 'Камера работает. Нажмите «Остановить», чтобы выключить её.', 'ok');
+  } catch (e) {
+    setState('#camState', testError(e, 'камере'), 'err');
+    if (e && e.name === 'NotAllowedError') $('#help').open = true;
+  }
+});
+$('#privMic').addEventListener('click', () => invoke('privacy_open', { device: 'mic' }));
+$('#privCam').addEventListener('click', () => invoke('privacy_open', { device: 'camera' }));
+// leaving the panel switches the test devices off
+listen('state', (e) => { if (!e.payload.panel_open) { stopMic(); stopCam(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stopMic(); stopCam(); } });
+
+function focusCalls() {
+  const c = $('#calls');
+  c.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  c.classList.add('focus');
+  setTimeout(() => c.classList.remove('focus'), 1800);
+  const first = c.querySelector('#media select');
+  (first || $('#micTest')).focus({ preventScroll: true });
+}
+
+function render() { renderAccounts(); renderMedia(); renderSettings(); applyFocus(); }
 
 function save(patch) {
   const settings = { ...snap.settings, ...patch };
@@ -352,5 +544,6 @@ listen('install-busy', (e) => setInstallBusy(e.payload));
 listen('notice', (e) => { checkDone(); toast(String(e.payload).replace('«Обновить»', '«Установить»')); });
 listen('opened', () => enter());
 listen('focus-account', (e) => { focusId = e.payload; enter(); applyFocus(); });
+listen('focus-calls', () => { enter(); setTimeout(focusCalls, 50); });
 
 invoke('state_get').then((s) => { snap = s; render(); enter(); });

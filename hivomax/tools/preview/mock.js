@@ -12,8 +12,9 @@
       { id: 'a4', name: 'Поддержка клиентов', color: '#7b61ff', unread: 0, checking: true },
       { id: 'a5', name: 'Семья', color: '#f7891f', unread: 128, asleep: true, checked_at: now - 3000 },
     ];
-    let accounts = base.map((a) => ({ unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0, ...a }));
-    if (scen === 'many') for (let i = 6; i <= 16; i++) accounts.push({ id: 'a' + i, name: 'Аккаунт ' + i, color: ['#00a7b5', '#d1499b', '#8a6a4f'][i % 3], unread: i % 4 ? 0 : i, asleep: i % 2 === 0, checking: false, keep_awake: false, checked_at: now - 900 });
+    let accounts = base.map((a) => ({ unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0, audio: false, media: { mic: 'ask', camera: 'ask', screen: 'allow' }, ...a }));
+    if (/calls|ask/.test(scen)) { accounts[0].media = { mic: 'allow', camera: 'ask', screen: 'allow' }; accounts[1].media = { mic: 'block', camera: 'block', screen: 'block' }; accounts[0].audio = /calls/.test(scen); }
+    if (scen === 'many') for (let i = 6; i <= 16; i++) accounts.push({ id: 'a' + i, name: 'Аккаунт ' + i, color: ['#00a7b5', '#d1499b', '#8a6a4f'][i % 3], unread: i % 4 ? 0 : i, asleep: i % 2 === 0, checking: false, keep_awake: false, checked_at: now - 900, audio: false, media: { mic: 'ask', camera: 'ask', screen: 'allow' } });
     if (/one\b/.test(scen)) accounts = [accounts[0]];
     if (scen === 'empty') accounts = [];
     if (/longname/.test(scen)) accounts[0].name = 'Очень длинное название аккаунта для теста';
@@ -28,6 +29,8 @@
         settings: { sleep: !/nosleep/.test(scen), keep_recent: 2, sleep_after_min: 10, check_every_min: 15, files: 'picker', notifications: true, zoom: 100, autostart: false },
       },
       log: [],
+      asks: /ask-mic/.test(scen) ? [{ id: 1, account: 'a1', name: 'Работа', color: '#e5574d', device: 'mic', blocked: false }, { id: 2, account: 'a1', name: 'Работа', color: '#e5574d', device: 'camera', blocked: false }]
+        : /ask-blocked/.test(scen) ? [{ id: 3, account: 'a2', name: 'Личный', color: '#2a9df4', device: 'camera', blocked: true }] : [],
       fail: /fail/.test(scen),
       emit(ev, payload) { for (const l of this.listeners) if (l.ev === ev) try { l.cb({ payload }); } catch (e) { console.error(e); } },
       push() { this.emit('state', structuredClone(this.state)); if (this.onchange) this.onchange(this.state); },
@@ -42,8 +45,12 @@
     account_update: ({ id, patch }) => { Object.assign(H().state.accounts.find((x) => x.id === id), patch); },
     account_move: ({ id, to }) => { const l = H().state.accounts; const i = l.findIndex((x) => x.id === id); const [a] = l.splice(i, 1); l.splice(to, 0, a); },
     account_remove: ({ id }) => { const s = H().state; s.accounts = s.accounts.filter((x) => x.id !== id); if (s.active === id) s.active = s.accounts[0]?.id ?? null; },
-    account_add: () => { const s = H().state; const id = 'n' + s.accounts.length; s.accounts.push({ id, name: 'Аккаунт ' + (s.accounts.length + 1), color: '#00a7b5', unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0 }); s.active = id; s.panel_open = false; },
+    account_add: () => { const s = H().state; const id = 'n' + s.accounts.length; s.accounts.push({ id, name: 'Аккаунт ' + (s.accounts.length + 1), color: '#00a7b5', unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0, audio: false, media: { mic: 'ask', camera: 'ask', screen: 'allow' } }); s.active = id; s.panel_open = false; },
     settings_set: ({ settings }) => { H().state.settings = settings; },
+    ask_list: () => structuredClone(H().asks),
+    ask_answer: ({ id }) => { H().asks = H().asks.filter((a) => a.id !== id); H().emit('asks', structuredClone(H().asks)); },
+    ask_settings: () => { H().state.panel_open = true; setTimeout(() => H().emit('focus-calls'), 300); },
+    privacy_open: () => {},
     update_install: () => (H().fail ? Promise.reject('не удалось проверить подпись пакета обновления (ошибка сети: соединение сброшено)') : new Promise(() => {})), // download in progress: never resolves in the preview
   };
   window.__TAURI__ = {

@@ -8,9 +8,11 @@
 //!   drags them in or pastes them. In the strict mode (`FilesMode::Off`) even that is blocked.
 //! - Browser permissions that reach into the device are refused without asking: file system,
 //!   fonts list, geolocation, sensors, MIDI, window management, automatic multiple downloads.
-//!   Microphone, camera and screen sharing (calls) are asked as usual; notifications are allowed.
+//!   Microphone, camera and screen sharing (calls) follow the account's choice (media.rs);
+//!   notifications are allowed.
 //! - Downloads go only to `Downloads\Hivo Max`, never to a path the page suggests.
 
+use crate::media::{Access, Media};
 use serde::{Deserialize, Serialize};
 use tauri::webview::{PermissionKind, PermissionResponse};
 
@@ -27,6 +29,7 @@ pub enum FilesMode {
 const SCRIPT: &str = r#"(() => {
   'use strict';
   const FILES_OFF = __FILES_OFF__;
+  const SCREEN_OFF = __SCREEN_OFF__;
   const lock = (obj, key, value) => {
     try { Object.defineProperty(obj, key, { value, writable: false, configurable: false }); } catch (_) {}
   };
@@ -54,6 +57,12 @@ const SCRIPT: &str = r#"(() => {
     if (this instanceof HTMLInputElement && (n === 'webkitdirectory' || n === 'directory' || n === 'mozdirectory')) return;
     return setAttr.call(this, name, value);
   });
+  // Screen sharing refused for this account (Settings → «Звонки и микрофон»).
+  if (SCREEN_OFF && window.MediaDevices && MediaDevices.prototype.getDisplayMedia) {
+    lock(MediaDevices.prototype, 'getDisplayMedia', function () {
+      return Promise.reject(new DOMException('Показ экрана запрещён в настройках Hivo Max', 'NotAllowedError'));
+    });
+  }
   if (!FILES_OFF) return;
 
   // Strict mode: no files at all.
@@ -74,18 +83,19 @@ const SCRIPT: &str = r#"(() => {
 })();"#;
 
 /// The script that runs in every frame of a Max page before the page's own code.
-pub fn init_script(mode: FilesMode) -> String {
-    SCRIPT.replace(
-        "__FILES_OFF__",
-        if mode == FilesMode::Off {
-            "true"
-        } else {
-            "false"
-        },
-    )
+pub fn init_script(mode: FilesMode, screen_off: bool) -> String {
+    let flag = |on: bool| if on { "true" } else { "false" };
+    SCRIPT
+        .replace("__FILES_OFF__", flag(mode == FilesMode::Off))
+        .replace("__SCREEN_OFF__", flag(screen_off))
 }
 
-pub fn permission(kind: PermissionKind) -> PermissionResponse {
+pub fn permission(kind: PermissionKind, media: &Media) -> PermissionResponse {
+    let by = |a: Access| match a {
+        Access::Allow => PermissionResponse::Allow,
+        Access::Block => PermissionResponse::Deny,
+        Access::Ask => PermissionResponse::Default,
+    };
     match kind {
         PermissionKind::FileSystemAccess
         | PermissionKind::LocalFonts
@@ -95,7 +105,15 @@ pub fn permission(kind: PermissionKind) -> PermissionResponse {
         | PermissionKind::WindowManagement
         | PermissionKind::AutomaticDownloads => PermissionResponse::Deny,
         PermissionKind::Notifications => PermissionResponse::Allow,
-        // Microphone, camera, screen sharing (calls), clipboard: asked as in a browser.
+        // On Windows our own WebView2 handler answers these (media::win), with Hivo Max's
+        // prompt and without saving anything in the profile; here they must stay untouched.
+        PermissionKind::Microphone | PermissionKind::Camera if cfg!(windows) => {
+            PermissionResponse::Default
+        }
+        PermissionKind::Microphone => by(media.mic),
+        PermissionKind::Camera => by(media.camera),
+        PermissionKind::DisplayCapture if media.screen_blocked() => PermissionResponse::Deny,
+        // Screen sharing (WebView2's own picker), clipboard: asked as in a browser.
         _ => PermissionResponse::Default,
     }
 }
@@ -135,7 +153,30 @@ mod tests {
 
     #[test]
     fn script_modes() {
-        assert!(init_script(FilesMode::Off).contains("const FILES_OFF = true;"));
-        assert!(init_script(FilesMode::Picker).contains("const FILES_OFF = false;"));
+        assert!(init_script(FilesMode::Off, false).contains("const FILES_OFF = true;"));
+        assert!(init_script(FilesMode::Picker, false).contains("const FILES_OFF = false;"));
+        assert!(init_script(FilesMode::Picker, true).contains("const SCREEN_OFF = true;"));
+        assert!(!init_script(FilesMode::Picker, false).contains("__"));
+    }
+
+    #[test]
+    fn media_permissions() {
+        let mut m = Media::default();
+        assert_eq!(
+            permission(PermissionKind::Geolocation, &m),
+            PermissionResponse::Deny
+        );
+        m.screen = Access::Block;
+        assert_eq!(
+            permission(PermissionKind::DisplayCapture, &m),
+            PermissionResponse::Deny
+        );
+        m.mic = Access::Allow;
+        let expect = if cfg!(windows) {
+            PermissionResponse::Default
+        } else {
+            PermissionResponse::Allow
+        };
+        assert_eq!(permission(PermissionKind::Microphone, &m), expect);
     }
 }

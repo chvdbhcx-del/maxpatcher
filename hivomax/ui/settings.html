@@ -43,7 +43,34 @@
       <button class="row link ripple" id="downloads"><span class="ic" data-icon="folder"></span>Открыть папку загрузок (Загрузки\Hivo Max)</button>
     </section>
 
-    <section class="card" style="--i:3">
+    <section class="card" style="--i:3" id="calls">
+      <h2 data-icon="phone">Звонки и микрофон</h2>
+      <p class="hint">Звонки Max (голосовые и видео) работают прямо здесь, как в браузере на web.max.ru. Доступ к микрофону, камере и показу экрана у каждого аккаунта свой.</p>
+      <div class="media-head" aria-hidden="true"><span>Микрофон</span><span>Камера</span><span>Показ экрана</span></div>
+      <div id="media"></div>
+      <p class="hint" id="mediaHint">«Спрашивать» — когда Max начнёт звонок, сверху появится окошко Hivo Max с кнопками «Разрешить» и «Запретить».</p>
+      <div class="row test"><span><b>Проверка микрофона</b><small id="micState">Скажите что-нибудь — полоска должна двигаться.</small></span>
+        <button class="btn ghost ripple" id="micTest">Проверить</button></div>
+      <div class="meter" id="micMeter" hidden><select id="micDev" aria-label="Микрофон для проверки"></select><span class="bar" role="meter" aria-label="Громкость микрофона" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="micLevel"></i></span></div>
+      <div class="row test"><span><b>Проверка камеры</b><small id="camState">Покажет картинку с камеры здесь, Max её не получит.</small></span>
+        <button class="btn ghost ripple" id="camTest">Проверить</button></div>
+      <video id="camVideo" class="cam" muted playsinline hidden></video>
+      <details class="help" id="help">
+        <summary>Max пишет, что нет доступа к микрофону?</summary>
+        <ol>
+          <li>Выше у нужного аккаунта поставьте «Микрофон: разрешить» (или нажмите «Разрешить» в окошке запроса).</li>
+          <li>Нажмите «Проверить». Если проверка пишет, что Windows не даёт доступ, откройте параметры Windows и включите «Доступ к микрофону» и «Разрешить классическим приложениям доступ к микрофону».</li>
+          <li>Какой микрофон, камеру и динамики использовать в звонке, выбирают в самом Max, в настройках звонка.</li>
+          <li>Входящий звонок приходит только в загруженный аккаунт. Для аккаунта, где вы ждёте звонков, включите «Не усыплять» (молния). Во время звонка аккаунт сам не засыпает.</li>
+        </ol>
+        <div class="help-btns">
+          <button class="btn ghost ripple" id="privMic">Параметры Windows: микрофон</button>
+          <button class="btn ghost ripple" id="privCam">Параметры Windows: камера</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="card" style="--i:4">
       <h2 data-icon="bell">Общие</h2>
       <label class="row sw"><span><b>Уведомления</b><small>Уведомления Max и сводки о новых сообщениях в спящих аккаунтах.</small></span><input type="checkbox" data-k="notifications"><i></i></label>
       <label class="row sel"><span><b>Масштаб страниц Max</b></span><select data-k="zoom" data-num>
@@ -51,7 +78,7 @@
       <label class="row sw"><span><b>Запускать вместе с Windows</b></span><input type="checkbox" data-k="autostart"><i></i></label>
     </section>
 
-    <section class="card" style="--i:4">
+    <section class="card" style="--i:5">
       <h2 data-icon="download">Обновления</h2>
       <div class="row"><span><b id="ver"></b><small id="updState">Проверяются автоматически раз в 6 часов.</small></span>
         <button class="btn ripple" id="install" aria-label="Установить обновление" aria-describedby="updState" hidden>Установить</button>
