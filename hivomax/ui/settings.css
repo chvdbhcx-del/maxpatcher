@@ -38,13 +38,13 @@ label.row:not(.sel):hover, .row.link:hover { background: var(--color-background-
   transition: background var(--duration-slide) var(--ease-standard); }
 .sw i::after { content: ''; box-sizing: border-box; position: absolute; top: -0.1875rem; left: 0; width: 1.25rem; height: 1.25rem; border-radius: 50%;
   background: var(--color-background); border: 2px solid var(--color-control-off); transition: transform var(--duration-slide) var(--ease-slide), border-color var(--duration-slide), box-shadow var(--duration-state); }
-.sw input:checked + i { background: var(--color-primary); }
-.sw input:checked + i::after { transform: translateX(0.875rem); border-color: var(--color-primary); }
+.sw input:checked + i { background: var(--color-control-on); }
+.sw input:checked + i::after { transform: translateX(0.875rem); border-color: var(--color-control-on); }
 .radio i { position: relative; flex: none; width: 1.25rem; height: 1.25rem; border-radius: 50%; border: 2px solid var(--color-control-off);
   transition: border-color var(--duration-state); align-self: flex-start; margin-top: 0.15rem; }
-.radio i::after { content: ''; position: absolute; inset: 0.1875rem; border-radius: 50%; background: var(--color-primary); transform: scale(0);
+.radio i::after { content: ''; position: absolute; inset: 0.1875rem; border-radius: 50%; background: var(--color-control-on); transform: scale(0);
   transition: transform var(--duration-slide) var(--ease-slide); }
-.radio input:checked + i { border-color: var(--color-primary); }
+.radio input:checked + i { border-color: var(--color-control-on); }
 .radio input:checked + i::after { transform: scale(1); }
 
 /* keyboard focus: one treatment for every control */

@@ -187,6 +187,7 @@ function setInstallBusy(on) {
   installBusy = !!on;
   if (installBusy) upd.setAttribute('aria-disabled', 'true'); else upd.removeAttribute('aria-disabled');
   upd.querySelector('.f-title').textContent = installBusy ? 'Загрузка…' : 'Обновить';
+  upd.setAttribute('aria-label', installBusy ? 'Загрузка…' : 'Обновить');
   if (installBusy) upd.setAttribute('aria-busy', 'true'); else upd.removeAttribute('aria-busy');
   upd.title = installBusy ? 'Загрузка обновления…'
     : snap.update ? `Обновить до ${snap.update.version} (сборка ${snap.update.build})` : '';

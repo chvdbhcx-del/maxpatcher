@@ -22,6 +22,7 @@ const ALL = {
   'settings-allremoved': { s: 'settings-one', scheme: 'light', click: 'pane:.acc .rm' },
   'settings-one': { s: 'settings-one', scheme: 'dark' },
   'longname-small': { s: 'settings-longname', scheme: 'dark', w: 600, h: 440 },
+  'small-update': { s: 'main-update', scheme: 'light', w: 600, h: 440 },
   'sleep-off': { s: 'settings-nosleep', scheme: 'dark' },
 };
 const pick = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(ALL);

@@ -72,6 +72,11 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
   .upd[aria-busy="true"] .f-icon::after { animation: none; border: 2px dashed var(--color-success); opacity: 0.8; }
 }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(34, 176, 125, 0.25); } }
+/* short windows: compact the bottom stack (icons only, names stay in aria-label/title) so more account tiles fit */
+@media (max-height: 560px) {
+  .rail > .folder { min-height: 3.5rem; padding: 0.25rem; }
+  .rail > .folder .f-title { display: none; }
+}
 .folder.dragging { opacity: 0.35; }
 .folder.over::after { content: ''; position: absolute; top: -2px; left: 1rem; right: 1rem; height: 3px; border-radius: 2px; background: var(--color-primary); }
 .folder.over-after::after { content: ''; position: absolute; bottom: -2px; left: 1rem; right: 1rem; height: 3px; border-radius: 2px; background: var(--color-primary); }
