@@ -59,7 +59,7 @@ function accountRow(a) {
     <label class="av" title="Цвет"><span class="ini"></span><input type="color"></label>
     <div class="mid"><input class="name" aria-label="Имя аккаунта" maxlength="40" spellcheck="false"><span class="st" id="st-${a.id}"></span></div>
     <span class="unread" id="un-${a.id}" role="img" hidden></span>
-    <div class="tools">
+    <div class="tools" role="toolbar">
       <button class="keep" title="Не усыплять">${hvIcon('bolt')}</button>
       <button class="rl" title="Перезагрузить">${hvIcon('reload')}</button>
       <button class="mv up" title="Выше">${hvIcon('up')}</button>
@@ -105,8 +105,32 @@ function accountRow(a) {
     }
   });
   row.querySelector('.av').addEventListener('click', (e) => { if (e.target.tagName !== 'INPUT') row.querySelector('input[type=color]').click(); });
+  // roving tabindex: the row's tools are one Tab stop, ←/→/Home/End move inside it (as on the rail)
+  const tools = row.querySelector('.tools');
+  tools.addEventListener('focusin', (e) => { if (e.target.closest('button')) syncTools(row, e.target.closest('button')); });
+  tools.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const bs = toolButtons(row);
+    const i = bs.indexOf(document.activeElement);
+    if (i < 0 || !bs.length) return;
+    const j = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: bs.length - 1 }[e.key];
+    if (j === undefined) return;
+    e.preventDefault();
+    bs[(j + bs.length) % bs.length].focus();
+  });
   return row;
 }
+
+// visible, enabled tool buttons of a row (the 'Выше'/'Ниже' pair is hidden by CSS in a narrow pane)
+function toolButtons(row) {
+  return [...row.querySelectorAll('.tools button')].filter((b) => !b.hidden && !b.disabled && b.getClientRects().length);
+}
+function syncTools(row, cur) {
+  const bs = toolButtons(row);
+  if (!bs.includes(cur)) cur = bs.find((b) => b.tabIndex === 0) || bs[0];
+  row.querySelectorAll('.tools button').forEach((b) => { b.tabIndex = b === cur ? 0 : -1; });
+}
+matchMedia('(max-width: 560px)').addEventListener('change', () => document.querySelectorAll('.acc').forEach((r) => syncTools(r)));
 
 function move(id, d) {
   const i = snap.accounts.findIndex((x) => x.id === id);
@@ -170,6 +194,8 @@ function renderAccounts() {
     // keep keyboard focus inside the row when its arrow button becomes disabled
     if (f === dn && dn.disabled && !up.disabled) up.focus();
     if (f === up && up.disabled && !dn.disabled) dn.focus();
+    row.querySelector('.tools').setAttribute('aria-label', `Действия: «${a.name}»`);
+    syncTools(row, row.contains(document.activeElement) ? document.activeElement : null);
   });
   // moving a row in the DOM drops focus inside it (Alt+↑/↓ in the name field): give it back
   if (f && f !== document.body && f.isConnected && document.activeElement === document.body && !f.disabled) f.focus();
@@ -193,6 +219,10 @@ function renderSettings() {
   document.querySelectorAll('.dep').forEach((d) => { d.classList.toggle('off', !s[d.dataset.dep]); d.inert = !s[d.dataset.dep]; });
   $('#ver').textContent = `Hivo Max ${snap.version} · сборка\u00a0${snap.build}`;
   $('#install').hidden = !snap.update;
+  // the newest version is already known: checking again only competes with 'Установить'
+  const chk = $('#check');
+  if (snap.update && document.activeElement === chk) { chk.hidden = true; $('#install').focus(); }
+  chk.hidden = !!snap.update;
   if (snap.update) {
     $('#updState').textContent = `Доступна версия ${snap.update.version} · сборка\u00a0${snap.update.build}`;
     if (!installBusy) $('#install').setAttribute('aria-label', `Установить обновление ${snap.update.version}`);
@@ -314,7 +344,8 @@ document.querySelectorAll('label.row').forEach((l, i) => {
 });
 listen('state', (e) => { snap = e.payload; render(); });
 listen('install-busy', (e) => setInstallBusy(e.payload));
-listen('notice', (e) => { checkDone(); toast(e.payload); });
+// older backends still name the button «Обновить»; it is «Установить» now
+listen('notice', (e) => { checkDone(); toast(String(e.payload).replace('«Обновить»', '«Установить»')); });
 listen('opened', () => enter());
 listen('focus-account', (e) => { focusId = e.payload; enter(); applyFocus(); });
 

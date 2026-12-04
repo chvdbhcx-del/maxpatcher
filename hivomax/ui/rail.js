@@ -78,7 +78,7 @@ function update(b, a, i) {
   b.querySelector('.avatar').dataset.len = ini.length;
   b.querySelector('.f-title').textContent = a.name;
   const state = a.checking ? 'Проверяется…' : a.asleep ? `Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}` : '';
-  b.title = [a.name, a.unread ? `${a.unread} непрочитанных` : '', state, 'Правый клик — меню · порядок: перетаскивание или Alt+↑/↓'].filter(Boolean).join('\n');
+  b.title = [a.name, a.unread ? `${a.unread} непрочитанных` : '', state, a.keep_awake && snap.settings?.sleep ? 'Не усыплять' : '', 'Правый клик — меню · порядок: перетаскивание или Alt+↑/↓'].filter(Boolean).join('\n');
   b.setAttribute('aria-selected', String(b.classList.contains('active')));
   b.setAttribute('aria-posinset', String(i + 1));
   b.setAttribute('aria-setsize', String(snap.accounts.length));
@@ -248,7 +248,7 @@ listen('state', (e) => {
   if (had && !snap.accounts.length && !snap.panel_open) invoke('panel_open', {});
 });
 listen('install-busy', (e) => setInstallBusy(e.payload));
-listen('notice', (e) => { if (!snap.panel_open) alert(e.payload); });
+listen('notice', (e) => { if (!snap.panel_open) alert(String(e.payload).replace('«Обновить»', '«Установить»')); });
 listen('menu', async ({ payload: { action, id } }) => {
   const a = snap.accounts.find((x) => x.id === id);
   if (action === 'remove' && a && confirm(`Удалить «${a.name}»?\n\nВход в Max на этом компьютере для него будет удалён (куки и данные профиля). Сам аккаунт Max не удаляется.`)) {
