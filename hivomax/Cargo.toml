@@ -23,6 +23,11 @@ sha2 = "0.10"
 getrandom = "0.2"
 tauri-plugin-notification = "2"
 
+# Calls: our own WebView2 permission handler (src/media.rs). Same versions Tauri already uses.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+
 [target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
 tauri-plugin-single-instance = "2.5"
 

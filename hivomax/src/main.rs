@@ -11,6 +11,10 @@
 // are remote and have no capability. The app itself never reads the user's files, and the Max
 // pages get as little of the device as a messenger can work with (see guard.rs).
 //
+// Calls (media.rs): Max calls work right in the page (WebRTC). Microphone, camera and screen
+// sharing are allowed, refused or asked per account; Hivo Max shows its own prompt above the page
+// (the `ask` webview) and Settings → «Звонки и микрофон» says where to switch them on.
+//
 // Sleep mode (as in Hivogram, docs/ARCHITECTURE.md «Спящий режим»): only the active account, the
 // last few used ones and accounts marked «Не усыплять» stay loaded; the rest are unloaded
 // (about:blank) and woken in the background in turns to refresh their unread counters.
@@ -18,14 +22,19 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod guard;
+mod media;
 mod update;
 
 use guard::FilesMode;
+use media::{Access, Ask, Device, Media};
 
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex,
+    },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -45,6 +54,10 @@ const MAX_URL: &str = "https://web.max.ru/";
 const BLANK: &str = "about:blank";
 const RAIL_LABEL: &str = "rail";
 const PANEL_LABEL: &str = "panel";
+/// Hivo Max's own microphone / camera prompt, above the Max page.
+const ASK_LABEL: &str = "ask";
+const ASK_WIDTH: f64 = 400.0;
+const ASK_HEIGHT: f64 = 184.0;
 const RAIL_WIDTH: f64 = 72.0;
 const ACCOUNT_PREFIX: &str = "acc-";
 const MAX_ACCOUNTS: usize = 30;
@@ -79,6 +92,9 @@ struct Account {
     /// Never put to sleep.
     #[serde(default)]
     keep_awake: bool,
+    /// Microphone, camera and screen sharing for calls.
+    #[serde(default)]
+    media: Media,
 }
 
 /// Settings shared by all accounts.
@@ -142,6 +158,8 @@ struct Live {
     last_check: Option<Instant>,
     /// Wall-clock time of the last fresh unread counter (shown as «проверено в …»).
     checked_at: Option<u64>,
+    /// The page plays sound (a call, a voice message): it is not put to sleep meanwhile.
+    audio: bool,
 }
 
 #[derive(Default)]
@@ -154,6 +172,10 @@ struct State {
     last_cycle: Mutex<Option<Instant>>,
     /// One webview is built at a time, so two clicks never build the same label twice.
     building: Mutex<()>,
+    /// Open microphone / camera prompts, oldest first.
+    asks: Mutex<Vec<Ask>>,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    ask_seq: AtomicU64,
 }
 
 #[derive(Clone, Serialize)]
@@ -166,6 +188,9 @@ struct AccountView {
     asleep: bool,
     checking: bool,
     checked_at: Option<u64>,
+    media: Media,
+    /// Sound is playing (a call in progress).
+    audio: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -382,14 +407,41 @@ fn layout<R: Runtime>(app: &AppHandle<R>) {
         if label.starts_with(ACCOUNT_PREFIX) || label == PANEL_LABEL {
             let _ = webview.set_position(pos);
             let _ = webview.set_size(sz);
+        } else if label == ASK_LABEL {
+            let (p, s) = ask_bounds(pos, sz);
+            let _ = webview.set_position(p);
+            let _ = webview.set_size(s);
         }
     }
 }
 
+/// The prompt sits in the top right corner of the Max page, like a browser's.
+fn ask_bounds(
+    pos: LogicalPosition<f64>,
+    size: LogicalSize<f64>,
+) -> (LogicalPosition<f64>, LogicalSize<f64>) {
+    let w = ASK_WIDTH.min((size.width - 24.0).max(200.0));
+    let h = ASK_HEIGHT.min(size.height.max(120.0));
+    (
+        LogicalPosition::new(pos.x + (size.width - w - 12.0).max(0.0), pos.y + 12.0),
+        LogicalSize::new(w, h),
+    )
+}
+
 fn local_page<R: Runtime>(app: &AppHandle<R>, label: &str, page: &str) -> WebviewBuilder<R> {
     #[cfg_attr(not(windows), allow(unused_mut))]
-    let mut b =
-        WebviewBuilder::new(label, WebviewUrl::App(page.into())).disable_drag_drop_handler();
+    let mut b = WebviewBuilder::new(label, WebviewUrl::App(page.into()))
+        .disable_drag_drop_handler()
+        // «Проверить микрофон / камеру» in the settings page; nothing else of ours needs devices.
+        .on_permission_request(|webview, kind| match kind {
+            PermissionKind::Microphone | PermissionKind::Camera
+                if webview.label() == PANEL_LABEL =>
+            {
+                PermissionResponse::Allow
+            }
+            PermissionKind::Microphone | PermissionKind::Camera => PermissionResponse::Deny,
+            _ => PermissionResponse::Default,
+        });
     // Same WebView2 environment as the accounts: one browser process for everything.
     #[cfg(windows)]
     {
@@ -401,10 +453,156 @@ fn local_page<R: Runtime>(app: &AppHandle<R>, label: &str, page: &str) -> Webvie
 }
 
 fn permission<R: Runtime>(webview: &Webview<R>, kind: PermissionKind) -> PermissionResponse {
-    if kind == PermissionKind::Notifications && !settings(webview.app_handle()).notifications {
+    let app = webview.app_handle();
+    if kind == PermissionKind::Notifications && !settings(app).notifications {
         return PermissionResponse::Deny;
     }
-    guard::permission(kind)
+    let id = webview
+        .label()
+        .strip_prefix(ACCOUNT_PREFIX)
+        .unwrap_or_default();
+    guard::permission(kind, &account_media(app, id))
+}
+
+fn account_media<R: Runtime>(app: &AppHandle<R>, id: &str) -> Media {
+    app.state::<State>()
+        .store
+        .lock()
+        .unwrap()
+        .accounts
+        .iter()
+        .find(|a| a.id == id)
+        .map(|a| a.media)
+        .unwrap_or_default()
+}
+
+// ---------- calls: microphone / camera prompt ----------
+
+/// Our WebView2 handler asks here what to do with a microphone / camera request of account `id`.
+#[cfg(windows)]
+fn media_decide<R: Runtime>(
+    app: &AppHandle<R>,
+    id: &str,
+    device: Device,
+    origin: &str,
+) -> media::win::Decision {
+    use media::win::Decision;
+    // Only Max itself (web.max.ru and its call frames), never a page it linked to.
+    let trusted = Url::parse(origin)
+        .ok()
+        .is_some_and(|u| u.scheme() == "https" && host_allowed(&u));
+    if !trusted {
+        return Decision::Deny;
+    }
+    match account_media(app, id).get(device) {
+        Access::Allow => Decision::Allow,
+        Access::Block => {
+            ask_push(app, id, device, true);
+            Decision::Deny
+        }
+        Access::Ask => Decision::Wait(ask_push(app, id, device, false)),
+    }
+}
+
+/// Adds a prompt (or, for a refused request, a hint) and shows the prompt view. Returns its id.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn ask_push<R: Runtime>(app: &AppHandle<R>, id: &str, device: Device, blocked: bool) -> u64 {
+    let state = app.state::<State>();
+    let (name, color) = state
+        .store
+        .lock()
+        .unwrap()
+        .accounts
+        .iter()
+        .find(|a| a.id == id)
+        .map(|a| (a.name.clone(), a.color.clone()))
+        .unwrap_or_default();
+    let seq = state.ask_seq.fetch_add(1, Ordering::Relaxed) + 1;
+    {
+        let mut asks = state.asks.lock().unwrap();
+        // One hint per account and device is enough.
+        if blocked
+            && asks
+                .iter()
+                .any(|a| a.blocked && a.account == id && a.device == device)
+        {
+            return seq;
+        }
+        asks.push(Ask {
+            id: seq,
+            account: id.to_string(),
+            name,
+            color,
+            device,
+            blocked,
+        });
+    }
+    asks_changed(app);
+    seq
+}
+
+/// Shows or removes the prompt view to match the open prompts.
+fn asks_changed<R: Runtime>(app: &AppHandle<R>) {
+    let asks = app.state::<State>().asks.lock().unwrap().clone();
+    if asks.is_empty() {
+        if let Some(w) = app.get_webview(ASK_LABEL) {
+            let _ = w.close();
+        }
+        return;
+    }
+    if app.get_webview(ASK_LABEL).is_some() {
+        let _ = app.emit_to(ASK_LABEL, "asks", asks);
+        return;
+    }
+    // Built off the current thread: this may run inside a WebView2 event, and building a webview
+    // there would wait for the very thread it blocks. Built anew each time, so it is above every
+    // Max page (they are created later, on demand).
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let state = app.state::<State>();
+        let _building = state.building.lock().unwrap();
+        if app.get_webview(ASK_LABEL).is_some() {
+            return;
+        }
+        let Some(window) = app.get_window("main") else {
+            return;
+        };
+        let (pos, size) = content_bounds(&app);
+        let (p, s) = ask_bounds(pos, size);
+        if let Ok(w) = window.add_child(local_page(&app, ASK_LABEL, "ask.html"), p, s) {
+            let _ = w.set_focus();
+        }
+    });
+}
+
+/// Drops the prompts of an account whose page went away (asleep, reloaded, removed).
+fn asks_drop_account<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    let state = app.state::<State>();
+    let dropped: Vec<u64> = {
+        let mut asks = state.asks.lock().unwrap();
+        let ids = asks
+            .iter()
+            .filter(|a| a.account == id)
+            .map(|a| a.id)
+            .collect();
+        asks.retain(|a| a.account != id);
+        ids
+    };
+    if !dropped.is_empty() {
+        finish_requests(app, dropped, false);
+        asks_changed(app);
+    }
+}
+
+/// Answers the waiting WebView2 requests (on the UI thread, where they live).
+#[cfg_attr(not(windows), allow(unused_variables))]
+fn finish_requests<R: Runtime>(app: &AppHandle<R>, ids: Vec<u64>, allow: bool) {
+    #[cfg(windows)]
+    let _ = app.run_on_main_thread(move || {
+        for id in ids {
+            media::win::answer(id, allow);
+        }
+    });
 }
 
 /// Registers an account in the live table. A sleeping account gets no webview until it wakes.
@@ -420,6 +618,7 @@ fn ensure_live<R: Runtime>(app: &AppHandle<R>, id: &str, asleep: bool) {
             wake_until: None,
             last_check: None,
             checked_at: None,
+            audio: false,
         });
 }
 
@@ -440,8 +639,12 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
     };
     let url = account_url(app, id);
     let settings = settings(app);
+    let media = account_media(app, id);
     let mut builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
-        .initialization_script_for_all_frames(guard::init_script(settings.files))
+        .initialization_script_for_all_frames(guard::init_script(
+            settings.files,
+            media.screen_blocked(),
+        ))
         .on_permission_request(|webview, kind| permission(&webview, kind))
         .on_download(|webview, event| match event {
             DownloadEvent::Requested { destination, .. } => {
@@ -501,9 +704,46 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
             if settings.zoom != 100 {
                 let _ = webview.set_zoom(settings.zoom as f64 / 100.0);
             }
+            #[cfg(windows)]
+            hook_media(app, &webview, id);
         }
         Err(e) => eprintln!("cannot create webview for {id}: {e}"),
     }
+}
+
+/// Our microphone / camera handler and the «sound is playing» flag for an account page.
+#[cfg(windows)]
+fn hook_media<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, id: &str) {
+    let app = app.clone();
+    let id = id.to_string();
+    let _ = webview.with_webview(move |pw| {
+        let Ok(core) = (unsafe { pw.controller().CoreWebView2() }) else {
+            return;
+        };
+        let (a1, id1) = (app.clone(), id.clone());
+        media::win::attach(
+            &core,
+            &["https://web.max.ru", "https://max.ru"],
+            move |device, origin| media_decide(&a1, &id1, device, origin),
+            move |playing| {
+                let changed = app
+                    .state::<State>()
+                    .live
+                    .lock()
+                    .unwrap()
+                    .get_mut(&id)
+                    .is_some_and(|l| std::mem::replace(&mut l.audio, playing) != playing);
+                if changed {
+                    // Off the UI thread: reconcile may wake or put pages to sleep.
+                    let app = app.clone();
+                    std::thread::spawn(move || {
+                        reconcile(&app);
+                        notify_changed(&app);
+                    });
+                }
+            },
+        );
+    });
 }
 
 fn on_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) {
@@ -587,6 +827,10 @@ fn set_asleep<R: Runtime>(app: &AppHandle<R>, id: &str, asleep: bool) {
             return;
         }
         l.asleep = asleep;
+        l.audio = false;
+    }
+    if asleep {
+        asks_drop_account(app, id);
     }
     let Some(webview) = app.get_webview(&label_of(id)) else {
         if !asleep {
@@ -629,6 +873,7 @@ fn awake_set(store: &Store, live: &HashMap<String, Live>, now: Instant) -> Vec<S
             let l = live.get(&a.id);
             Some(&a.id) == store.active.as_ref()
                 || a.keep_awake
+                || l.is_some_and(|l| l.audio && !l.asleep)
                 || recent.contains(&&a.id)
                 || l.is_some_and(|l| l.wake_until.is_some_and(|t| t > now))
                 || l.is_some_and(|l| {
@@ -753,6 +998,9 @@ fn rebuild_webviews<R: Runtime>(app: &AppHandle<R>) {
             .map(|a| (a.id.clone(), live.get(&a.id).is_some_and(|l| l.asleep)))
             .collect()
     };
+    for (id, _) in &ids {
+        asks_drop_account(app, id);
+    }
     for (label, webview) in app.webviews() {
         if label.starts_with(ACCOUNT_PREFIX) {
             let _ = webview.close();
@@ -765,6 +1013,29 @@ fn rebuild_webviews<R: Runtime>(app: &AppHandle<R>) {
         for (id, asleep) in &ids {
             create_account_webview(&app, id, false, *asleep);
         }
+        show_current(&app);
+    });
+}
+
+/// Re-creates one account's webview (its start script changed).
+fn rebuild_account<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    asks_drop_account(app, id);
+    let Some(w) = app.get_webview(&label_of(id)) else {
+        return;
+    };
+    let _ = w.close();
+    let app = app.clone();
+    let id = id.to_string();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(400));
+        let asleep = app
+            .state::<State>()
+            .live
+            .lock()
+            .unwrap()
+            .get(&id)
+            .is_some_and(|l| l.asleep);
+        create_account_webview(&app, &id, false, asleep);
         show_current(&app);
     });
 }
@@ -870,6 +1141,8 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
                     asleep: l.is_some_and(|l| l.asleep),
                     checking: l.is_some_and(|l| l.wake_until.is_some_and(|t| t > now)),
                     checked_at: l.and_then(|l| l.checked_at),
+                    media: a.media,
+                    audio: l.is_some_and(|l| l.audio && !l.asleep),
                 }
             })
             .collect(),
@@ -900,7 +1173,7 @@ fn notify_changed<R: Runtime>(app: &AppHandle<R>) {
 // ---------- commands (our local pages only) ----------
 
 fn from_ui<R: Runtime>(webview: &Webview<R>) -> Result<(), String> {
-    if webview.label() == RAIL_LABEL || webview.label() == PANEL_LABEL {
+    if [RAIL_LABEL, PANEL_LABEL, ASK_LABEL].contains(&webview.label()) {
         Ok(())
     } else {
         Err("forbidden".into())
@@ -951,6 +1224,7 @@ fn account_add<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<Str
             name: format!("Аккаунт {}", n + 1),
             color: COLORS[n % COLORS.len()].to_string(),
             keep_awake: false,
+            media: Media::default(),
         });
         save_store(&app, &store);
         id
@@ -988,6 +1262,7 @@ struct AccountPatch {
     name: Option<String>,
     color: Option<String>,
     keep_awake: Option<bool>,
+    media: Option<Media>,
 }
 
 #[tauri::command(async)]
@@ -998,6 +1273,7 @@ fn account_update<R: Runtime>(
     patch: AccountPatch,
 ) -> Result<(), String> {
     from_ui(&webview)?;
+    let mut screen_changed = false;
     {
         let state = app.state::<State>();
         let mut store = state.store.lock().unwrap();
@@ -1021,7 +1297,15 @@ fn account_update<R: Runtime>(
         if let Some(k) = patch.keep_awake {
             a.keep_awake = k;
         }
+        if let Some(m) = patch.media {
+            // Screen sharing is switched in the page's start script: reload that page.
+            screen_changed = a.media.screen_blocked() != m.screen_blocked();
+            a.media = m;
+        }
         save_store(&app, &store);
+    }
+    if screen_changed {
+        rebuild_account(&app, &id);
     }
     reconcile(&app);
     notify_changed(&app);
@@ -1048,6 +1332,7 @@ fn reload<R: Runtime>(app: &AppHandle<R>, id: &str) {
         .get(id)
         .is_some_and(|l| l.asleep);
     if !asleep {
+        asks_drop_account(app, id);
         if let Some(w) = app.get_webview(&label_of(id)) {
             let _ = w.navigate(account_url(app, id));
         }
@@ -1097,6 +1382,7 @@ async fn account_remove<R: Runtime>(
         state.live.lock().unwrap().remove(&id);
         store.active.clone()
     };
+    asks_drop_account(&app, &id);
     if let Some(w) = app.get_webview(&label_of(&id)) {
         let _ = w.clear_all_browsing_data();
         let _ = w.close();
@@ -1317,6 +1603,92 @@ async fn update_install<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> R
     Ok(())
 }
 
+#[tauri::command(async)]
+fn ask_list<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<Vec<Ask>, String> {
+    from_ui(&webview)?;
+    Ok(app.state::<State>().asks.lock().unwrap().clone())
+}
+
+/// The prompt's answer. `remember` keeps it in the account's settings; allowing a refused
+/// request always does (the page then asks again).
+#[tauri::command(async)]
+fn ask_answer<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    id: u64,
+    allow: bool,
+    remember: bool,
+) -> Result<(), String> {
+    from_ui(&webview)?;
+    let state = app.state::<State>();
+    let Some(ask) = state
+        .asks
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|a| a.id == id)
+        .cloned()
+    else {
+        return Ok(());
+    };
+    let remember = remember || (ask.blocked && allow);
+    // Requests of the same account and device waiting behind this one get the same answer.
+    let same: Vec<u64> = {
+        let mut asks = state.asks.lock().unwrap();
+        let ids: Vec<u64> = asks
+            .iter()
+            .filter(|a| {
+                a.id == id || (!a.blocked && a.account == ask.account && a.device == ask.device)
+            })
+            .map(|a| a.id)
+            .collect();
+        asks.retain(|a| !ids.contains(&a.id));
+        ids
+    };
+    if !ask.blocked {
+        finish_requests(&app, same, allow);
+    }
+    if remember {
+        let mut store = state.store.lock().unwrap();
+        if let Some(a) = store.accounts.iter_mut().find(|a| a.id == ask.account) {
+            a.media.set(
+                ask.device,
+                if allow { Access::Allow } else { Access::Block },
+            );
+        }
+        save_store(&app, &store);
+    }
+    asks_changed(&app);
+    notify_changed(&app);
+    Ok(())
+}
+
+/// Windows' own privacy switches («Разрешить приложениям доступ к микрофону / камере»).
+#[tauri::command(async)]
+fn privacy_open<R: Runtime>(webview: Webview<R>, device: Device) -> Result<(), String> {
+    from_ui(&webview)?;
+    #[cfg(windows)]
+    {
+        let page = match device {
+            Device::Mic => "ms-settings:privacy-microphone",
+            Device::Camera => "ms-settings:privacy-webcam",
+        };
+        let _ = std::process::Command::new("explorer").arg(page).spawn();
+    }
+    #[cfg(not(windows))]
+    let _ = device;
+    Ok(())
+}
+
+/// The prompt's «Настройки»: the settings page, scrolled to calls.
+#[tauri::command(async)]
+fn ask_settings<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
+    from_ui(&webview)?;
+    open_panel(&app, None);
+    let _ = app.emit_to(PANEL_LABEL, "focus-calls", ());
+    Ok(())
+}
+
 #[derive(Clone, Serialize)]
 struct MenuAction {
     action: String,
@@ -1499,7 +1871,11 @@ pub fn main() {
             check_sleeping_now,
             downloads_open,
             update_check,
-            update_install
+            update_install,
+            ask_list,
+            ask_answer,
+            ask_settings,
+            privacy_open
         ])
         .run(tauri::generate_context!())
         .expect("error while running Hivo Max");
@@ -1515,6 +1891,7 @@ mod tests {
             name: id.into(),
             color: "#000000".into(),
             keep_awake: keep,
+            media: Media::default(),
         }
     }
 
@@ -1525,6 +1902,7 @@ mod tests {
             wake_until: None,
             last_check: None,
             checked_at: None,
+            audio: false,
         }
     }
 
@@ -1553,6 +1931,11 @@ mod tests {
         let mut awake = awake_set(&store, &l, now);
         awake.sort();
         assert_eq!(awake, vec!["a", "b", "c"]);
+
+        // A call (sound playing) keeps an idle account loaded.
+        l.get_mut("d").unwrap().audio = true;
+        assert!(awake_set(&store, &l, now).contains(&"d".to_string()));
+        l.get_mut("d").unwrap().audio = false;
 
         // A background check keeps a sleeping account loaded for a while.
         l.get_mut("d").unwrap().wake_until = Some(now + Duration::from_secs(30));

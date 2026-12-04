@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Запрос доступа — Hivo Max</title>
+<link rel="stylesheet" href="hivo.css">
+<link rel="stylesheet" href="ask.css">
+</head>
+<body>
+  <div class="ask" id="ask" role="alertdialog" aria-modal="false" aria-labelledby="title" aria-describedby="text">
+    <div class="top">
+      <span class="av" id="av" aria-hidden="true"></span>
+      <span class="dev" id="dev" aria-hidden="true"></span>
+      <div class="hd"><b id="title"></b><small id="sub"></small></div>
+    </div>
+    <p id="text"></p>
+    <label class="chk" id="rememberRow"><input type="checkbox" id="remember" checked><i aria-hidden="true"></i>Запомнить для этого аккаунта</label>
+    <div class="btns">
+      <button class="link" id="settings">Настройки</button>
+      <span class="more" id="more" hidden></span>
+      <button class="btn ghost ripple" id="deny"></button>
+      <button class="btn ripple" id="allow">Разрешить</button>
+    </div>
+  </div>
+  <script src="icons.js"></script>
+  <script src="ask.js"></script>
+</body>
+</html>
