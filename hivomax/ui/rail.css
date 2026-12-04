@@ -59,6 +59,9 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
 .add .f-icon { width: 2.5rem; border: 1.5px dashed rgba(255, 255, 255, 0.45); border-radius: 50%; transition: border-color var(--duration-state), color var(--duration-state), transform 120ms; }
 .add:hover .f-icon { border-color: #fff; }
 .add .f-icon .icon { width: 1.25rem; height: 1.25rem; }
+.add.cta .f-icon { border-style: solid; border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.add.cta .f-title { color: #fff; }
+#settings[aria-disabled="true"] { cursor: default; }
 .upd .f-icon { width: 2.5rem; border-radius: 50%; color: #fff; background: var(--color-success); animation: pulse 2s ease-in-out infinite; }
 .upd .f-icon .icon { width: 1.25rem; height: 1.25rem; stroke-width: 2.4; }
 .upd[aria-disabled="true"] { cursor: progress; }

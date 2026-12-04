@@ -37,3 +37,6 @@ window.hvInitials = (name) => {
   if (p.length > 1 && /^\d+$/.test(p[1])) return (p[0][0] + p[1].slice(0, 2)).toUpperCase();
   return (p.length > 1 ? p[0][0] + p[1][0] : (p[0] || '?').slice(0, 2)).toUpperCase();
 };
+
+// One install confirmation for the rail tile and the settings button, so the wording cannot drift apart.
+window.hvConfirmInstall = (u) => confirm(`Установить Hivo Max ${u.version} (сборка ${u.build})?\n\nПриложение закроется и откроется снова. Входы в аккаунты сохранятся.`);

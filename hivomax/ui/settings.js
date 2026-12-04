@@ -99,6 +99,8 @@ function move(id, d) {
 }
 
 function renderAccounts() {
+  // with no accounts this panel is the empty screen: closing it would leave a blank pane
+  $('#close').hidden = !snap.accounts.length;
   const box = $('#accounts');
   const have = new Map([...box.children].map((el) => [el.dataset.id, el]));
   const f = document.activeElement;
@@ -199,6 +201,7 @@ document.querySelectorAll('input[name=files]').forEach((r) => r.addEventListener
 $('#close').addEventListener('click', () => invoke('panel_close'));
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  if (!snap.accounts.length) return;
   if (e.target.matches?.('.acc .name')) {
     // Esc in the rename field cancels the edit instead of closing the panel
     const a = snap.accounts.find((x) => x.id === e.target.closest('.acc').dataset.id);
@@ -249,7 +252,7 @@ function setInstallBusy(on) {
   setBusyLock($('#check'), installBusy || !!checkTimer);
 }
 $('#install').addEventListener('click', async () => {
-  if (!snap.update || installBusy) return;
+  if (!snap.update || installBusy || !hvConfirmInstall(snap.update)) return;
   setInstallBusy(true);
   emit('install-busy', true);
   toast('Скачиваем и проверяем обновление…');
@@ -259,6 +262,14 @@ $('#install').addEventListener('click', async () => {
   }
 });
 
+// Name each switch/radio by its <b> only; the <small> text becomes its description.
+document.querySelectorAll('label.row').forEach((l, i) => {
+  const inp = l.querySelector('input'); const b = l.querySelector('b'); const sm = l.querySelector('small');
+  if (!inp || !b) return;
+  b.id ||= 'lbl' + i;
+  inp.setAttribute('aria-labelledby', b.id);
+  if (sm) { sm.id ||= 'dsc' + i; inp.setAttribute('aria-describedby', sm.id); }
+});
 listen('state', (e) => { snap = e.payload; render(); });
 listen('install-busy', (e) => setInstallBusy(e.payload));
 listen('notice', (e) => { checkDone(); toast(e.payload); });

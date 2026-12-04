@@ -121,6 +121,8 @@ function render() {
   tiles.forEach((t) => { t.tabIndex = t === cur ? 0 : -1; });
   settingsBtn.classList.toggle('active', snap.panel_open);
   settingsBtn.setAttribute('aria-pressed', String(snap.panel_open));
+  settingsBtn.setAttribute('aria-disabled', String(snap.panel_open && !snap.accounts.length));
+  document.getElementById('add').classList.toggle('cta', !snap.accounts.length);
   const u = snap.update;
   upd.hidden = !u;
   if (u && !installBusy) upd.title = `Обновить до ${u.version} (сборка ${u.build})`;
@@ -170,7 +172,11 @@ list.addEventListener('keydown', (e) => {
 });
 
 document.getElementById('add').addEventListener('click', () => invoke('account_add').catch((e) => alert(e)));
-settingsBtn.addEventListener('click', () => invoke(snap.panel_open ? 'panel_close' : 'panel_open', {}));
+settingsBtn.addEventListener('click', () => {
+  // with no accounts the settings panel is the empty screen: closing it would leave a blank pane
+  if (snap.panel_open && !snap.accounts.length) return;
+  invoke(snap.panel_open ? 'panel_close' : 'panel_open', {});
+});
 // The download state is shared with the settings page through the 'install-busy' event,
 // so both controls agree and the update cannot be started twice.
 let installBusy = false;
@@ -184,7 +190,7 @@ function setInstallBusy(on) {
 }
 upd.addEventListener('click', async () => {
   const u = snap.update;
-  if (installBusy || !u || !confirm(`Установить Hivo Max ${u.version} (сборка ${u.build})?\n\nПриложение закроется и откроется снова. Входы в аккаунты сохранятся.`)) return;
+  if (installBusy || !u || !hvConfirmInstall(u)) return;
   setInstallBusy(true);
   emit('install-busy', true);
   try { await invoke('update_install'); } catch (e) { alert('Обновление не установлено: ' + e); } finally {
@@ -195,7 +201,13 @@ upd.addEventListener('click', async () => {
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('resize', movePill);
 
-listen('state', (e) => { snap = e.payload; render(); });
+listen('state', (e) => {
+  const had = snap.accounts.length;
+  snap = e.payload;
+  render();
+  // the last account was removed from the rail menu: show the settings empty screen, not a blank pane
+  if (had && !snap.accounts.length && !snap.panel_open) invoke('panel_open', {});
+});
 listen('install-busy', (e) => setInstallBusy(e.payload));
 listen('notice', (e) => { if (!snap.panel_open) alert(e.payload); });
 listen('menu', async ({ payload: { action, id } }) => {
