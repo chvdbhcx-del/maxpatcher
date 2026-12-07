@@ -12,7 +12,7 @@
       { id: 'a4', name: 'Поддержка клиентов', color: '#7b61ff', unread: 0, checking: true },
       { id: 'a5', name: 'Семья', color: '#f7891f', unread: 128, asleep: true, checked_at: now - 3000 },
     ];
-    let accounts = base.map((a) => ({ unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0, audio: false, media: { mic: 'ask', camera: 'ask', screen: 'allow' }, ...a }));
+    let accounts = base.map((a) => ({ unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0, audio: false, media: { mic: 'allow', camera: 'allow', screen: 'allow' }, ...a }));
     if (/calls|ask/.test(scen)) { accounts[0].media = { mic: 'allow', camera: 'ask', screen: 'allow' }; accounts[1].media = { mic: 'block', camera: 'block', screen: 'block' }; accounts[0].audio = /calls/.test(scen); }
     if (scen === 'many') for (let i = 6; i <= 16; i++) accounts.push({ id: 'a' + i, name: 'Аккаунт ' + i, color: ['#00a7b5', '#d1499b', '#8a6a4f'][i % 3], unread: i % 4 ? 0 : i, asleep: i % 2 === 0, checking: false, keep_awake: false, checked_at: now - 900, audio: false, media: { mic: 'ask', camera: 'ask', screen: 'allow' } });
     if (/one\b/.test(scen)) accounts = [accounts[0]];
@@ -30,7 +30,8 @@
       },
       log: [],
       asks: /ask-mic/.test(scen) ? [{ id: 1, account: 'a1', name: 'Работа', color: '#e5574d', device: 'mic', blocked: false }, { id: 2, account: 'a1', name: 'Работа', color: '#e5574d', device: 'camera', blocked: false }]
-        : /ask-blocked/.test(scen) ? [{ id: 3, account: 'a2', name: 'Личный', color: '#2a9df4', device: 'camera', blocked: true }] : [],
+        : /ask-blocked/.test(scen) ? [{ id: 3, account: 'a2', name: 'Личный', color: '#2a9df4', device: 'camera', blocked: true }]
+        : /ask-system/.test(scen) ? [{ id: 4, account: 'a1', name: 'Работа', color: '#e5574d', device: 'mic', blocked: false, system: true }] : [],
       fail: /fail/.test(scen),
       emit(ev, payload) { for (const l of this.listeners) if (l.ev === ev) try { l.cb({ payload }); } catch (e) { console.error(e); } },
       push() { this.emit('state', structuredClone(this.state)); if (this.onchange) this.onchange(this.state); },

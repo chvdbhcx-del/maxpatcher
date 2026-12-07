@@ -44,10 +44,11 @@ pub struct Media {
 }
 
 impl Default for Media {
+    /// Calls just work: Max's own page asks before a call anyway («Разрешите доступ…» otherwise).
     fn default() -> Self {
         Self {
-            mic: Access::Ask,
-            camera: Access::Ask,
+            mic: Access::Allow,
+            camera: Access::Allow,
             screen: Access::Allow,
         }
     }
@@ -84,12 +85,30 @@ pub struct Ask {
     pub device: Device,
     /// Already refused by the account's setting: the prompt only explains and offers to allow.
     pub blocked: bool,
+    /// Allowed in Hivo Max, but Windows itself refused (privacy settings, no device, busy).
+    #[serde(default)]
+    pub system: bool,
+}
+
+/// What the page reports through `navigator.permissions` (guard.rs keeps it in step):
+/// Max shows «Разрешите доступ к микрофону в настройках браузера» whenever it is not «granted».
+pub fn page_state(media: &Media) -> String {
+    let s = |a: Access| match a {
+        Access::Allow => "granted",
+        Access::Block => "denied",
+        Access::Ask => "prompt",
+    };
+    format!(
+        "{{\"mic\":\"{}\",\"camera\":\"{}\"}}",
+        s(media.mic),
+        s(media.camera)
+    )
 }
 
 /// The pending WebView2 requests (COM objects live on the UI thread only).
 #[cfg(windows)]
 pub mod win {
-    use super::Device;
+    use super::{Access, Device, Media};
     use std::cell::RefCell;
     use webview2_com::{
         CoTaskMemPWSTR, IsDocumentPlayingAudioChangedEventHandler,
@@ -101,6 +120,7 @@ pub mod win {
             COREWEBVIEW2_PERMISSION_STATE_DEFAULT, COREWEBVIEW2_PERMISSION_STATE_DENY,
         },
         PermissionRequestedEventHandler, SetPermissionStateCompletedHandler,
+        WebMessageReceivedEventHandler,
     };
     use windows_core::{Interface, BOOL, HSTRING, PWSTR};
 
@@ -146,37 +166,73 @@ pub mod win {
         }
     }
 
-    /// Hooks one account page: microphone / camera requests go to `decide(device, origin)`,
-    /// `on_audio(playing)` follows sound (a call in progress keeps the account awake).
-    /// Runs on the UI thread (inside `Webview::with_webview`).
-    pub fn attach(
-        core: &ICoreWebView2,
-        origins: &[&str],
-        decide: impl Fn(Device, &str) -> Decision + 'static,
-        on_audio: impl Fn(bool) + 'static,
-    ) {
+    /// Writes the account's choice into its WebView2 profile, so the browser itself (and so
+    /// `navigator.permissions` and every Max code path) agrees with accounts.json: «Разрешить»
+    /// is saved as allowed, «Запретить» as denied, «Спрашивать» clears what was saved.
+    /// UI thread only.
+    pub fn sync_profile(core: &ICoreWebView2, origins: &[&str], media: &Media) {
+        let state = |a: Access| match a {
+            Access::Allow => COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+            Access::Block => COREWEBVIEW2_PERMISSION_STATE_DENY,
+            Access::Ask => COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
+        };
         unsafe {
-            // Answers an older version saved through WebView2's own prompt would win over
-            // accounts.json: clear them.
-            if let Ok(profile) = core
+            let Ok(profile) = core
                 .cast::<ICoreWebView2_13>()
                 .and_then(|c| c.Profile())
                 .and_then(|p| p.cast::<ICoreWebView2Profile4>())
-            {
-                for origin in origins {
-                    for kind in [
-                        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
-                        COREWEBVIEW2_PERMISSION_KIND_CAMERA,
-                    ] {
-                        let _ = profile.SetPermissionState(
-                            kind,
-                            &HSTRING::from(*origin),
-                            COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
-                            &SetPermissionStateCompletedHandler::create(Box::new(|_| Ok(()))),
-                        );
-                    }
+            else {
+                return;
+            };
+            for origin in origins {
+                for (kind, a) in [
+                    (COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, media.mic),
+                    (COREWEBVIEW2_PERMISSION_KIND_CAMERA, media.camera),
+                ] {
+                    let _ = profile.SetPermissionState(
+                        kind,
+                        &HSTRING::from(*origin),
+                        state(a),
+                        &SetPermissionStateCompletedHandler::create(Box::new(|_| Ok(()))),
+                    );
                 }
             }
+        }
+    }
+
+    /// Hooks one account page: microphone / camera requests go to `decide(device, origin)`,
+    /// `on_audio(playing)` follows sound (a call in progress keeps the account awake),
+    /// `on_message(source, text)` gets the page's `chrome.webview.postMessage` (guard.rs reports
+    /// a device Windows refused). Runs on the UI thread (inside `Webview::with_webview`).
+    pub fn attach(
+        core: &ICoreWebView2,
+        origins: &[&str],
+        media: &Media,
+        decide: impl Fn(Device, &str) -> Decision + 'static,
+        on_audio: impl Fn(bool) + 'static,
+        on_message: impl Fn(String, String) + 'static,
+    ) {
+        sync_profile(core, origins, media);
+        unsafe {
+            let mut token = 0i64;
+            let _ = core.add_WebMessageReceived(
+                &WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let mut src = PWSTR::null();
+                    args.Source(&mut src)?;
+                    let src = CoTaskMemPWSTR::from(src).to_string();
+                    let mut text = PWSTR::null();
+                    // Not a string (Tauri's own IPC is a string too, but never ours): ignore.
+                    if args.TryGetWebMessageAsString(&mut text).is_ok() {
+                        let text = CoTaskMemPWSTR::from(text).to_string();
+                        if text.starts_with("hivomax:") {
+                            on_message(src, text);
+                        }
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            );
 
             let mut token = 0i64;
             let _ = core.add_PermissionRequested(
@@ -257,11 +313,19 @@ mod tests {
     fn defaults_and_old_files() {
         let m: Media = serde_json::from_str("{}").unwrap();
         assert_eq!(m, Media::default());
-        assert_eq!(m.mic, Access::Ask);
+        assert_eq!(m.mic, Access::Allow);
+        assert_eq!(
+            page_state(&Media {
+                mic: Access::Ask,
+                camera: Access::Block,
+                screen: Access::Allow
+            }),
+            r#"{"mic":"prompt","camera":"denied"}"#
+        );
         assert!(!m.screen_blocked());
         let m: Media = serde_json::from_str(r#"{"mic":"allow","screen":"block"}"#).unwrap();
         assert_eq!(m.get(Device::Mic), Access::Allow);
-        assert_eq!(m.get(Device::Camera), Access::Ask);
+        assert_eq!(m.get(Device::Camera), Access::Allow);
         assert!(m.screen_blocked());
     }
 }

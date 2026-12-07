@@ -33,6 +33,42 @@ const SCRIPT: &str = r#"(() => {
   const lock = (obj, key, value) => {
     try { Object.defineProperty(obj, key, { value, writable: false, configurable: false }); } catch (_) {}
   };
+  // Microphone / camera as the account allows them (media.rs). Max asks the browser through
+  // navigator.permissions before a call or a voice message and shows «Разрешите доступ к
+  // микрофону в настройках браузера» unless it is «granted»: report the account's choice.
+  let MEDIA = __MEDIA__;
+  lock(window, '__hvMedia', (m) => { if (m && typeof m === 'object') MEDIA = m; });
+  const PS = window.PermissionStatus && Object.getOwnPropertyDescriptor(PermissionStatus.prototype, 'state');
+  if (window.Permissions && Permissions.prototype.query && PS && PS.get) {
+    const query = Permissions.prototype.query;
+    const keyOf = (d) => { const n = d && d.name; return n === 'microphone' ? 'mic' : n === 'camera' ? 'camera' : null; };
+    lock(Permissions.prototype, 'query', function (desc) {
+      const p = query.apply(this, arguments);
+      const k = keyOf(desc);
+      if (!k) return p;
+      return p.then((st) => {
+        try {
+          Object.defineProperty(st, 'state', { configurable: true, get() { const v = MEDIA[k]; return v === 'granted' || v === 'denied' ? v : PS.get.call(this); } });
+        } catch (_) {}
+        return st;
+      });
+    });
+  }
+  // A device Windows refused although Hivo Max allows it: tell the app, it shows how to fix it.
+  if (window.MediaDevices && MediaDevices.prototype.getUserMedia) {
+    const gum = MediaDevices.prototype.getUserMedia;
+    // writable: Max's WebRTC adapter assigns its own wrapper on navigator.mediaDevices
+    Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { configurable: true, writable: true, value: function (c) {
+      return gum.apply(this, arguments).catch((e) => {
+        try {
+          if (e && (e.name === 'NotAllowedError' || e.name === 'NotReadableError' || e.name === 'NotFoundError') && window.chrome && chrome.webview) {
+            chrome.webview.postMessage('hivomax:media-error:' + (c && c.video ? 'camera' : 'mic') + ':' + e.name);
+          }
+        } catch (_) {}
+        throw e;
+      });
+    } });
+  }
   // File System Access API: no handles to files or folders on disk.
   for (const k of ['showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker', 'chooseFileSystemEntries']) {
     lock(window, k, undefined);
@@ -83,11 +119,12 @@ const SCRIPT: &str = r#"(() => {
 })();"#;
 
 /// The script that runs in every frame of a Max page before the page's own code.
-pub fn init_script(mode: FilesMode, screen_off: bool) -> String {
+pub fn init_script(mode: FilesMode, media: &Media) -> String {
     let flag = |on: bool| if on { "true" } else { "false" };
     SCRIPT
         .replace("__FILES_OFF__", flag(mode == FilesMode::Off))
-        .replace("__SCREEN_OFF__", flag(screen_off))
+        .replace("__SCREEN_OFF__", flag(media.screen_blocked()))
+        .replace("__MEDIA__", &crate::media::page_state(media))
 }
 
 pub fn permission(kind: PermissionKind, media: &Media) -> PermissionResponse {
@@ -153,10 +190,17 @@ mod tests {
 
     #[test]
     fn script_modes() {
-        assert!(init_script(FilesMode::Off, false).contains("const FILES_OFF = true;"));
-        assert!(init_script(FilesMode::Picker, false).contains("const FILES_OFF = false;"));
-        assert!(init_script(FilesMode::Picker, true).contains("const SCREEN_OFF = true;"));
-        assert!(!init_script(FilesMode::Picker, false).contains("__"));
+        let m = Media::default();
+        let blocked = Media {
+            screen: Access::Block,
+            ..m
+        };
+        assert!(init_script(FilesMode::Off, &m).contains("const FILES_OFF = true;"));
+        assert!(init_script(FilesMode::Picker, &m).contains("const FILES_OFF = false;"));
+        assert!(init_script(FilesMode::Picker, &blocked).contains("const SCREEN_OFF = true;"));
+        assert!(init_script(FilesMode::Picker, &m).contains(r#"let MEDIA = {"mic":"granted""#));
+        assert!(!init_script(FilesMode::Picker, &m).contains("__MEDIA__"));
+        assert!(!init_script(FilesMode::Picker, &m).contains("__FILES"));
     }
 
     #[test]

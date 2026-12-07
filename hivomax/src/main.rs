@@ -58,6 +58,9 @@ const PANEL_LABEL: &str = "panel";
 const ASK_LABEL: &str = "ask";
 const ASK_WIDTH: f64 = 400.0;
 const ASK_HEIGHT: f64 = 184.0;
+/// Where Max asks for the microphone and camera (the profile keeps the choice per origin).
+#[cfg_attr(not(windows), allow(dead_code))]
+const MAX_ORIGINS: &[&str] = &["https://web.max.ru", "https://max.ru"];
 const RAIL_WIDTH: f64 = 72.0;
 const ACCOUNT_PREFIX: &str = "acc-";
 const MAX_ACCOUNTS: usize = 30;
@@ -146,6 +149,9 @@ struct Store {
     active: Option<String>,
     #[serde(default)]
     settings: Settings,
+    /// 1 = microphone / camera defaults moved from «Спрашивать» to «Разрешить» (0.1.5).
+    #[serde(default)]
+    media_v: u32,
 }
 
 /// What only lives while the app runs.
@@ -250,7 +256,28 @@ fn load_store<R: Runtime>(app: &AppHandle<R>) -> Store {
         .or_else(|| read(&path.with_extension("json.bak")))
         .unwrap_or_default();
     store.settings = store.settings.clone().clamp();
+    if migrate_media(&mut store) {
+        save_store(app, &store);
+    }
     store
+}
+
+/// 0.1.4 asked before every call, and Max showed its own «Разрешите доступ к микрофону в
+/// настройках браузера» on top: calls now just work; «Запретить» stays as chosen.
+/// Returns true if something changed.
+fn migrate_media(store: &mut Store) -> bool {
+    if store.media_v >= 1 {
+        return false;
+    }
+    for a in &mut store.accounts {
+        for d in [Device::Mic, Device::Camera] {
+            if a.media.get(d) == Access::Ask {
+                a.media.set(d, Access::Allow);
+            }
+        }
+    }
+    store.media_v = 1;
+    !store.accounts.is_empty()
 }
 
 fn save_store<R: Runtime>(app: &AppHandle<R>, store: &Store) {
@@ -497,16 +524,61 @@ fn media_decide<R: Runtime>(
     match account_media(app, id).get(device) {
         Access::Allow => Decision::Allow,
         Access::Block => {
-            ask_push(app, id, device, true);
+            ask_push(app, id, device, true, false);
             Decision::Deny
         }
-        Access::Ask => Decision::Wait(ask_push(app, id, device, false)),
+        Access::Ask => Decision::Wait(ask_push(app, id, device, false, false)),
     }
+}
+
+/// The page could not get a device although the account allows it: Windows refused (privacy
+/// settings), there is no such device or another program holds it.
+#[cfg(windows)]
+fn media_error<R: Runtime>(app: &AppHandle<R>, id: &str, source: &str, text: &str) {
+    let trusted = Url::parse(source)
+        .ok()
+        .is_some_and(|u| u.scheme() == "https" && host_allowed(&u));
+    let mut parts = text.split(':').skip(1);
+    let (Some("media-error"), Some(dev)) = (parts.next(), parts.next()) else {
+        return;
+    };
+    let device = match dev {
+        "camera" => Device::Camera,
+        _ => Device::Mic,
+    };
+    if trusted && account_media(app, id).get(device) == Access::Allow {
+        ask_push(app, id, device, false, true);
+    }
+}
+
+/// Puts the account's microphone / camera choice where the page sees it at once: its WebView2
+/// profile and `navigator.permissions` (guard.rs).
+fn apply_media<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    let Some(w) = app.get_webview(&label_of(id)) else {
+        return;
+    };
+    let media = account_media(app, id);
+    let _ = w.eval(format!(
+        "window.__hvMedia && window.__hvMedia({})",
+        media::page_state(&media)
+    ));
+    #[cfg(windows)]
+    let _ = w.with_webview(move |pw| {
+        if let Ok(core) = unsafe { pw.controller().CoreWebView2() } {
+            media::win::sync_profile(&core, MAX_ORIGINS, &media);
+        }
+    });
 }
 
 /// Adds a prompt (or, for a refused request, a hint) and shows the prompt view. Returns its id.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn ask_push<R: Runtime>(app: &AppHandle<R>, id: &str, device: Device, blocked: bool) -> u64 {
+fn ask_push<R: Runtime>(
+    app: &AppHandle<R>,
+    id: &str,
+    device: Device,
+    blocked: bool,
+    system: bool,
+) -> u64 {
     let state = app.state::<State>();
     let (name, color) = state
         .store
@@ -521,10 +593,10 @@ fn ask_push<R: Runtime>(app: &AppHandle<R>, id: &str, device: Device, blocked: b
     {
         let mut asks = state.asks.lock().unwrap();
         // One hint per account and device is enough.
-        if blocked
-            && asks
-                .iter()
-                .any(|a| a.blocked && a.account == id && a.device == device)
+        if (blocked || system)
+            && asks.iter().any(|a| {
+                a.blocked == blocked && a.system == system && a.account == id && a.device == device
+            })
         {
             return seq;
         }
@@ -535,6 +607,7 @@ fn ask_push<R: Runtime>(app: &AppHandle<R>, id: &str, device: Device, blocked: b
             color,
             device,
             blocked,
+            system,
         });
     }
     asks_changed(app);
@@ -641,10 +714,7 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
     let settings = settings(app);
     let media = account_media(app, id);
     let mut builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
-        .initialization_script_for_all_frames(guard::init_script(
-            settings.files,
-            media.screen_blocked(),
-        ))
+        .initialization_script_for_all_frames(guard::init_script(settings.files, &media))
         .on_permission_request(|webview, kind| permission(&webview, kind))
         .on_download(|webview, event| match event {
             DownloadEvent::Requested { destination, .. } => {
@@ -721,9 +791,12 @@ fn hook_media<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, id: &str) {
             return;
         };
         let (a1, id1) = (app.clone(), id.clone());
+        let (a2, id2) = (app.clone(), id.clone());
+        let media = account_media(&app, &id);
         media::win::attach(
             &core,
-            &["https://web.max.ru", "https://max.ru"],
+            MAX_ORIGINS,
+            &media,
             move |device, origin| media_decide(&a1, &id1, device, origin),
             move |playing| {
                 let changed = app
@@ -742,6 +815,7 @@ fn hook_media<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, id: &str) {
                     });
                 }
             },
+            move |source, text| media_error(&a2, &id2, &source, &text),
         );
     });
 }
@@ -1274,6 +1348,7 @@ fn account_update<R: Runtime>(
 ) -> Result<(), String> {
     from_ui(&webview)?;
     let mut screen_changed = false;
+    let mut media_changed = false;
     {
         let state = app.state::<State>();
         let mut store = state.store.lock().unwrap();
@@ -1300,12 +1375,15 @@ fn account_update<R: Runtime>(
         if let Some(m) = patch.media {
             // Screen sharing is switched in the page's start script: reload that page.
             screen_changed = a.media.screen_blocked() != m.screen_blocked();
+            media_changed = a.media != m;
             a.media = m;
         }
         save_store(&app, &store);
     }
     if screen_changed {
         rebuild_account(&app, &id);
+    } else if media_changed {
+        apply_media(&app, &id);
     }
     reconcile(&app);
     notify_changed(&app);
@@ -1631,21 +1709,27 @@ fn ask_answer<R: Runtime>(
     else {
         return Ok(());
     };
-    let remember = remember || (ask.blocked && allow);
+    // A Windows hint only closes: there is nothing to remember.
+    let remember = !ask.system && (remember || (ask.blocked && allow));
     // Requests of the same account and device waiting behind this one get the same answer.
     let same: Vec<u64> = {
         let mut asks = state.asks.lock().unwrap();
         let ids: Vec<u64> = asks
             .iter()
             .filter(|a| {
-                a.id == id || (!a.blocked && a.account == ask.account && a.device == ask.device)
+                a.id == id
+                    || (!a.blocked
+                        && !a.system
+                        && !ask.system
+                        && a.account == ask.account
+                        && a.device == ask.device)
             })
             .map(|a| a.id)
             .collect();
         asks.retain(|a| !ids.contains(&a.id));
         ids
     };
-    if !ask.blocked {
+    if !ask.blocked && !ask.system {
         finish_requests(&app, same, allow);
     }
     if remember {
@@ -1657,6 +1741,9 @@ fn ask_answer<R: Runtime>(
             );
         }
         save_store(&app, &store);
+    }
+    if remember {
+        apply_media(&app, &ask.account);
     }
     asks_changed(&app);
     notify_changed(&app);
@@ -1922,6 +2009,7 @@ mod tests {
                 sleep_after_min: 10,
                 ..Settings::default()
             },
+            media_v: 1,
         };
         let mut l = HashMap::new();
         l.insert("a".to_string(), live(false, 5000, now));
@@ -1950,6 +2038,20 @@ mod tests {
             ..store
         };
         assert_eq!(awake_set(&store, &l, now).len(), 4);
+    }
+
+    #[test]
+    fn media_defaults_move_to_allow_once() {
+        let json = r##"{"accounts":[{"id":"a","name":"A","color":"#000000",
+            "media":{"mic":"ask","camera":"block","screen":"allow"}}],"active":null}"##;
+        let mut store: Store = serde_json::from_str(json).unwrap();
+        assert!(migrate_media(&mut store));
+        assert_eq!(store.accounts[0].media.mic, Access::Allow);
+        assert_eq!(store.accounts[0].media.camera, Access::Block);
+        // A choice made after the move stays.
+        store.accounts[0].media.mic = Access::Ask;
+        assert!(!migrate_media(&mut store));
+        assert_eq!(store.accounts[0].media.mic, Access::Ask);
     }
 
     #[test]
