@@ -54,15 +54,40 @@ const SCRIPT: &str = r#"(() => {
       });
     });
   }
-  // A device Windows refused although Hivo Max allows it: tell the app, it shows how to fix it.
+  // A device the page could not get although Hivo Max allows it: tell the app, it shows how to
+  // fix it. Max's call code tries again with other settings or another microphone (Krisp, a
+  // headset) when the first try fails, so a failure is reported only if no capture of that kind
+  // works within a few seconds and none is running; a later success takes the hint away.
   if (window.MediaDevices && MediaDevices.prototype.getUserMedia) {
     const gum = MediaDevices.prototype.getUserMedia;
+    const post = (m) => { try { if (window.chrome && chrome.webview) chrome.webview.postMessage(m); } catch (_) {} };
+    const live = { mic: new Set(), camera: new Set() };
+    const wait = { mic: 0, camera: 0 };
+    const shown = { mic: false, camera: false };
+    const running = (d) => { for (const t of live[d]) { if (t.readyState === 'live') return true; live[d].delete(t); } return false; };
     // writable: Max's WebRTC adapter assigns its own wrapper on navigator.mediaDevices
     Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { configurable: true, writable: true, value: function (c) {
-      return gum.apply(this, arguments).catch((e) => {
+      const dev = c && c.video ? 'camera' : 'mic';
+      return gum.apply(this, arguments).then((s) => {
         try {
-          if (e && (e.name === 'NotAllowedError' || e.name === 'NotReadableError' || e.name === 'NotFoundError') && window.chrome && chrome.webview) {
-            chrome.webview.postMessage('hivomax:media-error:' + (c && c.video ? 'camera' : 'mic') + ':' + e.name);
+          for (const [d, tracks] of [['mic', s.getAudioTracks()], ['camera', s.getVideoTracks()]]) {
+            if (!tracks.length) continue;
+            tracks.forEach((t) => live[d].add(t));
+            clearTimeout(wait[d]); wait[d] = 0;
+            if (shown[d]) { shown[d] = false; post('hivomax:media-ok:' + d); }
+          }
+        } catch (_) {}
+        return s;
+      }, (e) => {
+        try {
+          if (e && (e.name === 'NotAllowedError' || e.name === 'NotReadableError' || e.name === 'NotFoundError')) {
+            clearTimeout(wait[dev]);
+            wait[dev] = setTimeout(() => {
+              wait[dev] = 0;
+              if (running(dev)) return;
+              shown[dev] = true;
+              post('hivomax:media-error:' + dev + ':' + e.name);
+            }, 4000);
           }
         } catch (_) {}
         throw e;

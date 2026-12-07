@@ -85,9 +85,14 @@ pub struct Ask {
     pub device: Device,
     /// Already refused by the account's setting: the prompt only explains and offers to allow.
     pub blocked: bool,
-    /// Allowed in Hivo Max, but Windows itself refused (privacy settings, no device, busy).
+    /// Allowed in Hivo Max, but the page could not get the device (Windows privacy switch off, or
+    /// see `busy`).
     #[serde(default)]
     pub system: bool,
+    /// With `system`: Windows allows the device, but it is busy or missing (another program such
+    /// as Krisp holds it, or the chosen microphone is gone).
+    #[serde(default)]
+    pub busy: bool,
 }
 
 /// What the page reports through `navigator.permissions` (guard.rs keeps it in step):
