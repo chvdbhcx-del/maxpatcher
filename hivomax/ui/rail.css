@@ -1,25 +1,56 @@
-/* Rail = Web A folders sidebar, as in Hivogram (host/src/styles/host.css «rail»). */
-/* the pill is translucent white over the rail; halos on it must match its flattened colour, not the bare rail */
-:root { --rail-pill: color-mix(in srgb, #fff 12%, var(--rail-bg)); --rail-hover: color-mix(in srgb, #fff 7%, var(--rail-bg)); }
-body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hidden; }
+/* Rail = Web A folders sidebar, as in Hivogram, coloured like web.max.ru itself (its «surface»,
+   text and blue accent, light and dark) so it reads as part of Max, not a strip glued to it. */
+:root {
+  --rail-bg: #edeef2;                 /* Max --background-surface (light) */
+  --rail-fg: #060708;                 /* Max --text-primary */
+  --rail-fg2: #060708ad;              /* Max --text-secondary */
+  --rail-fg3: #06070866;              /* Max --text-mute */
+  --rail-sep: #9da4ac4d;              /* Max --stroke-tertiary */
+  --rail-pill: #ffffff;               /* selected tile: Max card */
+  --rail-hover: #e3e5ea;
+  --rail-hover-fill: #0909090d;       /* Max --background-tertiary */
+  --rail-focus: #007aff;
+  --rail-accent: #007aff;             /* Max --counter-themed / --text-themed */
+  --rail-mark: #87898f;
+  --rail-pill-shadow: 0 1px 2px #0c0d0e14, 0 0 0 1px #9da4ac33;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --rail-bg: #0f0f12;               /* Max --background-surface (dark) */
+    --rail-fg: #ffffff;
+    --rail-fg2: #ffffffad;
+    --rail-fg3: #ffffff66;
+    --rail-sep: #ffffff17;
+    --rail-pill: #25262d;             /* Max --background-card (dark) */
+    --rail-hover: #1b1c21;
+    --rail-hover-fill: #ffffff12;
+    --rail-focus: #479fff;
+    --rail-accent: #007aff;
+    --rail-mark: #5f6368;
+    --rail-pill-shadow: none;
+  }
+}
+/* the right edge: a hairline like Max's own panel borders */
+body { box-shadow: inset -1px 0 0 var(--rail-sep); }
+body { background: var(--rail-bg); color: var(--rail-fg); user-select: none; overflow: hidden; }
 .rail { display: flex; flex-direction: column; height: 100%; width: 72px; padding: 0.25rem 0 0.375rem; }
 .tabs-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tabs { position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .pill { position: absolute; z-index: 0; top: 0; left: 0.25rem; right: 0.25rem; height: 4.5rem; border-radius: 1.25rem;
-  background: var(--rail-pill); pointer-events: none; opacity: 0;
+  background: var(--rail-pill); box-shadow: var(--rail-pill-shadow); pointer-events: none; opacity: 0;
   transition: transform var(--duration-slide) var(--ease-slide), opacity var(--duration-state) var(--ease-standard); }
 .pill.on { opacity: 1; }
-.divider { flex: none; width: calc(100% - 1.5rem); height: 1px; margin: 0.25rem auto; background: rgba(255, 255, 255, 0.12); }
+.divider { flex: none; width: calc(100% - 1.5rem); height: 1px; margin: 0.25rem auto; background: var(--rail-sep); }
 
 .folder { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 0.375rem; align-items: center; justify-content: center;
-  width: 72px; min-height: 4.5rem; padding: 0.5rem 0.25rem; color: #fff; border-radius: 1.25rem; outline: none; }
-.folder::before { content: ''; position: absolute; inset: 0 0.25rem; border-radius: 1.25rem; opacity: 0; background: rgba(255, 255, 255, 0.07);
+  width: 72px; min-height: 4.5rem; padding: 0.5rem 0.25rem; color: var(--rail-fg); border-radius: 1.25rem; outline: none; }
+.folder::before { content: ''; position: absolute; inset: 0 0.25rem; border-radius: 1.25rem; opacity: 0; background: var(--rail-hover-fill);
   transition: opacity var(--duration-state) var(--ease-standard); }
 .folder:hover::before { opacity: 1; }
 .folder.acct.active::before { opacity: 0; }
-#settings.active::before { opacity: 1; background: var(--rail-pill); }
-.folder:focus-visible::before, .folder.acct.active:focus-visible::before { opacity: 1; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.6); }
+#settings.active::before { opacity: 1; background: var(--rail-pill); box-shadow: var(--rail-pill-shadow); }
+.folder:focus-visible::before, .folder.acct.active:focus-visible::before { opacity: 1; box-shadow: inset 0 0 0 2px var(--rail-focus); }
 .tabs.more-below { -webkit-mask-image: linear-gradient(#000 calc(100% - 1.5rem), transparent); mask-image: linear-gradient(#000 calc(100% - 1.5rem), transparent); }
 .tabs.more-above:not(.more-below) { -webkit-mask-image: linear-gradient(transparent, #000 1.5rem); mask-image: linear-gradient(transparent, #000 1.5rem); }
 .tabs.more-above.more-below { -webkit-mask-image: linear-gradient(transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent);
@@ -33,10 +64,10 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
   mask-image: linear-gradient(transparent 1.5rem, #000 3rem, #000 calc(100% - 1.5rem), transparent); }
 .tabs.more-above.more-below.chip-above.chip-below { -webkit-mask-image: linear-gradient(transparent 1.5rem, #000 3rem, #000 calc(100% - 3rem), transparent calc(100% - 1.5rem));
   mask-image: linear-gradient(transparent 1.5rem, #000 3rem, #000 calc(100% - 3rem), transparent calc(100% - 1.5rem)); }
-.folder .rw { color: #fff; }
+.folder .rw { color: var(--rail-fg); }
 /* unread accounts scrolled out of view: a small chip at that edge of the list */
 .more-unread { position: absolute; z-index: 3; left: 0; right: 0; margin: 0 auto; display: grid; place-items: center;
-  width: 1.5rem; height: 1rem; padding: 0; border-radius: 0.5rem; color: #fff; background: var(--color-primary-fill); cursor: pointer;
+  width: 1.5rem; height: 1rem; padding: 0; border-radius: 0.5rem; color: #fff; background: var(--rail-accent); cursor: pointer;
   box-shadow: 0 0 0 2px var(--rail-bg); animation: pop-in var(--duration-slide) var(--ease-slide); }
 .more-unread.down { bottom: 0.25rem; }
 .more-unread.up { top: 0.25rem; }
@@ -44,12 +75,12 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
 .more-unread:hover { filter: brightness(1.12); }
 .more-unread .icon { width: 0.75rem; height: 0.75rem; stroke-width: 2.6; }
 .f-icon { position: relative; display: flex; align-items: center; justify-content: center; min-width: 2.5rem; height: 2.5rem;
-  color: rgba(255, 255, 255, 0.75); transition: color var(--duration-state) var(--ease-standard), transform 120ms var(--ease-standard); }
+  color: var(--rail-fg2); transition: color var(--duration-state) var(--ease-standard), transform 120ms var(--ease-standard); }
 .folder:active .f-icon { transform: scale(0.92); }
-.folder.active .f-icon, .folder.active .f-title, .folder:hover .f-icon { color: #fff; }
+.folder.active .f-icon, .folder.active .f-title, .folder:hover .f-icon { color: var(--rail-fg); }
 .f-icon .icon { width: 1.75rem; height: 1.75rem; }
 .f-title { display: block; max-width: 100%; overflow: hidden; font-size: 0.625rem; font-weight: 500; line-height: 0.75rem;
-  color: rgba(255, 255, 255, 0.75); text-align: center; text-overflow: ellipsis; white-space: nowrap; transition: color var(--duration-state); }
+  color: var(--rail-fg2); text-align: center; text-overflow: ellipsis; white-space: nowrap; transition: color var(--duration-state); }
 
 .acct { animation: pop-in var(--duration-slide) var(--ease-slide); cursor: pointer; }
 .avatar { position: relative; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%;
@@ -57,29 +88,29 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
   background: linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.08)), var(--c);
   transition: background var(--duration-slide) var(--ease-standard), box-shadow var(--duration-state); }
 .avatar[data-len="3"] { font-size: 0.8125rem; letter-spacing: 0; }
-.folder.active .avatar { box-shadow: 0 0 0 2px var(--rail-pill), 0 0 0 4px var(--color-primary); }
+.folder.active .avatar { box-shadow: 0 0 0 2px var(--rail-pill), 0 0 0 4px var(--rail-accent); }
 .acct.asleep .avatar { filter: none; color: rgba(255, 255, 255, 0.9);
   background: linear-gradient(rgba(0,0,0,.38), rgba(0,0,0,.38)), linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.08)), color-mix(in srgb, var(--c) 40%, #808080); }
 .acct.checking .avatar::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid transparent;
-  border-top-color: var(--color-primary); animation: spin 1s linear infinite; }
+  border-top-color: var(--rail-accent); animation: spin 1s linear infinite; }
 .badge { position: absolute; z-index: 2; top: -0.3rem; right: -0.6rem; min-width: 1.25rem; padding: 0.125rem 0.375rem; border-radius: 0.75rem;
-  font-size: 0.6875rem; font-weight: 600; line-height: 1rem; text-align: center; color: #fff; background: var(--color-primary-fill);
+  font-size: 0.6875rem; font-weight: 600; line-height: 1rem; text-align: center; color: #fff; background: var(--rail-accent);
   box-shadow: 0 0 0 2px var(--rail-bg); animation: badge-pop var(--duration-slide) var(--ease-slide); }
 .badge.wide { right: -0.875rem; padding: 0.125rem 0.25rem; font-size: 0.625rem; }
 .acct.asleep .badge { background: var(--color-badge-muted); }
 .mark { position: absolute; z-index: 2; right: -0.3rem; bottom: -0.25rem; display: grid; place-items: center; width: 1.125rem; height: 1.125rem;
-  border-radius: 50%; color: #fff; background: #5f6368; box-shadow: 0 0 0 2px var(--rail-bg); animation: pop-in var(--duration-slide) var(--ease-slide); }
+  border-radius: 50%; color: #fff; background: var(--rail-mark); box-shadow: 0 0 0 2px var(--rail-bg); animation: pop-in var(--duration-slide) var(--ease-slide); }
 .folder:not(.active):hover :is(.badge, .mark) { box-shadow: 0 0 0 2px var(--rail-hover); }
 .folder.active :is(.badge, .mark) { box-shadow: 0 0 0 2px var(--rail-pill); }
 .mark .icon { width: 0.7rem; height: 0.7rem; stroke-width: 2.4; }
-.mark.pin { left: -0.3rem; right: auto; background: var(--color-primary-fill); }
+.mark.pin { left: -0.3rem; right: auto; background: var(--rail-accent); }
 .mark.pin .icon { fill: currentColor; stroke-width: 1; }
 
-.add .f-icon { width: 2.5rem; border: 1.5px dashed rgba(255, 255, 255, 0.45); border-radius: 50%; transition: border-color var(--duration-state), color var(--duration-state), transform 120ms; }
-.add:hover .f-icon { border-color: #fff; }
+.add .f-icon { width: 2.5rem; border: 1.5px dashed var(--rail-fg3); border-radius: 50%; transition: border-color var(--duration-state), color var(--duration-state), transform 120ms; }
+.add:hover .f-icon { border-color: var(--rail-fg); }
 .add .f-icon .icon { width: 1.25rem; height: 1.25rem; }
-.add.cta .f-icon { border-style: solid; border-color: var(--color-primary-fill); background: var(--color-primary-fill); color: #fff; }
-.add.cta .f-title { color: #fff; }
+.add.cta .f-icon { border-style: solid; border-color: var(--rail-accent); background: var(--rail-accent); color: #fff; }
+.add.cta .f-title { color: var(--rail-fg); }
 #settings[aria-disabled="true"] { cursor: default; }
 .upd .f-icon { width: 2.5rem; border-radius: 50%; color: #fff; background: var(--color-success); animation: pulse 2s ease-in-out 3; }
 .upd.again .f-icon { animation-name: pulse-again; }
@@ -91,7 +122,7 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
   border-top-color: var(--color-success); animation: spin 1s linear infinite; }
 /* after the spinner rules: same specificity, so this must come later to win */
 @media (prefers-reduced-motion: reduce) {
-  .acct.checking .avatar::after { animation: none; border: 2px dotted rgba(255, 255, 255, 0.7); opacity: 1; }
+  .acct.checking .avatar::after { animation: none; border: 2px dotted var(--rail-fg2); opacity: 1; }
   .upd[aria-busy="true"] .f-icon::after { animation: none; border: 2px dashed var(--color-success); opacity: 0.8; }
 }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(34, 176, 125, 0.25); } }
@@ -102,5 +133,5 @@ body { background: var(--rail-bg); color: #fff; user-select: none; overflow: hid
   .rail > .folder .f-title { display: none; }
 }
 .folder.dragging { opacity: 0.35; }
-.folder.over::after { content: ''; position: absolute; top: 0; left: 1rem; right: 1rem; height: 3px; border-radius: 2px; background: var(--color-primary); }
-.folder.over-after::after { content: ''; position: absolute; bottom: 0; left: 1rem; right: 1rem; height: 3px; border-radius: 2px; background: var(--color-primary); }
+.folder.over::after { content: ''; position: absolute; top: 0; left: 1rem; right: 1rem; height: 3px; border-radius: 2px; background: var(--rail-accent); }
+.folder.over-after::after { content: ''; position: absolute; bottom: 0; left: 1rem; right: 1rem; height: 3px; border-radius: 2px; background: var(--rail-accent); }

@@ -1,42 +1,41 @@
-/* Hivo tokens shared by the rail and the settings panel (Hivogram: host/src/styles/tokens.css, Web A names). */
+/* Hivo Max tokens for the rail, the settings panel and the prompt. Colours follow web.max.ru's own
+   palette (its blue accent, surfaces and text) so our pages look like part of Max. */
 :root {
-  --color-primary: #f7891f;
-  --color-primary-shade: #e0760f;
-  --color-primary-tint: #f7891f1f;
-  --color-primary-text: #a65300; /* orange text on light surfaces: 5.4:1 on #fff, 4.9:1 on #f4f4f5 and on the ghost tint */
-  --color-primary-fill: var(--color-primary); /* brand orange for badges, buttons, CTA (as in Hivogram); counters are bold white */
+  --color-primary: #007aff;        /* Max --text-themed / --counter-themed */
+  --color-primary-shade: #006be0;  /* Max pressed */
+  --color-primary-tint: #007aff1f;
+  --color-primary-text: #006be0;   /* blue text on light surfaces: 4.9:1 on #fff */
+  --color-primary-fill: var(--color-primary);
   --color-background: #ffffff;
-  --color-background-secondary: #f4f4f5;
-  --color-text: #000000;
+  --color-background-secondary: #edeef2; /* Max --background-surface */
+  --color-text: #060708;
   --color-text-secondary: #707579;
   --color-badge-muted: #707579;
   --color-borders: #dadce0;
   --color-control-off: #80868b; /* off track/border: 3.7:1 on #fff, 3.35:1 on #f4f4f5 */
   --color-control-on: var(--color-primary); /* checked switch/radio in brand orange */
-  --color-focus: #d96c00; /* focus rings: >=3:1 non-text contrast on light */
+  --color-focus: #007aff; /* focus rings */
   --color-error: #e53935;
   --color-success: #22b07d;
-  --rail-bg: #212121;
   --border-radius-default: 0.75rem;
   --ease-slide: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --duration-state: 150ms;
   --duration-slide: 250ms;
-  --font: "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+  --font: Roboto, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-background: #212121;
-    --color-background-secondary: #181818;
+    --color-background: #17181c;            /* Max --background-primary (dark) */
+    --color-background-secondary: #0f0f12;  /* Max --background-surface (dark) */
     --color-text: #ffffff;
     --color-text-secondary: #aaaaaa;
     --color-borders: #303030;
     --color-control-off: #6a6a6a;
-    --rail-bg: #181818;
-    --color-primary-text: var(--color-primary);
+    --color-primary-text: #479fff;
     --color-control-on: var(--color-primary);
-    --color-focus: var(--color-primary);
+    --color-focus: #479fff;
     color-scheme: dark;
   }
 }
