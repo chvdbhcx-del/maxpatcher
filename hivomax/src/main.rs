@@ -524,30 +524,91 @@ fn media_decide<R: Runtime>(
     match account_media(app, id).get(device) {
         Access::Allow => Decision::Allow,
         Access::Block => {
-            ask_push(app, id, device, true, false);
+            ask_push(app, id, device, true, false, false);
             Decision::Deny
         }
-        Access::Ask => Decision::Wait(ask_push(app, id, device, false, false)),
+        Access::Ask => Decision::Wait(ask_push(app, id, device, false, false, false)),
     }
 }
 
-/// The page could not get a device although the account allows it: Windows refused (privacy
-/// settings), there is no such device or another program holds it.
+/// The page could not get a device although the account allows it (guard.rs waits a few seconds
+/// first, so a fallback that Max's call code tries next, such as another microphone, is not
+/// reported). Only when Windows' own privacy switch is off does the hint say Windows refused;
+/// otherwise the device is busy, missing or held by another program (Krisp, another call app),
+/// and the hint says that. `media-ok` (the page got the device after all) takes the hint away.
 #[cfg(windows)]
 fn media_error<R: Runtime>(app: &AppHandle<R>, id: &str, source: &str, text: &str) {
     let trusted = Url::parse(source)
         .ok()
         .is_some_and(|u| u.scheme() == "https" && host_allowed(&u));
+    if !trusted {
+        return;
+    }
     let mut parts = text.split(':').skip(1);
-    let (Some("media-error"), Some(dev)) = (parts.next(), parts.next()) else {
+    let (Some(what), Some(dev)) = (parts.next(), parts.next()) else {
         return;
     };
     let device = match dev {
         "camera" => Device::Camera,
         _ => Device::Mic,
     };
-    if trusted && account_media(app, id).get(device) == Access::Allow {
-        ask_push(app, id, device, false, true);
+    match what {
+        "media-ok" => hints_drop(app, id, device),
+        "media-error" if account_media(app, id).get(device) == Access::Allow => {
+            let busy = !privacy::denied(device);
+            ask_push(app, id, device, false, true, busy);
+        }
+        _ => {}
+    }
+}
+
+/// Takes away the Windows / busy hints of one account and device.
+#[cfg(windows)]
+fn hints_drop<R: Runtime>(app: &AppHandle<R>, id: &str, device: Device) {
+    let state = app.state::<State>();
+    let changed = {
+        let mut asks = state.asks.lock().unwrap();
+        let n = asks.len();
+        asks.retain(|a| !(a.system && a.account == id && a.device == device));
+        asks.len() != n
+    };
+    if changed {
+        asks_changed(app);
+    }
+}
+
+/// Windows' own privacy switches, as Settings → Privacy → Microphone / Camera keeps them.
+#[cfg(windows)]
+mod privacy {
+    use super::Device;
+    use winreg::{
+        enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE},
+        RegKey, HKEY,
+    };
+
+    const STORE: &str =
+        r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
+
+    fn deny(root: HKEY, path: &str) -> bool {
+        RegKey::predef(root)
+            .open_subkey(path)
+            .and_then(|k| k.get_value::<String, _>("Value"))
+            .is_ok_and(|v| v.eq_ignore_ascii_case("Deny"))
+    }
+
+    /// True when Windows turns the device off for desktop apps: for the whole computer, for this
+    /// user, or «Разрешить классическим приложениям доступ».
+    pub fn denied(device: Device) -> bool {
+        let base = format!(
+            r"{STORE}\{}",
+            match device {
+                Device::Mic => "microphone",
+                Device::Camera => "webcam",
+            }
+        );
+        deny(HKEY_LOCAL_MACHINE, &base)
+            || deny(HKEY_CURRENT_USER, &base)
+            || deny(HKEY_CURRENT_USER, &format!(r"{base}\NonPackaged"))
     }
 }
 
@@ -578,6 +639,7 @@ fn ask_push<R: Runtime>(
     device: Device,
     blocked: bool,
     system: bool,
+    busy: bool,
 ) -> u64 {
     let state = app.state::<State>();
     let (name, color) = state
@@ -595,10 +657,18 @@ fn ask_push<R: Runtime>(
         // One hint per account and device is enough.
         if (blocked || system)
             && asks.iter().any(|a| {
-                a.blocked == blocked && a.system == system && a.account == id && a.device == device
+                a.blocked == blocked
+                    && a.system == system
+                    && a.busy == busy
+                    && a.account == id
+                    && a.device == device
             })
         {
             return seq;
+        }
+        // A newer system hint replaces the older one (busy ↔ Windows refused).
+        if system {
+            asks.retain(|a| !(a.system && a.account == id && a.device == device));
         }
         asks.push(Ask {
             id: seq,
@@ -608,6 +678,7 @@ fn ask_push<R: Runtime>(
             device,
             blocked,
             system,
+            busy,
         });
     }
     asks_changed(app);
@@ -1752,18 +1823,24 @@ fn ask_answer<R: Runtime>(
 
 /// Windows' own privacy switches («Разрешить приложениям доступ к микрофону / камере»).
 #[tauri::command(async)]
-fn privacy_open<R: Runtime>(webview: Webview<R>, device: Device) -> Result<(), String> {
+fn privacy_open<R: Runtime>(
+    webview: Webview<R>,
+    device: Device,
+    sound: Option<bool>,
+) -> Result<(), String> {
     from_ui(&webview)?;
     #[cfg(windows)]
     {
-        let page = match device {
-            Device::Mic => "ms-settings:privacy-microphone",
-            Device::Camera => "ms-settings:privacy-webcam",
+        let page = match (device, sound.unwrap_or(false)) {
+            (Device::Mic, true) => "ms-settings:sound",
+            (Device::Camera, true) => "ms-settings:camera",
+            (Device::Mic, false) => "ms-settings:privacy-microphone",
+            (Device::Camera, false) => "ms-settings:privacy-webcam",
         };
         let _ = std::process::Command::new("explorer").arg(page).spawn();
     }
     #[cfg(not(windows))]
-    let _ = device;
+    let _ = (device, sound);
     Ok(())
 }
 

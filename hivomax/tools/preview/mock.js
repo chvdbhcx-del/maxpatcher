@@ -31,6 +31,7 @@
       log: [],
       asks: /ask-mic/.test(scen) ? [{ id: 1, account: 'a1', name: 'Работа', color: '#e5574d', device: 'mic', blocked: false }, { id: 2, account: 'a1', name: 'Работа', color: '#e5574d', device: 'camera', blocked: false }]
         : /ask-blocked/.test(scen) ? [{ id: 3, account: 'a2', name: 'Личный', color: '#2a9df4', device: 'camera', blocked: true }]
+        : /ask-busy/.test(scen) ? [{ id: 5, account: 'a1', name: 'Работа', color: '#e5574d', device: 'mic', blocked: false, system: true, busy: true }]
         : /ask-system/.test(scen) ? [{ id: 4, account: 'a1', name: 'Работа', color: '#e5574d', device: 'mic', blocked: false, system: true }] : [],
       fail: /fail/.test(scen),
       emit(ev, payload) { for (const l of this.listeners) if (l.ev === ev) try { l.cb({ payload }); } catch (e) { console.error(e); } },

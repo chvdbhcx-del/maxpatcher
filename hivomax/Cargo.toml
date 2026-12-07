@@ -2,7 +2,7 @@
 
 [package]
 name = "hivomax"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2021"
 rust-version = "1.85"
 license = "GPL-3.0-or-later"
@@ -27,6 +27,7 @@ tauri-plugin-notification = "2"
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows-core = "0.62"
+winreg = "0.56"
 
 [target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
 tauri-plugin-single-instance = "2.5"

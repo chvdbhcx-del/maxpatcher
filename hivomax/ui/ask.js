@@ -28,12 +28,21 @@ function render() {
   $('dev').innerHTML = hvIcon(a.device === 'camera' ? 'camera' : 'mic');
   $('dev').classList.toggle('off', a.blocked || a.system);
   $('settings').hidden = !!a.system;
-  if (a.system) {
+  if (a.system && a.busy) {
+    $('title').textContent = a.device === 'mic' ? 'Микрофон занят или не найден' : 'Камера занята или не найдена';
+    $('sub').textContent = `${hvQ(a.name)} · доступ разрешён`;
+    $('text').textContent = a.device === 'mic'
+      ? 'Если вы говорите через Krisp, выберите в настройках звонка Max микрофон «Krisp Microphone». Иначе проверьте, что микрофон подключён и его не держит другая программа.'
+      : 'Проверьте, что камера подключена и её не держит другая программа (другой звонок, Krisp, OBS). В настройках звонка Max можно выбрать другую камеру.';
+    $('rememberRow').hidden = true;
+    $('deny').textContent = 'Закрыть';
+    $('allow').textContent = 'Звук Windows';
+  } else if (a.system) {
     $('title').textContent = `Windows не даёт доступ к ${WHAT[a.device]}`;
     $('sub').textContent = `${hvQ(a.name)} · в Hivo Max разрешено`;
     $('text').textContent = a.device === 'mic'
-      ? 'Включите «Доступ к микрофону» и «Разрешить классическим приложениям доступ к микрофону» в параметрах Windows. Если микрофон занят другой программой — закройте её.'
-      : 'Включите «Доступ к камере» и «Разрешить классическим приложениям доступ к камере» в параметрах Windows. Если камера занята другой программой — закройте её.';
+      ? 'Включите «Доступ к микрофону» и «Разрешить классическим приложениям доступ к микрофону» в параметрах Windows.'
+      : 'Включите «Доступ к камере» и «Разрешить классическим приложениям доступ к камере» в параметрах Windows.';
     $('rememberRow').hidden = true;
     $('deny').textContent = 'Закрыть';
     $('allow').textContent = 'Открыть параметры';
@@ -57,7 +66,7 @@ function render() {
   }
   if (!a.system) $('allow').textContent = 'Разрешить';
   $('deny').setAttribute('aria-label', a.blocked || a.system ? 'Закрыть подсказку' : `Запретить доступ к ${WHAT[a.device]}`);
-  $('allow').setAttribute('aria-label', a.system ? 'Открыть параметры Windows' : `Разрешить доступ к ${WHAT[a.device]}`);
+  $('allow').setAttribute('aria-label', a.busy ? 'Открыть параметры звука Windows' : a.system ? 'Открыть параметры Windows' : `Разрешить доступ к ${WHAT[a.device]}`);
   more();
   $('allow').focus();
 }
@@ -73,7 +82,7 @@ async function answer(allow) {
   if (!a || busy) return;
   busy = true;
   if (a.system) {
-    if (allow) invoke('privacy_open', { device: a.device }).catch(() => {});
+    if (allow) invoke('privacy_open', { device: a.device, sound: !!a.busy }).catch(() => {});
     try { await invoke('ask_answer', { id: a.id, allow: false, remember: false }); } catch (_) {}
     return;
   }
