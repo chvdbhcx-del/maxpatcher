@@ -9,6 +9,13 @@
 name: Hivo Max Android
 
 on:
+  # pull requests: checks and a signed test APK as an artifact, no release
+  pull_request:
+    paths:
+      - hivomax-android/**
+      - hivomax/ui/hivo.css
+      - hivomax/ui/icons.js
+      - .github/workflows/hivomax-android.yml
   workflow_dispatch:
     inputs:
       ref:
@@ -19,8 +26,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: hivomax-android
-  cancel-in-progress: false
+  group: hivomax-android-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   android:
@@ -77,6 +84,7 @@ jobs:
   # Only this job can write to the repo, and it runs none of the source's code
   release:
     needs: android
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
