@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- status bar icon: the Hivo Max chat bubble with an M, one colour -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:translateX="-80" android:translateY="-70" android:scaleX="1.18" android:scaleY="1.18">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M512,300 C640,300 730,382 730,492 C730,602 640,684 512,684 C478,684 446,678 418,668 L326,716 Q306,726 310,704 L326,628 C300,592 294,550 294,492 C294,382 384,300 512,300 Z M392,576 L392,418 A26,26 0 0 1 436,400 L512,476 L588,400 A26,26 0 0 1 632,418 L632,576 A26,26 0 0 1 580,576 L580,481 L530,531 A26,26 0 0 1 494,531 L444,481 L444,576 A26,26 0 0 1 392,576 Z" />
+    </group>
+</vector>

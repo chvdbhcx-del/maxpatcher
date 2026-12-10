@@ -1,0 +1,181 @@
+package app.hivo.max
+
+import android.content.Context
+import android.util.AtomicFile
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.SecureRandom
+
+/** Microphone / camera access of one account: ask each time, always allow, always refuse. */
+enum class Access(val key: String) {
+    ASK("ask"), ALLOW("allow"), BLOCK("block");
+
+    companion object {
+        fun of(s: String?, default: Access = ALLOW) = entries.firstOrNull { it.key == s } ?: default
+    }
+}
+
+/** How a Max page may get files: only from the system picker, or not at all. */
+enum class FilesMode(val key: String) {
+    PICKER("picker"), OFF("off");
+
+    companion object {
+        fun of(s: String?) = entries.firstOrNull { it.key == s } ?: PICKER
+    }
+}
+
+class Account(
+    val id: String,
+    var name: String,
+    var color: String,
+    var keepAwake: Boolean = false,
+    var mic: Access = Access.ALLOW,
+    var camera: Access = Access.ALLOW,
+    /** Last known unread counter, kept while the account sleeps. */
+    var unread: Int = 0,
+    var lastUsed: Long = 0,
+) {
+    /** The WebView profile (cookies, storage, cache) of this account. */
+    val profile get() = "acc_$id"
+
+    fun toJson() = JSONObject()
+        .put("id", id).put("name", name).put("color", color).put("keep_awake", keepAwake)
+        .put("media", JSONObject().put("mic", mic.key).put("camera", camera.key))
+        .put("unread", unread).put("last_used", lastUsed)
+
+    companion object {
+        fun fromJson(o: JSONObject): Account? {
+            val id = o.optString("id")
+            if (!Store.validId(id)) return null
+            val media = o.optJSONObject("media")
+            return Account(
+                id = id,
+                name = o.optString("name").ifBlank { "Аккаунт" }.take(40),
+                color = o.optString("color").takeIf { Store.validColor(it) } ?: Store.COLORS[0],
+                keepAwake = o.optBoolean("keep_awake"),
+                mic = Access.of(media?.optString("mic")),
+                camera = Access.of(media?.optString("camera")),
+                unread = o.optInt("unread").coerceAtLeast(0),
+                lastUsed = o.optLong("last_used"),
+            )
+        }
+    }
+}
+
+class Settings(
+    var sleep: Boolean = true,
+    var keepRecent: Int = 2,
+    var sleepAfterMin: Int = 10,
+    var checkEveryMin: Int = 15,
+    var files: FilesMode = FilesMode.PICKER,
+    var notifications: Boolean = true,
+    var background: Boolean = true,
+    var textZoom: Int = 100,
+    var hideBarOnKeyboard: Boolean = true,
+) {
+    fun toJson() = JSONObject()
+        .put("sleep", sleep).put("keep_recent", keepRecent).put("sleep_after_min", sleepAfterMin)
+        .put("check_every_min", checkEveryMin).put("files", files.key).put("notifications", notifications)
+        .put("background", background).put("zoom", textZoom).put("hide_bar_on_keyboard", hideBarOnKeyboard)
+
+    /** Applies the known keys of [o]; unknown keys and values outside the offered choices are ignored. */
+    fun patch(o: JSONObject) {
+        if (o.has("sleep")) sleep = o.optBoolean("sleep", sleep)
+        if (o.has("keep_recent")) keepRecent = o.optInt("keep_recent", keepRecent).takeIf { it in KEEP_RECENT } ?: keepRecent
+        if (o.has("sleep_after_min")) sleepAfterMin = o.optInt("sleep_after_min").takeIf { it in SLEEP_AFTER } ?: sleepAfterMin
+        if (o.has("check_every_min")) checkEveryMin = o.optInt("check_every_min").takeIf { it in CHECK_EVERY } ?: checkEveryMin
+        if (o.has("files")) files = FilesMode.of(o.optString("files"))
+        if (o.has("notifications")) notifications = o.optBoolean("notifications", notifications)
+        if (o.has("background")) background = o.optBoolean("background", background)
+        if (o.has("zoom")) textZoom = o.optInt("zoom").takeIf { it in ZOOM } ?: textZoom
+        if (o.has("hide_bar_on_keyboard")) hideBarOnKeyboard = o.optBoolean("hide_bar_on_keyboard", hideBarOnKeyboard)
+    }
+
+    companion object {
+        val KEEP_RECENT = listOf(0, 1, 2, 3, 5)
+        val SLEEP_AFTER = listOf(2, 5, 10, 30, 60)
+        val CHECK_EVERY = listOf(5, 10, 15, 30, 60)
+        val ZOOM = listOf(85, 90, 100, 110, 125, 150)
+        fun fromJson(o: JSONObject?) = Settings().also { if (o != null) it.patch(o) }
+    }
+}
+
+/**
+ * The account list and the shared settings, in `files/accounts.json` (atomic writes).
+ * Profiles of removed accounts that could not be deleted at once wait in `pending_delete`.
+ */
+class Store private constructor(private val file: AtomicFile) {
+    val accounts = mutableListOf<Account>()
+    var active: String? = null
+    var settings = Settings()
+    val pendingDelete = mutableSetOf<String>()
+
+    fun account(id: String?) = accounts.firstOrNull { it.id == id }
+
+    fun add(name: String?): Account {
+        val n = accounts.size + 1
+        val a = Account(
+            id = newId(),
+            name = name?.trim()?.take(40)?.ifBlank { null } ?: "Аккаунт $n",
+            color = COLORS[(accounts.size) % COLORS.size],
+        )
+        accounts.add(a)
+        return a
+    }
+
+    fun move(id: String, to: Int) {
+        val i = accounts.indexOfFirst { it.id == id }
+        if (i < 0) return
+        val a = accounts.removeAt(i)
+        accounts.add(to.coerceIn(0, accounts.size), a)
+    }
+
+    fun save() {
+        val o = JSONObject()
+            .put("version", 1)
+            .put("active", active ?: JSONObject.NULL)
+            .put("accounts", JSONArray().also { arr -> accounts.forEach { arr.put(it.toJson()) } })
+            .put("settings", settings.toJson())
+            .put("pending_delete", JSONArray(pendingDelete.toList()))
+        val out = file.startWrite()
+        try {
+            out.write(o.toString(1).toByteArray())
+            file.finishWrite(out)
+        } catch (e: Exception) {
+            file.failWrite(out)
+            throw e
+        }
+    }
+
+    private fun load() {
+        val o = try {
+            JSONObject(String(file.readFully()))
+        } catch (_: Exception) {
+            return
+        }
+        o.optJSONArray("accounts")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val a = arr.optJSONObject(i)?.let(Account::fromJson) ?: continue
+                if (accounts.none { it.id == a.id }) accounts.add(a)
+            }
+        }
+        active = o.optString("active").takeIf { id -> accounts.any { it.id == id } } ?: accounts.firstOrNull()?.id
+        settings = Settings.fromJson(o.optJSONObject("settings"))
+        o.optJSONArray("pending_delete")?.let { arr ->
+            for (i in 0 until arr.length()) arr.optString(i).takeIf(::validId)?.let(pendingDelete::add)
+        }
+    }
+
+    companion object {
+        /** Tile colours offered for accounts (Max/Telegram-like avatar palette). */
+        val COLORS = listOf("#007AFF", "#F7891F", "#22B07D", "#E53935", "#8E44AD", "#00A3BF", "#E91E63", "#5C6BC0")
+        private val rnd = SecureRandom()
+
+        fun validId(s: String?) = s != null && s.length == 16 && s.all { it in '0'..'9' || it in 'a'..'f' }
+        fun validColor(s: String?) = s != null && Regex("^#[0-9A-Fa-f]{6}$").matches(s)
+        fun newId(): String = ByteArray(8).also(rnd::nextBytes).joinToString("") { "%02x".format(it) }
+
+        fun open(context: Context) = Store(AtomicFile(File(context.filesDir, "accounts.json"))).also { it.load() }
+    }
+}

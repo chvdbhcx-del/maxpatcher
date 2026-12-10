@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Настройки — Hivo Max</title>
+<link rel="stylesheet" href="hivo.css">
+<link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header class="head">
+    <h1>Настройки</h1>
+    <button class="round ripple" id="close" aria-label="Закрыть настройки"></button>
+  </header>
+  <main class="page" id="page">
+    <section class="card" style="--i:0" id="accountsCard">
+      <h2 data-icon="user">Аккаунты</h2>
+      <p class="warn" id="noMulti" hidden>Для нескольких аккаунтов нужна свежая версия «Android System WebView». Обновите её в Google Play, затем перезапустите Hivo Max.</p>
+      <div id="accounts"></div>
+      <button class="row link ripple" id="add"><span class="ic" data-icon="plus"></span>Добавить аккаунт</button>
+      <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база): вход сохраняется после перезапуска телефона. Долгое нажатие на аккаунт в нижней полосе — меню.</p>
+    </section>
+
+    <section class="card" style="--i:1">
+      <h2 data-icon="moon">Спящий режим</h2>
+      <label class="row sw"><span><b>Усыплять неактивные аккаунты</b><small>Экономит память и батарею: загружены только открытый, последние и «Не усыплять». Спящие по очереди проверяются, счётчики обновляются.</small></span><input type="checkbox" data-k="sleep"><i></i></label>
+      <div class="dep" data-dep="sleep">
+        <label class="row sel"><span><b>Не усыплять последние</b></span><select data-k="keep_recent" data-num>
+          <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option></select></label>
+        <label class="row sel"><span><b>Усыплять после</b></span><select data-k="sleep_after_min" data-num>
+          <option value="2">2 мин</option><option value="5">5 мин</option><option value="10">10 мин</option><option value="30">30 мин</option><option value="60">1 ч</option></select></label>
+        <label class="row sel"><span><b>Проверять спящие каждые</b></span><select data-k="check_every_min" data-num>
+          <option value="5">5 мин</option><option value="10">10 мин</option><option value="15">15 мин</option><option value="30">30 мин</option><option value="60">1 ч</option></select></label>
+        <button class="row link ripple" id="checkNow"><span class="ic" data-icon="reload"></span>Проверить спящие сейчас</button>
+      </div>
+    </section>
+
+    <section class="card" style="--i:2">
+      <h2 data-icon="shield">Файлы и память телефона</h2>
+      <p class="hint top">У Hivo Max нет разрешений на память, фото и файлы телефона. Max не может сам читать галерею или папки.</p>
+      <label class="row radio"><input type="radio" name="files" value="picker"><i></i><span><b>Только выбранные мной</b><small>Кнопка «прикрепить» открывает системное окно выбора. Max получает только файлы, которые вы в нём отметили.</small></span></label>
+      <label class="row radio"><input type="radio" name="files" value="off"><i></i><span><b>Полностью запретить</b><small>Прикрепить файл нельзя: окно выбора не откроется.</small></span></label>
+      <p class="hint">Скачанные из Max файлы сохраняются только в «Загрузки/Hivo Max». При смене режима страницы Max перезагрузятся.</p>
+    </section>
+
+    <section class="card" style="--i:3" id="calls">
+      <h2 data-icon="phone">Звонки и микрофон</h2>
+      <p class="hint top">Звонки Max (голосовые и видео) и голосовые сообщения работают прямо в приложении. Доступ к микрофону и камере у каждого аккаунта свой.</p>
+      <div id="media"></div>
+      <div class="row perm" id="permMic"><span><b>Микрофон в Android</b><small></small></span><button class="btn ghost ripple">Разрешить</button></div>
+      <div class="row perm" id="permCam"><span><b>Камера в Android</b><small></small></span><button class="btn ghost ripple">Разрешить</button></div>
+      <details class="help">
+        <summary>Max пишет, что нет доступа к микрофону?</summary>
+        <ol>
+          <li>Выше у нужного аккаунта выберите «Микрофон: разрешить».</li>
+          <li>Проверьте, что «Микрофон в Android» разрешён. Если Android больше не спрашивает, откройте настройки приложения → Разрешения.</li>
+          <li>Входящий звонок приходит только в загруженный аккаунт. Для аккаунта, где вы ждёте звонков, включите «Не усыплять» и «Работать в фоне».</li>
+        </ol>
+        <div class="help-btns"><button class="btn ghost ripple" id="appSettings">Настройки приложения Android</button></div>
+      </details>
+    </section>
+
+    <section class="card" style="--i:4">
+      <h2 data-icon="bell">Общие</h2>
+      <label class="row sw"><span><b>Уведомления о новых сообщениях</b><small id="notifState">Когда в аккаунте прибавляются непрочитанные.</small></span><input type="checkbox" data-k="notifications"><i></i></label>
+      <label class="row sw"><span><b>Работать в фоне</b><small>Аккаунты остаются на связи, когда приложение закрыто. В шторке будет тихое уведомление «Hivo Max на связи».</small></span><input type="checkbox" data-k="background"><i></i></label>
+      <label class="row sw"><span><b>Прятать полосу аккаунтов при наборе</b><small>Больше места для текста, пока открыта клавиатура.</small></span><input type="checkbox" data-k="hide_bar_on_keyboard"><i></i></label>
+      <label class="row sel"><span><b>Размер текста в Max</b></span><select data-k="zoom" data-num>
+        <option value="85">85%</option><option value="90">90%</option><option value="100">100%</option><option value="110">110%</option><option value="125">125%</option><option value="150">150%</option></select></label>
+    </section>
+
+    <section class="card" style="--i:5" id="updates">
+      <h2 data-icon="download">Обновления</h2>
+      <div class="row upd"><span><b id="ver"></b><small id="updState">Проверяются автоматически раз в 6 часов.</small></span>
+        <button class="btn ripple" id="install" hidden>Установить</button>
+        <button class="btn ghost ripple" id="check">Проверить</button></div>
+      <p class="hint" id="installHint" hidden>Для установки обновлений Android попросит разрешить Hivo Max «Установку неизвестных приложений». Обновления подписаны ключом Hivo Max и проверяются перед установкой.</p>
+    </section>
+    <p class="foot">Hivo Max — неофициальный клиент. Работает через веб-версию web.max.ru.</p>
+  </main>
+  <div class="toast" id="toast" hidden></div>
+  <div id="sr" class="sr-only" role="status" aria-live="polite"></div>
+  <script src="icons.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

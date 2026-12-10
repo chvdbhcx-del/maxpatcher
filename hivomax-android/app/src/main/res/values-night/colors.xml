@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#17181C</color>
+    <color name="surface">#0F0F12</color>
+    <color name="pill">#25262D</color>
+    <color name="fg">#FFFFFF</color>
+    <color name="fg2">#ADFFFFFF</color>
+    <color name="sep">#17FFFFFF</color>
+    <color name="accent">#007AFF</color>
+    <color name="badge_muted">#5F6368</color>
+</resources>
