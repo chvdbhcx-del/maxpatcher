@@ -39,6 +39,8 @@ jobs:
     env:
       # Cloud updates: the app compares its number with the `-build.<n>` of the hivomax-android-v… releases here
       HIVOMAX_BUILD: ${{ github.run_number }}
+      # SHA-256 of the Hivo Max Android release certificate (keystore alias "hivomax")
+      HIVOMAX_CERT_SHA256: ec9e23b18c0b2598627ff04026884ea343f06b399a1283da625520b3920e3f40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,7 +70,11 @@ jobs:
           echo "$VERSION" > ../version.txt
           mkdir -p ../out
           cp app/build/outputs/apk/release/app-release.apk "../out/HivoMax-${VERSION}-android.apk"
-          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "../out/HivoMax-${VERSION}-android.apk" | head -3
+          # must be the Hivo Max release key, or installed apps could never take this update
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          CERT=$("$APKSIGNER" verify --print-certs "../out/HivoMax-${VERSION}-android.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          [ "$CERT" = "$HIVOMAX_CERT_SHA256" ] || { echo "::error::APK signed with '$CERT', expected the Hivo Max key $HIVOMAX_CERT_SHA256"; exit 1; }
+          echo "Signed with the Hivo Max key $CERT"
           rm -f "$RUNNER_TEMP/hivomax.jks"
           ls -l ../out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
