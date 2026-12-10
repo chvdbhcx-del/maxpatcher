@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- web.max.ru palette, as on the desktop Hivo Max (hivomax/ui/hivo.css) -->
+<resources>
+    <color name="bg">#FFFFFF</color>
+    <color name="surface">#EDEEF2</color>
+    <color name="pill">#FFFFFF</color>
+    <color name="fg">#060708</color>
+    <color name="fg2">#AD060708</color>
+    <color name="sep">#4D9DA4AC</color>
+    <color name="accent">#007AFF</color>
+    <color name="badge_muted">#707579</color>
+</resources>

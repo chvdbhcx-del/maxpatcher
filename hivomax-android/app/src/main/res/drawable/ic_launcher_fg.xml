@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hivo hexagon with a chat bubble and an M (hivomax/icons/icon-source.svg), inside the adaptive-icon safe zone -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1536" android:viewportHeight="1536">
+    <group android:translateX="256" android:translateY="256">
+        <path android:pathData="M512,102 L867.1,307 L867.1,717 L512,922 L156.9,717 L156.9,307 Z"
+            android:fillColor="#29FFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="60" android:strokeLineJoin="round" />
+        <path android:pathData="M512,300 C640,300 730,382 730,492 C730,602 640,684 512,684 C478,684 446,678 418,668 L326,716 Q306,726 310,704 L326,628 C300,592 294,550 294,492 C294,382 384,300 512,300 Z"
+            android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M418,576 L418,418 L512,512 L606,418 L606,576"
+            android:strokeColor="#FFF7891F" android:strokeWidth="52" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>
