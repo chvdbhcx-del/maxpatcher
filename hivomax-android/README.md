@@ -8,11 +8,12 @@
 (тег `hivomax-android-v…`). Android 8 и новее. При первой установке Android попросит разрешить установку из
 браузера или файлового менеджера.
 
-| Настройки | Тёмная тема | Звонки и микрофон |
-|---|---|---|
-| ![](docs/screens/settings-light.png) | ![](docs/screens/settings-dark.png) | ![](docs/screens/settings-calls.png) |
+| Главный экран | Тёмная тема | Настройки | Звонки и микрофон |
+|---|---|---|---|
+| ![](docs/screens/main-light.png) | ![](docs/screens/main-dark.png) | ![](docs/screens/settings-light.png) | ![](docs/screens/settings-calls.png) |
 
-<sub>Скриншоты страницы настроек сняты в превью (`tools/preview/shoot.cjs`): имена и счётчики выдуманы.</sub>
+<sub>Скриншоты сняты в демо-режиме: чаты, имена и счётчики выдуманы. Полоса аккаунтов нарисована кодом приложения
+(`AccountBarRenderTest`), страницы — в превью (`tools/preview/shoot.cjs`).</sub>
 
 ## Возможности
 
@@ -32,6 +33,9 @@
 - **Звонки и голосовые** Max прямо в приложении. Микрофон и камера — для каждого аккаунта: «Спрашивать»,
   «Разрешить» или «Запретить». Разрешение Android спрашивается только когда оно действительно нужно.
 - **Облачные обновления** с проверкой подписи (ниже).
+- **Демо-режим** (Настройки → «Демо-режим»): пять выдуманных аккаунтов с выдуманными чатами вместо Max, чтобы
+  посмотреть приложение или снять скриншоты. Настоящие аккаунты и входы не трогаются, после выключения всё
+  возвращается.
 
 ## Доступ к памяти телефона
 
@@ -84,4 +88,9 @@ HIVOMAX_KEYSTORE=/path/hivomax.jks HIVOMAX_KEYSTORE_PASSWORD=… ./gradlew :app:
 ```
 
 Без `HIVOMAX_KEYSTORE` APK подписывается отладочным ключом (только для проверки, обновляться он не сможет).
-Скриншоты настроек: `NODE_PATH=$(npm root -g) node hivomax-android/tools/preview/shoot.cjs <папка>`.
+Скриншоты:
+
+```
+cd hivomax-android && ./gradlew :app:testDebugUnitTest --tests '*AccountBarRenderTest*' -Phivo.shots=/tmp/bar && cd ..
+NODE_PATH=$(npm root -g) node hivomax-android/tools/preview/shoot.cjs hivomax-android/docs/screens /tmp/bar
+```

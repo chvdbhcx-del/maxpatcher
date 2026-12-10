@@ -20,6 +20,7 @@ import android.webkit.WebChromeClient
 import android.widget.Toast
 import androidx.core.graphics.toColorInt
 import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,7 +32,14 @@ import java.util.concurrent.Executors
  * Everything here runs on the main thread. The activity only shows it ([MainActivity]).
  */
 class Hub(val app: HivoApp) {
-    val store = Store.open(app)
+    private val realStore = Store.open(app)
+    var store = realStore
+        private set
+    /** Demo mode: made-up accounts with a local demo page (see [Store.demo]). */
+    val demo get() = store !== realStore
+    val assets: WebViewAssetLoader = WebViewAssetLoader.Builder()
+        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(app))
+        .build()
     val pages = LinkedHashMap<String, Page>()
     val media = Media(this)
     val downloads = Downloads(this)
@@ -108,6 +116,10 @@ class Hub(val app: HivoApp) {
     }
 
     fun add(): Account? {
+        if (demo) {
+            toast("В демо-режиме аккаунты не добавляются")
+            return null
+        }
         if (!multiProfile && store.accounts.isNotEmpty()) {
             toast("Для нескольких аккаунтов обновите «Android System WebView» в Google Play")
             return null
@@ -194,8 +206,28 @@ class Hub(val app: HivoApp) {
         changed()
     }
 
+    fun setDemo(on: Boolean) {
+        if (on == demo) return
+        pages.values.forEach { it.destroy() }
+        pages.clear()
+        store = if (on) Store.demo(realStore.settings) else realStore
+        reconcile()
+        changed()
+    }
+
+    /** The account strip's tiles. */
+    fun tiles() = store.accounts.map { a ->
+        val p = pages[a.id]
+        AccountBar.TileState(
+            id = a.id, name = a.name, color = a.color, unread = a.unread,
+            selected = a.id == store.active && !panelOpen,
+            asleep = p == null || p.asleep,
+            keep = a.keepAwake && store.settings.sleep,
+        )
+    }
+
     fun save() = try {
-        store.save()
+        realStore.save()
     } catch (_: Exception) {
     }
 
@@ -300,7 +332,7 @@ class Hub(val app: HivoApp) {
         a.unread = n
         p.checkedAt = SystemClock.elapsedRealtime()
         val seen = visible && !panelOpen && store.active == a.id
-        if (n > prev && !seen && store.settings.notifications) notify(a, n)
+        if (n > prev && !seen && store.settings.notifications && !demo) notify(a, n)
         if (n == 0) cancelNotification(a.id)
         save()
         changed()
@@ -517,6 +549,7 @@ class Hub(val app: HivoApp) {
             .put("version", version)
             .put("build", BuildConfig.HIVOMAX_BUILD)
             .put("multi_profile", multiProfile)
+            .put("demo", demo)
             .put("android", perms)
             .put(
                 "update",

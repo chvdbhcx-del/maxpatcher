@@ -14,7 +14,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import androidx.core.graphics.PathParser
 import androidx.core.graphics.toColorInt
+import androidx.core.graphics.withTranslation
 
 /**
  * The Hivo account strip, at the bottom of the screen on a phone (the desktop has it on the left): a tile per
@@ -23,7 +25,18 @@ import androidx.core.graphics.toColorInt
  * Tap opens, long press opens the account menu.
  */
 @SuppressLint("ViewConstructor")
-class AccountBar(context: Context, private val hub: Hub, private val listener: Listener) : LinearLayout(context) {
+class AccountBar(context: Context, private val listener: Listener) : LinearLayout(context) {
+    /** What one account tile shows. */
+    data class TileState(
+        val id: String,
+        val name: String,
+        val color: String,
+        val unread: Int,
+        val selected: Boolean,
+        val asleep: Boolean,
+        val keep: Boolean,
+    )
+
     interface Listener {
         fun onOpen(id: String)
         fun onMenu(id: String, anchor: View)
@@ -55,20 +68,19 @@ class AccountBar(context: Context, private val hub: Hub, private val listener: L
         add.setOnClickListener { listener.onAdd() }
         gear.contentDescription = "Настройки Hivo Max"
         gear.setOnClickListener { listener.onSettings() }
-        addView(add, LayoutParams(tileW(), ViewGroup.LayoutParams.MATCH_PARENT))
-        addView(gear, LayoutParams(tileW(), ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(add, LayoutParams((48 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(gear, LayoutParams((48 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         setPadding(0, 0, (4 * dp).toInt(), 0)
     }
 
-    private fun tileW() = (60 * dp).toInt()
+    private fun tileW() = (56 * dp).toInt()
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawRect(0f, 0f, width.toFloat(), dp.coerceAtLeast(1f), sep)
     }
 
-    fun render() {
-        val accounts = hub.store.accounts
+    fun render(accounts: List<TileState>, settingsOpen: Boolean, updateReady: Boolean) {
         while (strip.childCount > accounts.size) strip.removeViewAt(strip.childCount - 1)
         while (strip.childCount < accounts.size) {
             val t = Tile(context, Tile.Kind.ACCOUNT)
@@ -83,14 +95,13 @@ class AccountBar(context: Context, private val hub: Hub, private val listener: L
         var activeTile: View? = null
         accounts.forEachIndexed { i, a ->
             val t = strip.getChildAt(i) as Tile
-            val p = hub.pages[a.id]
             t.accountId = a.id
             t.label = Rules.initials(a.name)
             t.color = a.color.toColorInt()
             t.unread = a.unread
-            t.isSelected = a.id == hub.store.active && !hub.panelOpen
-            t.asleep = p == null || p.asleep
-            t.keep = a.keepAwake && hub.store.settings.sleep
+            t.isSelected = a.selected
+            t.asleep = a.asleep
+            t.keep = a.keep
             val state = buildString {
                 append(a.name)
                 if (a.unread > 0) append(", ").append(Hub.unreadText(a.unread))
@@ -101,8 +112,8 @@ class AccountBar(context: Context, private val hub: Hub, private val listener: L
             t.invalidate()
             if (t.isSelected) activeTile = t
         }
-        gear.isSelected = hub.panelOpen
-        gear.dot = hub.update != null
+        gear.isSelected = settingsOpen
+        gear.dot = updateReady
         gear.invalidate()
         activeTile?.let { t -> post { scroll.requestChildRectangleOnScreen(strip, Rect(t), false) } }
     }
@@ -151,7 +162,7 @@ class AccountBar(context: Context, private val hub: Hub, private val listener: L
             if (isSelected) {
                 p.color = pill
                 p.style = Paint.Style.FILL
-                rect.set(cx - 26 * dp, cy - 25 * dp, cx + 26 * dp, cy + 25 * dp)
+                rect.set(cx - 25 * dp, cy - 25 * dp, cx + 25 * dp, cy + 25 * dp)
                 canvas.drawRoundRect(rect, 16 * dp, 16 * dp, p)
             }
             when (kind) {
@@ -174,29 +185,9 @@ class AccountBar(context: Context, private val hub: Hub, private val listener: L
                     if (asleep) mark(canvas, cx + 14 * dp, cy + 14 * dp, moon = true)
                     else if (keep) mark(canvas, cx + 14 * dp, cy + 14 * dp, moon = false)
                 }
-                Kind.ADD -> {
-                    p.style = Paint.Style.STROKE
-                    p.strokeWidth = 2 * dp
-                    p.strokeCap = Paint.Cap.ROUND
-                    p.color = fg2
-                    canvas.drawLine(cx - 8 * dp, cy, cx + 8 * dp, cy, p)
-                    canvas.drawLine(cx, cy - 8 * dp, cx, cy + 8 * dp, p)
-                }
+                Kind.ADD -> icon(canvas, cx, cy, PLUS, fg2)
                 Kind.SETTINGS -> {
-                    p.style = Paint.Style.STROKE
-                    p.strokeWidth = 1.8f * dp
-                    p.color = if (isSelected) accent else fg2
-                    // gear: ring + 8 teeth
-                    canvas.drawCircle(cx, cy, 3.2f * dp, p)
-                    canvas.drawCircle(cx, cy, 7.2f * dp, p)
-                    p.strokeCap = Paint.Cap.ROUND
-                    p.strokeWidth = 2.6f * dp
-                    for (k in 0 until 8) {
-                        val ang = Math.toRadians(k * 45.0)
-                        val c = Math.cos(ang).toFloat()
-                        val s = Math.sin(ang).toFloat()
-                        canvas.drawLine(cx + c * 8.6f * dp, cy + s * 8.6f * dp, cx + c * 10.4f * dp, cy + s * 10.4f * dp, p)
-                    }
+                    icon(canvas, cx, cy, GEAR, if (isSelected) accent else fg2)
                     if (dot) {
                         p.style = Paint.Style.FILL
                         p.color = surface
@@ -205,6 +196,19 @@ class AccountBar(context: Context, private val hub: Hub, private val listener: L
                         canvas.drawCircle(cx + 10 * dp, cy - 10 * dp, 4 * dp, p)
                     }
                 }
+            }
+        }
+
+        /** A 24×24 line icon of the Hivo set (hivomax/ui/icons.js), 24dp, centred on (x, y). */
+        private fun icon(canvas: Canvas, x: Float, y: Float, path: Path, color: Int) {
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 1.8f
+            p.strokeCap = Paint.Cap.ROUND
+            p.strokeJoin = Paint.Join.ROUND
+            p.color = color
+            canvas.withTranslation(x - 12 * dp, y - 12 * dp) {
+                scale(dp, dp)
+                drawPath(path, p)
             }
         }
 
@@ -248,6 +252,14 @@ class AccountBar(context: Context, private val hub: Hub, private val listener: L
 
         init {
             text.color = fg
+        }
+
+        companion object {
+            private val PLUS = PathParser.createPathFromPathData("M12 5v14M5 12h14")
+            private val GEAR = PathParser.createPathFromPathData(
+                "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z" +
+                    "M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+            )
         }
     }
 }

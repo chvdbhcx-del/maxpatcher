@@ -54,7 +54,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         root.setBackgroundColor(getColor(R.color.bg))
         column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content = FrameLayout(this)
-        bar = AccountBar(this, hub, this)
+        bar = AccountBar(this, this)
         column.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (60 * dp).toInt()))
         root.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -178,7 +178,7 @@ class MainActivity : Activity(), AccountBar.Listener {
 
     private fun render() {
         if (isDestroyed) return
-        bar.render()
+        bar.render(hub.tiles(), hub.panelOpen, hub.update != null)
         showPages()
         panel?.push()
     }

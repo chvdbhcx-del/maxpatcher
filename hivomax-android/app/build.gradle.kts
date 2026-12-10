@@ -5,7 +5,7 @@ plugins {
 
 // The version lives here; the build number is HIVOMAX_BUILD (the CI run, 0 for a hand build).
 // The in-app updater compares both with the hivomax-android-v<version>-build.<n> releases.
-val appVersion = "0.1.0"
+val appVersion = "0.1.1"
 val buildNumber = (System.getenv("HIVOMAX_BUILD") ?: "0").toInt()
 require(buildNumber in 0..999) { "HIVOMAX_BUILD must be 0..999" }
 val (vMajor, vMinor, vPatch) = appVersion.split(".").map { it.toInt() }
@@ -62,6 +62,13 @@ android {
         resources.excludes += setOf("META-INF/versions/**", "META-INF/*.kotlin_module", "**/*.properties")
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            (project.findProperty("hivo.shots") as String?)?.let { test.systemProperty("hivo.shots", it) }
+        }
+    }
+
     lint {
         abortOnError = true
         checkReleaseBuilds = true
@@ -82,6 +89,8 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.82")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
+    // renders the real account strip on the JVM (AccountBarRenderTest), screenshots with -Phivo.shots=<dir>
+    testImplementation("org.robolectric:robolectric:4.18.1")
 }
 
 // The Hivo tokens and icons are shared with the desktop app: hivomax/ui/{hivo.css,icons.js} → assets/ui/

@@ -15,6 +15,7 @@ import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -50,7 +51,8 @@ class Page(private val hub: Hub, val account: Account) {
     fun load(): WebView {
         web?.let { return it }
         val w = WebView(ctx)
-        if (hub.multiProfile) {
+        val demo = hub.demo
+        if (hub.multiProfile && !demo) {
             ProfileStore.getInstance().getOrCreateProfile(account.profile)
             WebViewCompat.setProfile(w, account.profile)
         }
@@ -92,7 +94,7 @@ class Page(private val hub: Hub, val account: Account) {
         w.setDownloadListener { url, _, contentDisposition, mime, _ ->
             hub.downloads.start(this, url, URLUtil.guessFileName(url, contentDisposition, mime), mime)
         }
-        w.loadUrl(Rules.START_URL)
+        w.loadUrl(if (demo) "https://${Rules.ASSETS_HOST}/assets/ui/demo.html#${account.id}" else Rules.START_URL)
         return w
     }
 
@@ -142,7 +144,12 @@ class Page(private val hub: Hub, val account: Account) {
     }
 
     private inner class Client : WebViewClient() {
+        // demo pages come from the app's assets and go nowhere
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+            if (hub.demo && request.url.host == Rules.ASSETS_HOST) hub.assets.shouldInterceptRequest(request.url) else null
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (hub.demo) return true
             val url = request.url.toString()
             return when (Rules.navigation(url)) {
                 Rules.Nav.INSIDE -> false
