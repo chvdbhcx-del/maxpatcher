@@ -72,7 +72,9 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "../out/HivoMax-${VERSION}-android.apk"
           # must be the Hivo Max release key, or installed apps could never take this update
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          CERT=$("$APKSIGNER" verify --print-certs "../out/HivoMax-${VERSION}-android.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          "$APKSIGNER" verify --print-certs "../out/HivoMax-${VERSION}-android.apk" 2>/dev/null > "$RUNNER_TEMP/certs.txt"
+          grep -i 'SHA-256' "$RUNNER_TEMP/certs.txt" || true
+          CERT=$(grep -m1 -oiE 'certificate SHA-256 digest: [0-9a-f]{64}' "$RUNNER_TEMP/certs.txt" | grep -oiE '[0-9a-f]{64}$' || true)
           [ "$CERT" = "$HIVOMAX_CERT_SHA256" ] || { echo "::error::APK signed with '$CERT', expected the Hivo Max key $HIVOMAX_CERT_SHA256"; exit 1; }
           echo "Signed with the Hivo Max key $CERT"
           rm -f "$RUNNER_TEMP/hivomax.jks"
