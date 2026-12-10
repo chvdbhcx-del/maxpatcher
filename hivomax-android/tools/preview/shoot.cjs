@@ -1,7 +1,7 @@
 // Screenshots of the settings page at phone size, with a fake app bridge (no phone needed):
 //   NODE_PATH=$(npm root -g) node hivomax-android/tools/preview/shoot.cjs <out dir> [<account strip dir>]
 // The main screen (demo page + the account strip) needs the strip drawn by the real app code first:
-//   cd hivomax-android && ./gradlew :app:testDebugUnitTest --tests '*AccountBarRenderTest*' -Phivo.shots=<strip dir>
+//   cd hivomax-android && ./gradlew :app:testDebugUnitTest --tests '*RenderTest*' -Phivo.shots=<strip dir>
 // Names and counters are made up (demo data), as for the desktop screenshots.
 const { chromium } = require('playwright');
 const fs = require('fs');

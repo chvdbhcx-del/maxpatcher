@@ -2,7 +2,6 @@ package app.hivo.max
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -10,20 +9,18 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
-import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import androidx.core.content.edit
+import androidx.core.view.isVisible
 import androidx.core.net.toUri
 
 /** The one screen: the open account's Max page above the account strip; settings slide over the page. */
@@ -169,9 +166,16 @@ class MainActivity : Activity(), AccountBar.Listener {
                 (w.parent as? ViewGroup)?.removeView(w)
                 content.addView(w, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
-            val show = p.account.id == active && !hub.panelOpen
+            // the open account's page stays under the settings panel, so closing the panel reveals it
+            val show = p.account.id == active
+            val was = w.isVisible
             w.visibility = if (show) View.VISIBLE else View.GONE
-            if (show && !w.hasFocus() && fullscreen == null) w.requestFocus()
+            if (show && !was) {
+                // switching accounts: the page fades in
+                w.alpha = 0f
+                w.animate().alpha(1f).setDuration(160).setInterpolator(Sheet.EASE_STANDARD).start()
+            }
+            if (show && !hub.panelOpen && !w.hasFocus() && fullscreen == null) w.requestFocus()
         }
         hintFor?.let { (id, _) -> if (id != active) hideHint() }
     }
@@ -206,56 +210,38 @@ class MainActivity : Activity(), AccountBar.Listener {
 
     override fun onMenu(id: String, anchor: View) {
         val a = hub.store.account(id) ?: return
-        val m = PopupMenu(this, anchor, Gravity.TOP)
-        m.menu.add(Menu.NONE, 1, 1, "Переименовать")
-        m.menu.add(Menu.NONE, 2, 2, "Перезагрузить")
+        val p = hub.pages[id]
+        val status = when {
+            id == hub.store.active -> "Открыт"
+            p == null || p.asleep -> "Спит"
+            else -> "Загружен"
+        } + if (a.unread > 0) " · ${Hub.unreadText(a.unread)}" else ""
+        val sheet = Sheet(this).header(a.name, a.color, status)
+            .item("edit", "Переименовать") { rename(a) }
+            .item("reload", "Перезагрузить") { hub.reload(id) }
         if (hub.store.settings.sleep) {
-            m.menu.add(Menu.NONE, 3, 3, "Не усыплять").setCheckable(true).isChecked = a.keepAwake
-            if (id != hub.store.active) m.menu.add(Menu.NONE, 4, 4, "Усыпить сейчас")
-        }
-        m.menu.add(Menu.NONE, 6, 6, "Звонки и микрофон…")
-        m.menu.add(Menu.NONE, 5, 7, "Удалить аккаунт")
-        m.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> rename(a)
-                2 -> hub.reload(id)
-                3 -> hub.update(id, org.json.JSONObject().put("keep_awake", !a.keepAwake))
-                4 -> hub.sleepNow(id)
-                5 -> confirmRemove(a)
-                6 -> openSettings("calls")
+            sheet.item("bolt", "Не усыплять", on = a.keepAwake) {
+                hub.update(id, org.json.JSONObject().put("keep_awake", !a.keepAwake))
             }
-            true
+            if (id != hub.store.active && p != null && !p.asleep) sheet.item("moon", "Усыпить сейчас") { hub.sleepNow(id) }
         }
-        m.show()
+        sheet.item("phone", "Звонки и микрофон") { openSettings("calls") }
+            .divider()
+            .item("trash", "Удалить аккаунт", isDanger = true) { confirmRemove(a) }
+            .show()
     }
 
     private fun rename(a: Account) {
-        val input = EditText(this).apply {
-            setText(a.name)
-            setSelection(a.name.length)
-            isSingleLine = true
-            filters = arrayOf(android.text.InputFilter.LengthFilter(40))
-        }
-        val dp = resources.displayMetrics.density
-        val box = FrameLayout(this).apply {
-            setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), 0)
-            addView(input)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Имя аккаунта")
-            .setView(box)
-            .setPositiveButton("Сохранить") { _, _ -> hub.update(a.id, org.json.JSONObject().put("name", input.text.toString())) }
-            .setNegativeButton("Отмена", null)
+        Sheet(this).header("Имя аккаунта", null, "Видно только вам, в полосе аккаунтов")
+            .field(a.name, 40) { name -> hub.update(a.id, org.json.JSONObject().put("name", name)) }
+            .buttons(Triple("Сохранить", "primary") {}, Triple("Отмена", "ghost") {})
             .show()
-        input.requestFocus()
     }
 
     fun confirmRemove(a: Account) {
-        AlertDialog.Builder(this)
-            .setTitle("Удалить «${a.name}»?")
-            .setMessage("Вход в Max на этом телефоне для него будет удалён (куки и данные профиля). Сам аккаунт Max не удаляется.")
-            .setPositiveButton("Удалить") { _, _ -> hub.remove(a.id) }
-            .setNegativeButton("Отмена", null)
+        Sheet(this).header("Удалить «${a.name}»?", a.color, null, avatarOf = a.name)
+            .message("Вход в Max на этом телефоне для него будет удалён (куки и данные профиля). Сам аккаунт Max не удаляется.")
+            .buttons(Triple("Удалить", "danger") { hub.remove(a.id) }, Triple("Отмена", "ghost") {})
             .show()
     }
 
@@ -266,9 +252,17 @@ class MainActivity : Activity(), AccountBar.Listener {
         if (p.view.parent == null) {
             content.addView(p.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
+        val wasOpen = hub.panelOpen
         hub.panelOpen = true
+        p.view.animate().cancel()
         p.view.visibility = View.VISIBLE
         p.view.bringToFront()
+        if (!wasOpen) {
+            // slides up over the page, like a Max panel
+            p.view.alpha = 0f
+            p.view.translationY = 32 * resources.displayMetrics.density
+            p.view.animate().alpha(1f).translationY(0f).setDuration(240).setInterpolator(Sheet.EASE_SLIDE).start()
+        }
         hint.bringToFront()
         p.opened(section)
         hub.changed()
@@ -284,7 +278,13 @@ class MainActivity : Activity(), AccountBar.Listener {
     fun closeSettings() {
         if (!hub.panelOpen) return
         hub.panelOpen = false
-        panel?.view?.visibility = View.GONE
+        panel?.view?.let { v ->
+            v.animate().cancel()
+            v.bringToFront()
+            v.animate().alpha(0f).translationY(24 * resources.displayMetrics.density).setDuration(170)
+                .setInterpolator(Sheet.EASE_STANDARD)
+                .withEndAction { if (!hub.panelOpen) v.visibility = View.GONE }.start()
+        }
         hub.changed()
     }
 
@@ -400,14 +400,14 @@ class MainActivity : Activity(), AccountBar.Listener {
             video.none { it } -> "микрофону"
             else -> "микрофону и камере"
         }
-        var answered = false
-        AlertDialog.Builder(this)
-            .setTitle(a.name)
-            .setMessage("Max просит доступ к $what (звонок или голосовое сообщение).")
-            .setPositiveButton("Разрешить") { _, _ -> answered = true; answer(true, false) }
-            .setNegativeButton("Запретить") { _, _ -> answered = true; answer(false, false) }
-            .setNeutralButton("Разрешать всегда") { _, _ -> answered = true; answer(true, true) }
-            .setOnDismissListener { if (!answered) answer(false, false) }
+        Sheet(this).header(a.name, a.color, "Max просит доступ к $what")
+            .message("Для звонка или голосового сообщения. Изменить выбор можно в настройках → «Звонки и микрофон».")
+            .buttons(
+                Triple("Разрешить", "primary") { answer(true, false) },
+                Triple("Разрешать всегда", "ghost") { answer(true, true) },
+                Triple("Запретить", "ghost") { answer(false, false) },
+            )
+            .onDismiss { answer(false, false) }
             .show()
     }
 

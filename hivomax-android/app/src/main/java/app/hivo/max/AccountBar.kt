@@ -2,6 +2,7 @@ package app.hivo.max
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -12,10 +13,12 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.OvershootInterpolator
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import androidx.core.graphics.PathParser
 import androidx.core.graphics.toColorInt
+import androidx.core.graphics.withScale
 import androidx.core.graphics.withTranslation
 
 /**
@@ -46,7 +49,7 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
 
     private val dp = resources.displayMetrics.density
     private val scroll = HorizontalScrollView(context)
-    private val strip = LinearLayout(context)
+    private val strip = PillStrip(context)
     private val add = Tile(context, Tile.Kind.ADD)
     private val gear = Tile(context, Tile.Kind.SETTINGS)
     private val sep = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -115,7 +118,80 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
         gear.isSelected = settingsOpen
         gear.dot = updateReady
         gear.invalidate()
-        activeTile?.let { t -> post { scroll.requestChildRectangleOnScreen(strip, Rect(t), false) } }
+        val target = activeTile
+        strip.moveTo(target)
+        target?.let { t -> post { scroll.requestChildRectangleOnScreen(strip, Rect(t), false) } }
+    }
+
+    /** The strip of account tiles; the white «pill» under the open account slides from tile to tile. */
+    private class PillStrip(context: Context) : LinearLayout(context) {
+        private val dp = resources.displayMetrics.density
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.pill) }
+        private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.sep) }
+        private val rect = RectF()
+        private var x = -1f
+        private var shown = 0f
+        private var anim: ValueAnimator? = null
+        private var target: View? = null
+
+        init {
+            setWillNotDraw(false)
+        }
+
+        fun moveTo(v: View?) {
+            target = v
+            if (v == null) {
+                animateTo(x, 0f)
+                return
+            }
+            if (v.width == 0) {
+                post { if (target === v) moveTo(v) }
+                return
+            }
+            val cx = v.left + v.width / 2f
+            if (!isAttachedToWindow) {
+                x = cx
+                shown = 1f
+                invalidate()
+                return
+            }
+            if (x < 0 || shown == 0f) {
+                x = cx
+                animateTo(cx, 1f)
+            } else if (cx != x || shown != 1f) {
+                animateTo(cx, 1f)
+            }
+        }
+
+        private fun animateTo(toX: Float, toShown: Float) {
+            anim?.cancel()
+            val fromX = x
+            val fromShown = shown
+            anim = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 260
+                interpolator = Sheet.EASE_SLIDE
+                addUpdateListener {
+                    val f = it.animatedValue as Float
+                    x = fromX + (toX - fromX) * f
+                    shown = fromShown + (toShown - fromShown) * f
+                    invalidate()
+                }
+                start()
+            }
+        }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            if (shown > 0f && x >= 0) {
+                val cy = height / 2f
+                val h = 25 * dp * (0.85f + 0.15f * shown)
+                rect.set(x - h, cy - h, x + h, cy + h)
+                shadow.alpha = (255 * shown).toInt()
+                p.alpha = (255 * shown).toInt()
+                canvas.drawRoundRect(rect.left - dp * 0.5f, rect.top - dp * 0.5f, rect.right + dp * 0.5f, rect.bottom + dp, 16.5f * dp, 16.5f * dp, shadow)
+                canvas.drawRoundRect(rect, 16 * dp, 16 * dp, p)
+            }
+            super.dispatchDraw(canvas)
+        }
     }
 
     private fun Rect(v: View) = android.graphics.Rect(v.left, 0, v.right, v.height)
@@ -128,6 +204,11 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
         var label = ""
         var color = Color.GRAY
         var unread = 0
+            set(v) {
+                // a new or bigger counter pops in, as the badges of Max / Web A do
+                if (v > field && v > 0 && isAttachedToWindow) pop()
+                field = v
+            }
         var asleep = false
         var keep = false
         var dot = false
@@ -155,11 +236,49 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
             background = context.getDrawable(tv.resourceId)
         }
 
+        private var badgeScale = 1f
+        private var ring = 0f
+        private var ringAnim: ValueAnimator? = null
+
+        private fun pop() {
+            ValueAnimator.ofFloat(0.4f, 1f).apply {
+                duration = 320
+                interpolator = OvershootInterpolator(2.2f)
+                addUpdateListener { badgeScale = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+
+        override fun setSelected(selected: Boolean) {
+            val was = isSelected
+            super.setSelected(selected)
+            if (kind != Kind.ACCOUNT) return
+            if (!isAttachedToWindow) {
+                ring = if (selected) 1f else 0f
+                return
+            }
+            if (was == selected) return
+            ringAnim?.cancel()
+            ringAnim = ValueAnimator.ofFloat(ring, if (selected) 1f else 0f).apply {
+                duration = 220
+                interpolator = Sheet.EASE_STANDARD
+                addUpdateListener { ring = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+
+        override fun setPressed(pressed: Boolean) {
+            super.setPressed(pressed)
+            // a tile gives way under the finger
+            animate().scaleX(if (pressed) 0.9f else 1f).scaleY(if (pressed) 0.9f else 1f)
+                .setDuration(if (pressed) 90 else 160).setInterpolator(Sheet.EASE_STANDARD).start()
+        }
+
         override fun onDraw(canvas: Canvas) {
             val cx = width / 2f
             val cy = height / 2f
             val r = 19 * dp
-            if (isSelected) {
+            if (isSelected && kind == Kind.SETTINGS) {
                 p.color = pill
                 p.style = Paint.Style.FILL
                 rect.set(cx - 25 * dp, cy - 25 * dp, cx + 25 * dp, cy + 25 * dp)
@@ -172,16 +291,22 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
                     p.alpha = if (asleep) 150 else 255
                     canvas.drawCircle(cx, cy, r, p)
                     p.alpha = 255
-                    if (isSelected) {
+                    if (ring > 0f) {
                         p.style = Paint.Style.STROKE
                         p.strokeWidth = 2 * dp
                         p.color = accent
-                        canvas.drawCircle(cx, cy, r + 3 * dp, p)
+                        p.alpha = (255 * ring).toInt()
+                        canvas.drawCircle(cx, cy, r + (1 + 2 * ring) * dp, p)
+                        p.alpha = 255
                     }
                     text.color = Color.WHITE
                     text.textSize = (if (label.codePointCount(0, label.length) >= 3) 12 else 15) * dp
                     canvas.drawText(label, cx, cy - (text.descent() + text.ascent()) / 2, text)
-                    if (unread > 0) badge(canvas, cx + 13 * dp, cy - 15 * dp, if (unread > 99) "99+" else unread.toString())
+                    if (unread > 0) {
+                        canvas.withScale(badgeScale, badgeScale, cx + 13 * dp, cy - 15 * dp) {
+                            badge(this, cx + 13 * dp, cy - 15 * dp, if (unread > 99) "99+" else unread.toString())
+                        }
+                    }
                     if (asleep) mark(canvas, cx + 14 * dp, cy + 14 * dp, moon = true)
                     else if (keep) mark(canvas, cx + 14 * dp, cy + 14 * dp, moon = false)
                 }

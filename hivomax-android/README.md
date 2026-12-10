@@ -12,8 +12,12 @@
 |---|---|---|---|
 | ![](docs/screens/main-light.png) | ![](docs/screens/main-dark.png) | ![](docs/screens/settings-light.png) | ![](docs/screens/settings-calls.png) |
 
+| Меню аккаунта | Тёмная тема | Удаление |
+|---|---|---|
+| ![](docs/screens/menu-light.png) | ![](docs/screens/menu-dark.png) | ![](docs/screens/remove-light.png) |
+
 <sub>Скриншоты сняты в демо-режиме: чаты, имена и счётчики выдуманы. Полоса аккаунтов нарисована кодом приложения
-(`AccountBarRenderTest`), страницы — в превью (`tools/preview/shoot.cjs`).</sub>
+(`AccountBarRenderTest`, `SheetRenderTest`), страницы — в превью (`tools/preview/shoot.cjs`).</sub>
 
 ## Возможности
 
@@ -25,6 +29,10 @@
   непрочитанных, подсветка открытого, луна у спящих, молния у «Не усыплять», «+» и настройки. Долгое нажатие —
   меню (переименовать, перезагрузить, не усыплять, усыпить сейчас, звонки, удалить). Пока открыта клавиатура,
   полоса прячется (можно выключить).
+- **Анимации в стиле Hivo / Web A**: подложка переезжает к открытому аккаунту, счётчики всплывают, плитки
+  отзываются на нажатие; меню аккаунта и все вопросы (переименовать, удалить, микрофон) — карточки Hivo,
+  выезжающие снизу, вместо стандартных окон Android; настройки выезжают поверх страницы, страница аккаунта
+  плавно появляется при переключении. Системная настройка «Убрать анимации» выключает их.
 - **Спящий режим**: загружены открытый аккаунт, последние N и «Не усыплять»; остальные выгружаются и по очереди
   ненадолго загружаются, чтобы обновить счётчики. Во время звонка ничего не усыпляется.
 - **Уведомления** о новых непрочитанных в каждом аккаунте (по счётчику в заголовке страницы Max; Web
@@ -91,6 +99,6 @@ HIVOMAX_KEYSTORE=/path/hivomax.jks HIVOMAX_KEYSTORE_PASSWORD=… ./gradlew :app:
 Скриншоты:
 
 ```
-cd hivomax-android && ./gradlew :app:testDebugUnitTest --tests '*AccountBarRenderTest*' -Phivo.shots=/tmp/bar && cd ..
+cd hivomax-android && ./gradlew :app:testDebugUnitTest --tests '*RenderTest*' -Phivo.shots=/tmp/bar && cd ..
 NODE_PATH=$(npm root -g) node hivomax-android/tools/preview/shoot.cjs hivomax-android/docs/screens /tmp/bar
 ```

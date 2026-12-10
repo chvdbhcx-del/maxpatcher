@@ -49,6 +49,7 @@ class AccountBarRenderTest {
         val h = (60 * dp).toInt()
         bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         bar.layout(0, 0, w, h)
+        bar.render(tiles(), settingsOpen = false, updateReady = true) // again, now that the tiles have a size
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         bar.draw(Canvas(bmp))
         // the first tile's circle is the demo account's blue
