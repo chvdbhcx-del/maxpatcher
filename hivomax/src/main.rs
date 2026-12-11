@@ -21,6 +21,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod broadcast;
 mod guard;
 mod media;
 mod update;
@@ -166,6 +167,8 @@ struct Live {
     checked_at: Option<u64>,
     /// The page plays sound (a call, a voice message): it is not put to sleep meanwhile.
     audio: bool,
+    /// The broadcast sends from this account: kept loaded until it stops.
+    broadcast: bool,
 }
 
 #[derive(Default)]
@@ -182,6 +185,8 @@ struct State {
     asks: Mutex<Vec<Ask>>,
     #[cfg_attr(not(windows), allow(dead_code))]
     ask_seq: AtomicU64,
+    /// Рассылка по базе (broadcast.rs).
+    broadcast: broadcast::Engine,
 }
 
 #[derive(Clone, Serialize)]
@@ -810,6 +815,7 @@ fn ensure_live<R: Runtime>(app: &AppHandle<R>, id: &str, asleep: bool) {
             last_check: None,
             checked_at: None,
             audio: false,
+            broadcast: false,
         });
 }
 
@@ -884,7 +890,11 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
         })
         .on_document_title_changed({
             let id = id.to_string();
-            move |webview: Webview<R>, title: String| on_title(webview.app_handle(), &id, &title)
+            move |webview: Webview<R>, title: String| {
+                if !broadcast::on_title(webview.app_handle(), &title) {
+                    on_title(webview.app_handle(), &id, &title)
+                }
+            }
         });
 
     #[cfg(windows)]
@@ -1083,6 +1093,7 @@ fn awake_set(store: &Store, live: &HashMap<String, Live>, now: Instant) -> Vec<S
             Some(&a.id) == store.active.as_ref()
                 || a.keep_awake
                 || l.is_some_and(|l| l.audio && !l.asleep)
+                || l.is_some_and(|l| l.broadcast)
                 || recent.contains(&&a.id)
                 || l.is_some_and(|l| l.wake_until.is_some_and(|t| t > now))
                 || l.is_some_and(|l| {
@@ -1923,6 +1934,69 @@ struct MenuAction {
     id: String,
 }
 
+// ---------- рассылка по базе (broadcast.rs) ----------
+
+#[tauri::command(async)]
+fn bc_get<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<broadcast::View, String> {
+    from_ui(&webview)?;
+    Ok(broadcast::view(&app))
+}
+
+#[tauri::command(async)]
+fn bc_import<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    text: String,
+) -> Result<broadcast::Imported, String> {
+    from_ui(&webview)?;
+    broadcast::import(&app, &text)
+}
+
+#[tauri::command(async)]
+fn bc_configure<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    text: String,
+    accounts: Vec<String>,
+    limits: broadcast::Limits,
+) -> Result<usize, String> {
+    from_ui(&webview)?;
+    broadcast::configure(&app, &text, accounts, limits)
+}
+
+#[tauri::command(async)]
+fn bc_clear<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    pending_only: bool,
+) -> Result<(), String> {
+    from_ui(&webview)?;
+    broadcast::clear_list(&app, pending_only)
+}
+
+#[tauri::command(async)]
+fn bc_start<R: Runtime>(webview: Webview<R>, app: AppHandle<R>, trial: bool) -> Result<(), String> {
+    from_ui(&webview)?;
+    broadcast::start(&app, trial)
+}
+
+#[tauri::command(async)]
+fn bc_stop<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
+    from_ui(&webview)?;
+    broadcast::stop(&app, "Остановлено вами.");
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn bc_report<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<String, String> {
+    from_ui(&webview)?;
+    let path = broadcast::report(&app)?;
+    if let Some(dir) = path.parent() {
+        open_folder(dir);
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
 fn on_menu<R: Runtime>(app: &AppHandle<R>, raw: &str) {
     let Some((action, id)) = raw.split_once(':') else {
         return;
@@ -2005,6 +2079,8 @@ pub fn main() {
                 })
                 .collect();
             *handle.state::<State>().store.lock().unwrap() = store;
+            broadcast::load(&handle);
+            broadcast::spawn(&handle);
 
             let window = tauri::window::WindowBuilder::new(app, "main")
                 .title(APP_NAME)
@@ -2103,7 +2179,14 @@ pub fn main() {
             ask_list,
             ask_answer,
             ask_settings,
-            privacy_open
+            privacy_open,
+            bc_get,
+            bc_import,
+            bc_configure,
+            bc_clear,
+            bc_start,
+            bc_stop,
+            bc_report
         ])
         .run(tauri::generate_context!())
         .expect("error while running Hivo Max");
@@ -2131,6 +2214,7 @@ mod tests {
             last_check: None,
             checked_at: None,
             audio: false,
+            broadcast: false,
         }
     }
 

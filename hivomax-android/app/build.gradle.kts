@@ -6,7 +6,7 @@ plugins {
 // The version lives here; the build number is HIVOMAX_BUILD (the CI run, 0 for a hand build).
 // The in-app updater compares both with the hivomax-v<version>-build.<n> releases (one for both apps: the
 // version must equal hivomax/Cargo.toml, hivomax.yml checks it).
-val appVersion = "0.2.0"
+val appVersion = "0.2.1"
 val buildNumber = (System.getenv("HIVOMAX_BUILD") ?: "0").toInt()
 require(buildNumber in 0..999) { "HIVOMAX_BUILD must be 0..999" }
 val (vMajor, vMinor, vPatch) = appVersion.split(".").map { it.toInt() }

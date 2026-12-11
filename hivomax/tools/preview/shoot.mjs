@@ -28,6 +28,8 @@ const ALL = {
   'install-fail': { s: 'settings-update-fail', scheme: 'dark', click: 'pane:#install' },
   'install-fail-light': { s: 'settings-update-fail', scheme: 'light', click: 'pane:#install' },
   'small-settings-update': { s: 'settings-update', scheme: 'light', w: 600, h: 440, scroll: 9999 },
+  'broadcast-light': { s: 'settings', scheme: 'light', el: '#broadcast' }, 'broadcast-dark': { s: 'settings', scheme: 'dark', el: '#broadcast' },
+  'broadcast-paused': { s: 'settings-bcpaused', scheme: 'light', el: '#broadcast', h: 1400 }, 'broadcast-small': { s: 'settings', scheme: 'light', w: 600, h: 440, el: '#broadcast' },
   'calls-light': { s: 'settings-calls', scheme: 'light', calls: true }, 'calls-dark': { s: 'settings-calls', scheme: 'dark', calls: true },
   'calls-small': { s: 'settings-calls', scheme: 'light', w: 600, h: 440, calls: true },
   'calls-mictest': { s: 'settings-calls', scheme: 'light', calls: true, click: 'pane:#micTest', wait: 1200 },
@@ -45,6 +47,7 @@ for (const name of pick) {
   page.on('dialog', (d) => d.accept()); const errs = []; page.on('pageerror', (e) => errs.push(String(e))); page.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
   await page.goto(`http://127.0.0.1:${port}/?s=${c.s}`); await page.waitForTimeout(700);
   if (c.calls) { await page.evaluate(() => window.__HV.emit('focus-calls')); await page.waitForTimeout(500); }
+  if (c.el) await page.frameLocator('#pane').locator(c.el).evaluate((el) => el.scrollIntoView());
   if (c.scroll) await page.frameLocator('#pane').locator('#page').evaluate((el, y) => el.scrollTo(0, y), c.scroll);
   if (c.hover) { const [fr, sel] = c.hover.split(':'); await page.frameLocator('#' + fr).locator(sel).hover(); await page.waitForTimeout(400); }
   if (c.rail) { await page.frameLocator('#rail').locator('body').evaluate((b) => { b.tabIndex = -1; b.focus(); }); for (const k of c.rail) { await page.keyboard.press(k); await page.waitForTimeout(60); } await page.waitForTimeout(200); }

@@ -1,0 +1,187 @@
+// Settings → «Рассылка по базе». The sending itself runs in the app (src/broadcast.rs); this
+// page edits the list, the text, the accounts and the limits, and shows the progress.
+(() => {
+  const { invoke } = window.__TAURI__.core;
+  const { listen } = window.__TAURI__.event;
+  const q = (s) => document.querySelector(s);
+  let bc = null;
+  let editing = false;
+
+  const STATUS = {
+    pending: 'в очереди', sent: 'отправлено', not_found: 'нет в Max', failed: 'не отправлено', unknown: 'проверить вручную',
+  };
+  const PHASE = {
+    draft: 'Не запущена. Сначала — пробная партия.',
+    trial: 'Идёт пробная партия…',
+    trial_done: 'Пробная партия отправлена. Откройте эти чаты в аккаунтах, проверьте, как выглядят сообщения, и продолжайте.',
+    running: 'Идёт рассылка…',
+    paused: 'Остановлена.',
+    done: 'Готово: очередь пуста.',
+  };
+  const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const human = (s) => (s < 60 ? `${s} с` : s < 3600 ? `${Math.ceil(s / 60)} мин` : `${Math.floor(s / 3600)} ч ${Math.floor((s % 3600) / 60)} мин`);
+  const time = (sec) => (sec ? new Date(sec * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+  const accName = (id) => (snap?.accounts.find((a) => a.id === id)?.name) || 'удалённый аккаунт';
+  const live = () => bc && ['trial', 'running'].includes(bc.campaign.phase);
+  const fail = (e) => toast(String(e), { error: true });
+
+  // Same rules as render() in broadcast.rs, for the preview only.
+  function render(tpl, name) {
+    let out = tpl.replace(/\{([^{}|]*)(?:\|([^{}]*))?\}/g, (m, key, fb) => {
+      if (!/^(имя|name)$/i.test(key.trim())) return m;
+      return name.trim() || (fb || '').trim();
+    });
+    for (const [a, b] of [[' ,', ','], [', !', '!'], [', .', '.'], [',!', '!'], ['  ', ' ']]) while (out.includes(a)) out = out.split(a).join(b);
+    return out.trim();
+  }
+  const variants = (t) => t.replace(/\r\n/g, '\n').split(/\n\s*-{3,}\s*(?:\n|$)/).map((v) => v.trim()).filter(Boolean);
+
+  function limits() {
+    const n = (id) => Number(q(id).value) || 0;
+    return { pause_min_s: n('#bcPmin'), pause_max_s: n('#bcPmax'), per_hour: n('#bcHour'), per_day: n('#bcDay'), trial: n('#bcTrialN'), stop_errors: n('#bcErr') };
+  }
+  function chosen() {
+    return [...document.querySelectorAll('#bcAccounts input:checked')].map((i) => i.value);
+  }
+  let saveT = 0;
+  function save() {
+    clearTimeout(saveT);
+    saveT = setTimeout(() => {
+      invoke('bc_configure', { text: q('#bcText').value, accounts: chosen(), limits: limits() })
+        .then(() => { editing = false; })
+        .catch(fail);
+    }, 400);
+  }
+
+  function renderPreview() {
+    const vs = variants(q('#bcText').value);
+    const box = q('#bcPreview');
+    if (!vs.length) { box.hidden = true; return; }
+    const first = bc?.campaign.recipients.find((r) => r.status === 'pending');
+    const name = first ? first.name : 'Анна';
+    box.hidden = false;
+    box.innerHTML = `<small>Так увидит ${first ? esc(first.phone) + (name ? ' (' + esc(name) + ')' : '') : 'человек по имени Анна'}${vs.length > 1 ? ` · вариантов: ${vs.length}` : ''}</small><div class="msg"></div>`;
+    box.querySelector('.msg').textContent = render(vs[0], name);
+  }
+
+  function renderAccounts() {
+    const box = q('#bcAccounts');
+    const sel = new Set(bc.campaign.accounts);
+    const st = new Map(bc.accounts.map((a) => [a.id, a]));
+    const focusId = document.activeElement?.closest?.('#bcAccounts') ? document.activeElement.value : null;
+    box.innerHTML = '';
+    if (!snap?.accounts.length) { box.innerHTML = '<p class="empty">Сначала добавьте аккаунты.</p>'; return; }
+    for (const a of snap.accounts) {
+      const s = st.get(a.id);
+      let info = '';
+      if (s) {
+        info = `за час ${s.sent_hour}, за сутки ${s.sent_day}`;
+        if (s.cooldown) info += ` · отдыхает ещё ${human(s.cooldown)}`;
+        else if (s.off) info += ` · выключен: ${s.off}`;
+        else if (live() && s.next_in) info += ` · следующее через ${human(s.next_in)}`;
+      }
+      const row = document.createElement('label');
+      row.className = 'row sw';
+      row.innerHTML = `<span><b></b><small></small></span><input type="checkbox"><i></i>`;
+      row.querySelector('b').textContent = a.name;
+      row.querySelector('small').textContent = info || 'не участвует';
+      const cb = row.querySelector('input');
+      cb.value = a.id;
+      cb.checked = sel.has(a.id);
+      cb.disabled = live();
+      cb.addEventListener('change', save);
+      box.appendChild(row);
+      if (focusId === a.id) cb.focus();
+    }
+  }
+
+  function renderTable() {
+    const rs = bc.campaign.recipients;
+    const done = rs.filter((r) => r.status !== 'pending').sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
+    const next = rs.filter((r) => r.status === 'pending').slice(0, 5);
+    if (!rs.length) { q('#bcTable').innerHTML = '<p class="empty">Список пуст.</p>'; return; }
+    const row = (r) => `<tr class="st-${r.status}${bc.current === r.phone ? ' now' : ''}"><td>${esc(r.phone)}</td><td>${esc(r.name)}</td><td>${bc.current === r.phone ? 'отправляется…' : STATUS[r.status]}</td><td>${r.account ? esc(accName(r.account)) : ''}</td><td>${time(r.at)}</td><td>${esc(r.note)}</td></tr>`;
+    q('#bcTable').innerHTML = `<table><thead><tr><th>Номер</th><th>Имя</th><th>Статус</th><th>Аккаунт</th><th>Время</th><th>Примечание</th></tr></thead><tbody>${done.map(row).join('')}${next.length ? `<tr class="sep"><td colspan="6">Дальше в очереди</td></tr>` + next.map(row).join('') : ''}</tbody></table>`;
+  }
+
+  function renderAll() {
+    if (!bc) return;
+    const c = bc.campaign;
+    const count = (s) => c.recipients.filter((r) => r.status === s).length;
+    const n = { pending: count('pending'), sent: count('sent'), not_found: count('not_found'), failed: count('failed'), unknown: count('unknown') };
+    q('#bcCounts').innerHTML = `В списке ${c.recipients.length}: в очереди <b>${n.pending}</b>, отправлено <b>${n.sent}</b>, нет в Max <b>${n.not_found}</b>, не отправлено <b>${n.failed}</b>${n.unknown ? `, проверить вручную <b>${n.unknown}</b>` : ''}. Всего номеров, которым уже писали: ${bc.history}.`;
+    let status = PHASE[c.phase] || '';
+    if (c.phase === 'trial') status = `Идёт пробная партия: осталось ${c.trial_left}.`;
+    if (c.stop_reason && c.phase === 'paused') status += ' ' + c.stop_reason;
+    if (live() && bc.doing) status += ' ' + bc.doing;
+    q('#bcStatus').textContent = status;
+    q('#bcStatus').classList.toggle('warn', c.phase === 'paused' && !!c.stop_reason && c.stop_reason !== 'Остановлено вами.');
+    q('#bcTrial').hidden = live();
+    q('#bcTrial').textContent = `Пробная партия (${c.limits.trial})`;
+    q('#bcRun').hidden = live() || c.phase === 'draft';
+    q('#bcStop').hidden = !live();
+    for (const id of ['#bcList', '#bcText', '#bcAdd', '#bcFile', '#bcNew', '#bcDropPending', '#bcPmin', '#bcPmax', '#bcHour', '#bcDay', '#bcTrialN', '#bcErr']) q(id).disabled = live();
+    q('.bc-file').setAttribute('aria-disabled', String(live()));
+    if (!editing && document.activeElement !== q('#bcText')) q('#bcText').value = c.variants.join('\n---\n');
+    const L = c.limits;
+    const setNum = (id, v) => { if (document.activeElement !== q(id)) q(id).value = v; };
+    setNum('#bcPmin', L.pause_min_s); setNum('#bcPmax', L.pause_max_s); setNum('#bcHour', L.per_hour);
+    setNum('#bcDay', L.per_day); setNum('#bcTrialN', L.trial); setNum('#bcErr', L.stop_errors);
+    renderAccounts();
+    renderTable();
+    renderPreview();
+  }
+
+  async function addList(text) {
+    try {
+      const r = await invoke('bc_import', { text });
+      let msg = `Добавлено: ${r.added}.`;
+      if (r.duplicates) msg += ` Повторы в списке пропущены: ${r.duplicates}.`;
+      if (r.already_sent) msg += ` Им уже писали раньше, пропущены: ${r.already_sent}.`;
+      if (r.invalid.length) msg += ` Не похожи на номер: ${r.invalid.length} (например «${r.invalid[0]}»).`;
+      if (r.too_many) msg += ` Не влезли (больше 5000): ${r.too_many}.`;
+      toast(msg, { error: !r.added });
+      if (r.added) q('#bcList').value = '';
+    } catch (e) { fail(e); }
+  }
+
+  q('#bcAdd').addEventListener('click', () => { const t = q('#bcList').value; if (t.trim()) addList(t); });
+  q('#bcFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (f.size > 2 * 1024 * 1024) { fail('Файл больше 2 МБ.'); return; }
+    const buf = await f.arrayBuffer();
+    let text = new TextDecoder('utf-8').decode(buf);
+    // Excel in Russian Windows saves CSV in Windows-1251.
+    if (text.includes('�')) text = new TextDecoder('windows-1251').decode(buf);
+    addList(text);
+  });
+  q('#bcText').addEventListener('input', () => { editing = true; renderPreview(); save(); });
+  document.querySelectorAll('.bc-grid input').forEach((i) => i.addEventListener('change', save));
+
+  q('#bcTrial').addEventListener('click', async () => {
+    await invoke('bc_configure', { text: q('#bcText').value, accounts: chosen(), limits: limits() }).catch(fail);
+    invoke('bc_start', { trial: true }).catch(fail);
+  });
+  q('#bcRun').addEventListener('click', async () => {
+    if (bc.campaign.phase === 'paused' && bc.campaign.stop_reason && bc.campaign.stop_reason !== 'Остановлено вами.'
+      && !confirm(`Рассылка остановилась сама: ${bc.campaign.stop_reason}\n\nТочно продолжить?`)) return;
+    await invoke('bc_configure', { text: q('#bcText').value, accounts: chosen(), limits: limits() }).catch(fail);
+    invoke('bc_start', { trial: false }).catch(fail);
+  });
+  q('#bcStop').addEventListener('click', () => invoke('bc_stop').catch(fail));
+  q('#bcReport').addEventListener('click', () => invoke('bc_report').then((p) => toast('Отчёт сохранён: ' + p)).catch(fail));
+  q('#bcNew').addEventListener('click', () => {
+    if (bc.campaign.recipients.length && !confirm('Очистить список и начать новую рассылку? Текст и аккаунты останутся, номера, которым уже писали, по-прежнему будут пропускаться.')) return;
+    invoke('bc_clear', { pendingOnly: false }).catch(fail);
+  });
+  q('#bcDropPending').addEventListener('click', () => invoke('bc_clear', { pendingOnly: true }).catch(fail));
+
+  listen('broadcast', (e) => { bc = e.payload; renderAll(); });
+  // account names / list changed
+  listen('state', () => { if (bc) { renderAccounts(); renderTable(); } });
+  invoke('bc_get').then((v) => { bc = v; renderAll(); }).catch(() => {});
+  // countdowns
+  setInterval(() => { if (live() && !document.hidden) invoke('bc_get').then((v) => { bc = v; renderAll(); }).catch(() => {}); }, 5000);
+})();
