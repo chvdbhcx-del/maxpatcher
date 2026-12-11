@@ -24,7 +24,7 @@
       scen,
       listeners: [],
       state: {
-        accounts, active: accounts[0]?.id ?? null, panel_open: /settings|bcpage/.test(scen), panel_broadcast: /bcpage/.test(scen), broadcasting: /bcpage|live/.test(scen),
+        accounts, active: accounts[0]?.id ?? null, panel_open: /settings|bcpage/.test(scen), panel_broadcast: /bcpage/.test(scen), broadcasting: /bcpage/.test(scen) && !/bcempty|bcdraft|bcpaused|bctrial/.test(scen),
         update: /update/.test(scen) ? { version: '0.1.4', build: 42 } : null,
         version: '0.1.3', build: 17,
         settings: { sleep: !/nosleep/.test(scen), keep_recent: 2, sleep_after_min: 10, check_every_min: 15, files: 'picker', notifications: true, zoom: 100, autostart: false },
@@ -57,19 +57,23 @@
     privacy_open: () => {},
     bc_get: () => {
       const now = Math.floor(Date.now() / 1000);
-      const st = ['sent', 'sent', 'not_found', 'sent', 'failed', 'sent'];
-      const names = ['Анна', 'Пётр', '', 'Ирина', 'Олег', 'Мария', 'Сергей', '', 'Ольга', 'Денис'];
-      const recipients = names.map((name, i) => ({
+      const sc = H().scen;
+      const empty = /bcempty/.test(sc), draft = /bcdraft/.test(sc), paused = /bcpaused/.test(sc), trialDone = /bctrial/.test(sc);
+      const st = draft ? [] : trialDone ? ['sent', 'sent', 'not_found', 'sent', 'sent'] : ['sent', 'sent', 'not_found', 'sent', 'failed', 'sent'];
+      const names = ['Анна', 'Пётр', '', 'Ирина', 'Олег', 'Мария', 'Сергей', '', 'Ольга', 'Денис', 'Алексей', 'Наталья'];
+      const recipients = empty ? [] : names.map((name, i) => ({
         phone: '+7999000' + String(1001 + i), name, status: st[i] || 'pending', account: st[i] ? (i % 2 ? 'a2' : 'a1') : null,
-        at: st[i] ? now - (6 - i) * 140 : null, variant: st[i] ? i % 2 : null,
+        at: st[i] ? now - (6 - i) * 140 : null, variant: st[i] ? (i * 7) % 3 : null,
         note: st[i] === 'not_found' ? 'Max не нашёл номер (нет в Max или скрыт поиск по номеру)' : st[i] === 'failed' ? 'в чате нет поля ввода (человек, вероятно, запретил писать ему)' : '',
       }));
+      const live = !empty && !draft && !paused && !trialDone;
       return {
-        campaign: { variants: ['{имя|Здравствуйте}, вы оставляли заявку у нас. Теперь мы отвечаем здесь: example.ru/chat', 'Добрый день, {имя}! Мы переехали — все новости и ответы теперь тут: example.ru/chat'], accounts: ['a1', 'a2'],
-          limits: { pause_min_s: 60, pause_max_s: 180, per_hour: 15, per_day: 50, trial: 5, stop_errors: 3 }, recipients, phase: /bcpaused/.test(H().scen) ? 'paused' : 'running',
-          stop_reason: /bcpaused/.test(H().scen) ? 'Max пишет об ограничении: «Слишком много сообщений, попробуйте позже». Рассылка остановлена, чтобы аккаунт не заблокировали.' : '', trial_left: 0, created_at: now - 3600 },
-        history: 4, current: '+79990001007', doing: 'Отправляется: +79990001007',
-        accounts: [{ id: 'a1', sent_hour: 3, sent_day: 3, off: null, next_in: 0, cooldown: 0 }, { id: 'a2', sent_hour: 2, sent_day: 2, off: null, next_in: 96, cooldown: 0 }],
+        campaign: { variants: empty ? [] : ['{имя|Здравствуйте}, вы оставляли заявку у нас. Теперь мы отвечаем здесь: example.ru/chat', 'Добрый день, {имя}! Мы переехали — все новости и ответы теперь тут: example.ru/chat', '{имя|Добрый день}, это «Пример». Наш новый канал для заявок: example.ru/chat'], accounts: empty ? [] : ['a1', 'a2'],
+          limits: { pause_min_s: 60, pause_max_s: 180, per_hour: 15, per_day: 50, trial: 5, stop_errors: 3 }, recipients,
+          phase: empty || draft ? 'draft' : paused ? 'paused' : trialDone ? 'trial_done' : 'running',
+          stop_reason: paused ? 'Max пишет об ограничении: «Слишком много сообщений, попробуйте позже». Рассылка остановлена, чтобы аккаунт не заблокировали. Сделайте перерыв хотя бы на сутки и уменьшите лимиты.' : '', trial_left: 0, created_at: now - 3600 },
+        history: st.filter((x) => x === 'sent').length, current: live ? '+79990001007' : null, doing: live ? 'Отправляется: +79990001007' : '',
+        accounts: empty ? [] : [{ id: 'a1', sent_hour: draft ? 0 : 3, sent_day: draft ? 0 : 3, off: null, next_in: 0, cooldown: 0 }, { id: 'a2', sent_hour: draft ? 0 : 2, sent_day: draft ? 0 : 2, off: paused ? 'Max пишет об ограничении' : null, next_in: live ? 96 : 0, cooldown: paused ? 86000 : 0 }],
       };
     },
     update_install: () => (H().fail ? Promise.reject('не удалось проверить подпись пакета обновления (ошибка сети: соединение сброшено)') : new Promise(() => {})), // download in progress: never resolves in the preview
