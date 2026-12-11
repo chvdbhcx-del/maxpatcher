@@ -10,16 +10,21 @@ import java.security.MessageDigest
 
 /**
  * Cloud updates, the same scheme as the desktop Hivo Max (hivomax/src/update.rs): releases in the public repo
- * chvdbhcx-del/maxpatcher, published by its workflow `hivomax-android.yml` with the tag
- * `hivomax-android-vX.Y.Z-build.N`, an APK and `SHA256SUMS-hivomax-android.txt` signed with minisign (the same
- * Hivo Max key as the desktop app; the trusted comment names the tag). The app checks the list, and on the user's
+ * chvdbhcx-del/maxpatcher, published by its workflow `hivomax.yml` with the tag `hivomax-vX.Y.Z-build.N`: one
+ * release page for both apps (the Windows installer and the APK, with separate checksums per platform). The
+ * Android files are the APK and `SHA256SUMS-hivomax-android.txt` signed with minisign (the same Hivo Max key as
+ * the desktop app; the trusted comment names the tag). Releases up to 0.1.1 had their own tag
+ * `hivomax-android-vX.Y.Z-build.N`, still accepted. Both apps share one version, so a tag's version is this app's. The app checks the list, and on the user's
  * click downloads the signed checksums, checks the signature, downloads the APK, checks its SHA-256 and hands it
  * to Android's package installer, which also insists that the APK is signed with the same key as this app.
  */
 object Updater {
     private const val RELEASES = "https://api.github.com/repos/chvdbhcx-del/maxpatcher/releases?per_page=100"
     const val RELEASE_PREFIX = "https://github.com/chvdbhcx-del/maxpatcher/releases/download/"
-    const val TAG_PREFIX = "hivomax-android-v"
+    /** The common release of both apps; the APK is one of its files. */
+    const val TAG_PREFIX = "hivomax-v"
+    /** Android-only releases (0.1.0, 0.1.1 and the one bridge release for phones on 0.1.1). */
+    const val OLD_TAG_PREFIX = "hivomax-android-v"
     const val SUMS_NAME = "SHA256SUMS-hivomax-android.txt"
     private const val MAX_APK = 200L * 1024 * 1024
     private const val MAX_SMALL = 2L * 1024 * 1024
@@ -49,8 +54,11 @@ object Updater {
         compareValuesBy(a, b, { it.first }, { it.second }, { it.third })
 
     fun parseTag(tag: String): Pair<Triple<Int, Int, Int>, Int>? {
-        if (!tag.startsWith(TAG_PREFIX)) return null
-        val rest = tag.removePrefix(TAG_PREFIX)
+        val rest = when {
+            tag.startsWith(TAG_PREFIX) -> tag.removePrefix(TAG_PREFIX)
+            tag.startsWith(OLD_TAG_PREFIX) -> tag.removePrefix(OLD_TAG_PREFIX)
+            else -> return null
+        }
         val i = rest.indexOf("-build.")
         if (i < 0) return null
         val build = rest.substring(i + 7)

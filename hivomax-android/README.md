@@ -4,8 +4,8 @@
 Та же идея, что у [Hivo Max для Windows](../hivomax/): постоянные профили на аккаунт, полоса аккаунтов,
 сон неактивных, закрытый доступ к памяти устройства и облачные обновления с проверкой подписи.
 
-Скачать: [выпуски](https://github.com/chvdbhcx-del/maxpatcher/releases), файл `HivoMax-<версия>-android.apk`
-(тег `hivomax-android-v…`). Android 8 и новее. При первой установке Android попросит разрешить установку из
+Скачать: [последний выпуск](https://github.com/chvdbhcx-del/maxpatcher/releases/latest), файл
+`HivoMax-<версия>-android.apk` (на той же странице — установщик для Windows). Android 8 и новее. При первой установке Android попросит разрешить установку из
 браузера или файлового менеджера.
 
 | Главный экран | Тёмная тема | Настройки | Звонки и микрофон |
@@ -71,9 +71,12 @@
 
 ## Обновления
 
-Выпуски публикует workflow `.github/workflows/hivomax-android.yml` (запуск вручную): тег
-`hivomax-android-vX.Y.Z-build.N`, APK и `SHA256SUMS-hivomax-android.txt`, подписанный minisign тем же ключом
-Hivo Max, что и десктоп (`UPDATE_SIGNING_KEY`). Приложение проверяет выпуски через 20 с после запуска и раз в
+Выпуски публикует workflow `.github/workflows/hivomax.yml` (запуск вручную): одна страница
+`hivomax-vX.Y.Z-build.N` для Windows и Android. Файлы Android — APK и `SHA256SUMS-hivomax-android.txt`, подписанный
+minisign тем же ключом Hivo Max, что и десктоп (`UPDATE_SIGNING_KEY`), со своим тегом в подписи. Версия у
+приложений общая (`appVersion` здесь = `version` в `hivomax/Cargo.toml`). Сам APK собирает
+`hivomax-android.yml` (на pull request — проверки и тестовый APK). Версии до 0.1.1 выходили отдельно с тегом
+`hivomax-android-v…`; приложение понимает оба тега. Приложение проверяет выпуски через 20 с после запуска и раз в
 6 часов, по кнопке скачивает список сумм, проверяет подпись и тег, скачивает APK, сверяет SHA-256 и передаёт
 его установщику Android. Android дополнительно требует, чтобы обновление было подписано тем же ключом, что и
 установленное приложение.

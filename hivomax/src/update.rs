@@ -2,7 +2,8 @@
 //! in the public repo chvdbhcx-del/maxpatcher by its workflow `hivomax.yml` with the tag
 //! `hivomax-vX.Y.Z-build.N`, an NSIS installer and `SHA256SUMS-hivomax.txt` signed with minisign
 //! (secret UPDATE_SIGNING_KEY there, public key below; the signature's trusted comment names the
-//! tag). The app checks the release list 20 s after start and every 6 hours, shows a button on
+//! tag). Since 0.2.0 the same page also has the Android APK with its own checksums, which this app
+//! never reads. The app checks the release list 20 s after start and every 6 hours, shows a button on
 //! the rail, and on a click downloads the signed checksums, checks the signature, downloads the
 //! installer, checks its SHA-256 in memory, writes it to a fresh temp folder, starts it in passive
 //! mode (/P, /R = start the app again) and quits. The page never sees a URL: everything comes from
