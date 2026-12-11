@@ -18,7 +18,10 @@ use std::{
     collections::{BTreeSet, HashMap, HashSet},
     io::Write,
     path::PathBuf,
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
     time::{Duration, Instant},
 };
 
@@ -131,7 +134,8 @@ pub enum Phase {
 #[derive(Clone, Serialize, Deserialize, Debug, Default)]
 #[serde(default)]
 pub struct Campaign {
-    /// Text variants, written by the user; {имя} / {имя|запасное слово} is replaced.
+    /// Text variants, written by the user; one is picked at random for each person (not the same
+    /// twice in a row). {имя} / {имя|запасное слово} is replaced.
     pub variants: Vec<String>,
     /// Accounts that send, in order.
     pub accounts: Vec<String>,
@@ -165,6 +169,8 @@ pub struct Engine {
     pub book: Mutex<Book>,
     pub results: Mutex<HashMap<String, String>>,
     rt: Mutex<Run>,
+    /// Last «is sending» value shown on the rail button.
+    shown_live: AtomicBool,
 }
 
 #[derive(Default)]
@@ -176,6 +182,8 @@ struct Run {
     /// Accounts taken out of this run, with the reason.
     off: HashMap<String, String>,
     not_found_row: u32,
+    /// Variant used for the previous message (the next one differs when there are several).
+    last_variant: Option<usize>,
     /// The account being used and the person being written to.
     current: Option<(String, String)>,
     /// What the engine does now, for the panel.
@@ -369,6 +377,23 @@ fn rand_u64() -> u64 {
     u64::from_le_bytes(b)
 }
 
+/// A random variant of the user's texts, never the same as the previous message's.
+pub fn pick_variant(n: usize, last: Option<usize>, rnd: u64) -> usize {
+    match (n, last) {
+        (0 | 1, _) => 0,
+        (n, Some(l)) if l < n => {
+            // n - 1 choices: every variant but the last one, equally likely.
+            let k = (rnd % (n as u64 - 1)) as usize;
+            if k >= l {
+                k + 1
+            } else {
+                k
+            }
+        }
+        (n, _) => (rnd % n as u64) as usize,
+    }
+}
+
 pub fn pause_secs(limits: &Limits) -> u64 {
     let lo = u64::from(limits.pause_min_s);
     let hi = u64::from(limits.pause_max_s).max(lo);
@@ -555,6 +580,19 @@ pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
 
 pub fn notify<R: Runtime>(app: &AppHandle<R>) {
     let _ = app.emit_to(PANEL_LABEL, "broadcast", view(app));
+    // The rail button shows whether a broadcast is sending.
+    let live = is_live(app);
+    if engine(app).shown_live.swap(live, Ordering::Relaxed) != live {
+        crate::notify_changed(app);
+    }
+}
+
+/// A broadcast is sending (trial or full run).
+pub fn is_live<R: Runtime>(app: &AppHandle<R>) -> bool {
+    matches!(
+        engine(app).book.lock().unwrap().campaign.phase,
+        Phase::Trial | Phase::Running
+    )
 }
 
 // ---------- commands' work ----------
@@ -879,10 +917,7 @@ fn run_job<R: Runtime>(app: &AppHandle<R>, account: &str, phone: &str, text: &st
 }
 
 fn running<R: Runtime>(app: &AppHandle<R>) -> bool {
-    matches!(
-        engine(app).book.lock().unwrap().campaign.phase,
-        Phase::Trial | Phase::Running
-    )
+    is_live(app)
 }
 
 fn set_doing<R: Runtime>(app: &AppHandle<R>, text: String) {
@@ -1046,7 +1081,9 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
 
-    let variant = idx % variants.len();
+    let last = e.rt.lock().unwrap().last_variant;
+    let variant = pick_variant(variants.len(), last, rand_u64());
+    e.rt.lock().unwrap().last_variant = Some(variant);
     let text = render(&variants[variant], &name);
     {
         // Marked before the page acts: if the app dies mid-send, this person is never written
@@ -1334,6 +1371,22 @@ mod tests {
             let p = pause_secs(&Limits::default());
             assert!((60..=180).contains(&p));
         }
+    }
+
+    #[test]
+    fn variants_random_without_repeat() {
+        assert_eq!(pick_variant(1, Some(0), 7), 0);
+        let mut seen = [0u32; 3];
+        let mut last = None;
+        for i in 0..3000u64 {
+            let v = pick_variant(3, last, rand_u64() ^ i);
+            assert!(v < 3);
+            assert_ne!(Some(v), last);
+            seen[v] += 1;
+            last = Some(v);
+        }
+        assert!(seen.iter().all(|c| *c > 800), "{seen:?}");
+        assert_eq!(pick_variant(3, Some(9), 4), 1);
     }
 
     #[test]

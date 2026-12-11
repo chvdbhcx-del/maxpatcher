@@ -53,15 +53,24 @@
     }, 400);
   }
 
+  // Carousel of the variants: ‹ › flip through how each one reads for the next person.
+  let shownVariant = 0;
   function renderPreview() {
     const vs = variants(q('#bcText').value);
     const box = q('#bcPreview');
     if (!vs.length) { box.hidden = true; return; }
+    shownVariant = Math.min(shownVariant, vs.length - 1);
+    const had = box.contains(document.activeElement) ? document.activeElement.id : null;
     const first = bc?.campaign.recipients.find((r) => r.status === 'pending');
     const name = first ? first.name : 'Анна';
+    const who = first ? esc(first.phone) + (name ? ' (' + esc(name) + ')' : '') : 'человек по имени Анна';
     box.hidden = false;
-    box.innerHTML = `<small>Так увидит ${first ? esc(first.phone) + (name ? ' (' + esc(name) + ')' : '') : 'человек по имени Анна'}${vs.length > 1 ? ` · вариантов: ${vs.length}` : ''}</small><div class="msg"></div>`;
-    box.querySelector('.msg').textContent = render(vs[0], name);
+    box.innerHTML = `<div class="bc-car-head"><small>Так увидит ${who}</small>${vs.length > 1 ? `<span class="bc-car"><button class="round" id="bcPrev" aria-label="Предыдущий вариант">‹</button><small aria-live="polite">Вариант ${shownVariant + 1} из ${vs.length} · выбирается случайно</small><button class="round" id="bcNext" aria-label="Следующий вариант">›</button></span>` : ''}</div><div class="msg"></div>`;
+    box.querySelector('.msg').textContent = render(vs[shownVariant], name);
+    const flip = (d) => { shownVariant = (shownVariant + d + vs.length) % vs.length; renderPreview(); q(d > 0 ? '#bcNext' : '#bcPrev')?.focus(); };
+    box.querySelector('#bcPrev')?.addEventListener('click', () => flip(-1));
+    box.querySelector('#bcNext')?.addEventListener('click', () => flip(1));
+    if (had) q('#' + had)?.focus();
   }
 
   function renderAccounts() {
@@ -178,6 +187,17 @@
   });
   q('#bcDropPending').addEventListener('click', () => invoke('bc_clear', { pendingOnly: true }).catch(fail));
 
+  // The rail's «Рассылка» opens this page with only the broadcast; the gear — the settings without it.
+  function mode(st) {
+    const only = !!(st && st.panel_open && st.panel_broadcast);
+    if (document.body.classList.contains('only-bc') === only) return;
+    document.body.classList.toggle('only-bc', only);
+    q('.head h1').textContent = only ? 'Рассылка по базе' : 'Настройки';
+    document.title = (only ? 'Рассылка по базе' : 'Настройки') + ' — Hivo Max';
+    q('#page').scrollTop = 0;
+  }
+  listen('state', (e) => mode(e.payload));
+  invoke('state_get').then(mode).catch(() => {});
   listen('broadcast', (e) => { bc = e.payload; renderAll(); });
   // account names / list changed
   listen('state', () => { if (bc) { renderAccounts(); renderTable(); } });

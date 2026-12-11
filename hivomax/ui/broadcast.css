@@ -34,3 +34,13 @@
 .bc-table :is(.st-failed, .st-unknown) td:nth-child(3) { color: var(--color-error); }
 .bc-table .st-not_found td:nth-child(3) { color: var(--color-text-secondary); }
 .bc-table tr.now td { font-weight: 600; }
+
+/* the broadcast has its own page (rail button); the settings do not show it */
+body:not(.only-bc) #broadcast { display: none; }
+body.only-bc .page > :not(#broadcast) { display: none; }
+body.only-bc #broadcast > h2 { display: none; }
+body.only-bc #broadcast { padding-top: 0.75rem; }
+.bc-car-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.25rem; }
+.bc-car-head small { margin: 0; }
+.bc-car { display: inline-flex; align-items: center; gap: 0.25rem; }
+.bc-car .round { width: 1.75rem; height: 1.75rem; font-size: 1.125rem; line-height: 1; }
