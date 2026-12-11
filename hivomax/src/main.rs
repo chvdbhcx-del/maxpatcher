@@ -351,6 +351,14 @@ fn label_of(id: &str) -> String {
     format!("{ACCOUNT_PREFIX}{id}")
 }
 
+/// Schemes a page may navigate to inside the webview.
+fn page_scheme(url: &Url) -> bool {
+    matches!(
+        url.scheme(),
+        "http" | "https" | "about" | "blob" | "data" | "tauri"
+    )
+}
+
 fn host_allowed(url: &Url) -> bool {
     match url.scheme() {
         "http" | "https" => {}
@@ -363,6 +371,45 @@ fn host_allowed(url: &Url) -> bool {
     ALLOWED_HOSTS
         .iter()
         .any(|h| host == *h || host.ends_with(&format!(".{h}")))
+}
+
+/// web.max.ru itself: the messenger, not a link that belongs in the browser.
+fn is_web_max(url: &Url) -> bool {
+    url.scheme() == "https" && url.host_str() == Some("web.max.ru")
+}
+
+/// A request from an account's page to open Max in a new window: switches to that account
+/// in the main window and, for a deep link (a chat), opens it there.
+fn open_in_app<R: Runtime>(app: &AppHandle<R>, id: &str, url: Url) {
+    let app = app.clone();
+    let id = id.to_string();
+    // Called from a WebView2 event: never touch webviews from inside it.
+    std::thread::spawn(move || {
+        if let Some(w) = app.get_window("main") {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+        let known = app
+            .state::<State>()
+            .store
+            .lock()
+            .unwrap()
+            .accounts
+            .iter()
+            .any(|a| a.id == id);
+        if !known {
+            return;
+        }
+        select(&app, &id);
+        if url.path() != "/" || url.query().is_some() || url.fragment().is_some() {
+            if let Some(webview) = app.get_webview(&label_of(&id)) {
+                if webview.url().ok().as_ref() != Some(&url) {
+                    let _ = webview.navigate(url);
+                }
+            }
+        }
+    });
 }
 
 /// Opens a link in the default browser. Only http(s), so a page cannot launch programs.
@@ -802,20 +849,37 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
         // HTML5 drag-and-drop of files into a chat, like in a browser.
         .disable_drag_drop_handler()
         .on_navigation(|url| {
-            if demo() || host_allowed(url) {
+            if !page_scheme(url) {
+                // max://, ms-…: and other app links would start another program (the
+                // desktop MAX app) next to Hivo Max.
+                false
+            } else if demo() || host_allowed(url) {
                 true
             } else {
                 open_external(url);
                 false
             }
         })
-        .on_new_window(|url, _features| {
-            if host_allowed(&url) && url.host_str().is_some_and(|h| !h.ends_with("max.ru")) {
-                // VK ID / Gosuslugi sign-in popups: same profile, inside the app.
-                NewWindowResponse::Allow
-            } else {
-                open_external(&url);
-                NewWindowResponse::Deny
+        .on_new_window({
+            let app = app.clone();
+            let id = id.to_string();
+            move |url, _features| {
+                if is_web_max(&url) {
+                    // The Max page asks for another Max window (a click on its notification,
+                    // «open in new tab»): show this account in the app instead of a second
+                    // Max in a browser / popup window.
+                    open_in_app(&app, &id, url);
+                    NewWindowResponse::Deny
+                } else if url.scheme() == "https"
+                    && host_allowed(&url)
+                    && url.host_str().is_some_and(|h| !h.ends_with("max.ru"))
+                {
+                    // VK ID / Gosuslugi sign-in popups: same profile, inside the app.
+                    NewWindowResponse::Allow
+                } else {
+                    open_external(&url);
+                    NewWindowResponse::Deny
+                }
             }
         })
         .on_document_title_changed({
