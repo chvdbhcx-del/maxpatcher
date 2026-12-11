@@ -94,9 +94,10 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.18.1")
 }
 
-// The Hivo tokens and icons are shared with the desktop app: hivomax/ui/{hivo.css,icons.js} → assets/ui/
+// Shared with the desktop app: the Hivo tokens and icons, and the Max page's motion layer
+// (hivomax/ui/{hivo.css,icons.js,motion.js} → assets/ui/)
 val hivoUi = tasks.register<Copy>("hivoUi") {
-    from(rootProject.file("../hivomax/ui")) { include("hivo.css", "icons.js") }
+    from(rootProject.file("../hivomax/ui")) { include("hivo.css", "icons.js", "motion.js") }
     into(layout.buildDirectory.dir("generated/hivo-ui/ui"))
 }
 android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/hivo-ui"))

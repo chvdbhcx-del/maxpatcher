@@ -67,6 +67,11 @@ class Hub(val app: HivoApp) {
 
     private val guardTemplate by lazy { app.assets.open("guard.js").bufferedReader().use { it.readText() } }
 
+    /** Smooth transitions for what Max shows without one (shared with desktop: hivomax/ui/motion.js); top frame only. */
+    private val motionScript by lazy {
+        runCatching { app.assets.open("ui/motion.js").bufferedReader().use { it.readText() } }.getOrDefault("")
+    }
+
     init {
         createChannels()
         purgeDeletedProfiles()
@@ -233,7 +238,7 @@ class Hub(val app: HivoApp) {
 
     fun guardScript(a: Account) = guardTemplate
         .replace("__FILES_OFF__", if (store.settings.files == FilesMode.OFF) "true" else "false")
-        .replace("__MEDIA__", mediaJson(a))
+        .replace("__MEDIA__", mediaJson(a)) + "\n;" + motionScript
 
     /** What the guard script reports to Max for navigator.permissions: «granted», «denied» or «prompt». */
     fun mediaJson(a: Account): String {

@@ -51,5 +51,71 @@ window.hvInitials = (name) => {
 // Quote an account name in «…»; quotes already inside it become „…“, as Russian typography nests them.
 window.hvQ = (n) => '«' + String(n).replace(/«/g, '„').replace(/»/g, '“') + '»';
 
-// One install confirmation for the rail tile and the settings button, so the wording cannot drift apart.
-window.hvConfirmInstall = (u) => confirm(`Установить Hivo Max ${u.version} (сборка ${u.build})?\n\nПриложение закроется и откроется снова. Входы в аккаунты сохранятся.`);
+
+// ---- motion helpers (all instant with «reduce motion»: --duration-* are 0 there) ----
+const hvReduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+window.hvReduced = hvReduced;
+// Plays the element's exit (the class sets an animation), resolves when it ends.
+window.hvLeave = (el, cls = 'leaving', max = 260) => new Promise((done) => {
+  if (!el || !el.isConnected || hvReduced()) return done();
+  el.classList.add(cls);
+  const end = (e) => { if (e && e.target !== el) return; clearTimeout(t); el.removeEventListener('animationend', end); done(); };
+  const t = setTimeout(end, max);
+  el.addEventListener('animationend', end);
+});
+// FLIP: remember where the items are, change the DOM, then slide each from its old place.
+window.hvFlip = (items) => {
+  const before = new Map(items().map((el) => [el, el.getBoundingClientRect()]));
+  return () => {
+    if (hvReduced()) return;
+    for (const el of items()) {
+      const was = before.get(el);
+      if (!was) continue;
+      const r = el.getBoundingClientRect();
+      const dx = was.left - r.left, dy = was.top - r.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      el.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { duration: 250, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' });
+    }
+  };
+};
+// A Hivo dialog instead of the system confirm(): animated in and out, Esc / Enter, focus kept inside.
+window.hvDialog = ({ title, text = '', ok = 'OK', cancel = 'Отмена', danger = false }) => new Promise((resolve) => {
+  const d = document.createElement('dialog');
+  d.className = 'hv-dialog';
+  d.innerHTML = '<form method="dialog"><h3></h3><p></p><div class="hv-dialog-btns"><button class="btn ghost" value="no"></button><button class="btn" value="yes"></button></div></form>';
+  d.querySelector('h3').textContent = title;
+  d.querySelector('p').textContent = text;
+  d.querySelector('p').hidden = !text;
+  const [no, yes] = d.querySelectorAll('button');
+  no.textContent = cancel;
+  no.hidden = cancel === null;
+  yes.textContent = ok;
+  yes.classList.toggle('danger', danger);
+  d.setAttribute('aria-labelledby', (d.querySelector('h3').id = 'hvdt' + Math.random().toString(36).slice(2)));
+  document.body.append(d);
+  let answer = false;
+  d.querySelector('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    answer = e.submitter?.value === 'yes';
+    close();
+  });
+  d.addEventListener('cancel', (e) => { e.preventDefault(); answer = false; close(); });
+  d.addEventListener('click', (e) => { if (e.target === d) { answer = false; close(); } }); // click on the backdrop
+  let closing = false;
+  async function close() {
+    if (closing) return;
+    closing = true;
+    await hvLeave(d, 'leaving', 220);
+    d.close();
+    d.remove();
+    resolve(answer);
+  }
+  d.showModal();
+  (danger ? no : yes).focus();
+});
+// Installing restarts the app: one wording for the rail tile and the settings button.
+window.hvAskInstall = (u) => hvDialog({
+  title: `Установить Hivo Max ${u.version}?`,
+  text: `Сборка ${u.build}. Приложение закроется и откроется снова. Входы в аккаунты сохранятся.`,
+  ok: 'Установить',
+});

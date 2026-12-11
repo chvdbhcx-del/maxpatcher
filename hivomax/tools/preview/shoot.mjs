@@ -16,17 +16,19 @@ const ALL = {
   'focus-rail-next': { s: 'many', scheme: 'dark', rail: ['Tab', 'ArrowDown'] },
   'focus-rail-end': { s: 'many', scheme: 'light', rail: ['Tab', 'End', 'Tab'] },
   'rail-reorder': { s: 'many', scheme: 'dark', rail: ['Tab', 'ArrowDown', 'Alt+ArrowDown', 'Alt+ArrowDown'] },
-  'install-busy': { s: 'settings-update', scheme: 'dark', click: 'pane:#install' },
-  'rail-install-busy': { s: 'main-update', scheme: 'light', click: 'rail:#update' },
+  'install-busy': { s: 'settings-update', scheme: 'dark', click: 'pane:#install', confirm: true },
+  'rail-install-busy': { s: 'main-update', scheme: 'light', click: 'rail:#update', confirm: true },
   'check-busy': { s: 'settings', scheme: 'light', scroll: 9999, click: 'pane:#check' },
-  'settings-allremoved': { s: 'settings-one', scheme: 'light', click: 'pane:.acc .rm' },
+  'settings-allremoved': { s: 'settings-one', scheme: 'light', click: 'pane:.acc .rm', confirm: true },
   'settings-one': { s: 'settings-one', scheme: 'dark' },
+  // Hivo dialogs (instead of the system confirm) and the rail asking through the panel
+  'dialog-remove': { s: 'settings', scheme: 'light', click: 'pane:.acc .rm' }, 'dialog-remove-dark': { s: 'main', scheme: 'dark', menu: ['remove', 'a2'] },
   'longname-small': { s: 'settings-longname', scheme: 'dark', w: 600, h: 440 },
   'small-update': { s: 'main-update', scheme: 'light', w: 600, h: 440 },
   'sleep-off': { s: 'settings-nosleep', scheme: 'dark' },
   'symbols-light': { s: 'settings-symbols', scheme: 'light' }, 'symbols-dark': { s: 'symbols', scheme: 'dark' },
-  'install-fail': { s: 'settings-update-fail', scheme: 'dark', click: 'pane:#install' },
-  'install-fail-light': { s: 'settings-update-fail', scheme: 'light', click: 'pane:#install' },
+  'install-fail': { s: 'settings-update-fail', scheme: 'dark', click: 'pane:#install', confirm: true },
+  'install-fail-light': { s: 'settings-update-fail', scheme: 'light', click: 'pane:#install', confirm: true },
   'small-settings-update': { s: 'settings-update', scheme: 'light', w: 600, h: 440, scroll: 9999 },
   'calls-light': { s: 'settings-calls', scheme: 'light', calls: true }, 'calls-dark': { s: 'settings-calls', scheme: 'dark', calls: true },
   'calls-small': { s: 'settings-calls', scheme: 'light', w: 600, h: 440, calls: true },
@@ -48,7 +50,9 @@ for (const name of pick) {
   if (c.scroll) await page.frameLocator('#pane').locator('#page').evaluate((el, y) => el.scrollTo(0, y), c.scroll);
   if (c.hover) { const [fr, sel] = c.hover.split(':'); await page.frameLocator('#' + fr).locator(sel).hover(); await page.waitForTimeout(400); }
   if (c.rail) { await page.frameLocator('#rail').locator('body').evaluate((b) => { b.tabIndex = -1; b.focus(); }); for (const k of c.rail) { await page.keyboard.press(k); await page.waitForTimeout(60); } await page.waitForTimeout(200); }
-  if (c.click) { const [fr, sel] = c.click.split(':'); await page.frameLocator('#' + fr).locator(sel).click(); await page.waitForTimeout(300); await page.mouse.move(0, 0); }
+  if (c.click) { const [fr, sel] = c.click.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); await page.mouse.move(0, 0); }
+  if (c.menu) { await page.evaluate(([action, id]) => window.__HV.emit('menu', { action, id }), c.menu); await page.waitForTimeout(900); }
+  if (c.confirm) { await page.frameLocator('#pane').locator('dialog.hv-dialog button[value=yes]').click(); await page.waitForTimeout(500); }
   if (c.tabs) { await page.frameLocator('#pane').locator('body').click({ position: { x: 5, y: 5 } }); for (let i = 0; i < c.tabs; i++) await page.keyboard.press('Tab'); await page.waitForTimeout(200); }
   await page.waitForTimeout(c.wait || 300);
   await page.screenshot({ path: `${out}/${name}.png` });

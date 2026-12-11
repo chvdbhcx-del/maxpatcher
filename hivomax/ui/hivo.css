@@ -60,3 +60,22 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes slide-up { from { opacity: 0; transform: translateY(0.75rem); } to { opacity: 1; transform: none; } }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+
+/* Hivo dialog (hvDialog): replaces the system confirm() with an animated card */
+.hv-dialog { width: min(26rem, calc(100% - 2rem)); padding: 0; border: 0; border-radius: 1rem; color: var(--color-text);
+  background: var(--color-background); box-shadow: 0 12px 40px rgba(0,0,0,.28);
+  animation: dialog-in var(--duration-slide) var(--ease-slide) both; }
+.hv-dialog::backdrop { background: rgba(0,0,0,.4); animation: fade-in var(--duration-slide) var(--ease-standard) both; }
+.hv-dialog.leaving { animation: dialog-out 180ms var(--ease-standard) both; }
+.hv-dialog.leaving::backdrop { animation: fade-out 180ms var(--ease-standard) both; }
+.hv-dialog form { display: flex; flex-direction: column; gap: 0.5rem; padding: 1.25rem 1.5rem 1rem; }
+.hv-dialog h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.hv-dialog p { margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--color-text-secondary); }
+.hv-dialog-btns { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.75rem; }
+.hv-dialog .btn.danger { background: var(--color-error); color: #fff; }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(0.75rem) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes dialog-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.96); } }
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes slide-down-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(0.75rem); } }
+@keyframes collapse-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.9); } }
+@keyframes pop-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.4); } }

@@ -61,6 +61,8 @@ const ASK_HEIGHT: f64 = 184.0;
 /// Where Max asks for the microphone and camera (the profile keeps the choice per origin).
 #[cfg_attr(not(windows), allow(dead_code))]
 const MAX_ORIGINS: &[&str] = &["https://web.max.ru", "https://max.ru"];
+/// Entry / exit animations for the Max page (shared with the Android app).
+const MOTION_SCRIPT: &str = include_str!("../ui/motion.js");
 const RAIL_WIDTH: f64 = 72.0;
 const ACCOUNT_PREFIX: &str = "acc-";
 const MAX_ACCOUNTS: usize = 30;
@@ -175,6 +177,9 @@ struct State {
     live: Mutex<HashMap<String, Live>>,
     update: Mutex<Option<update::Update>>,
     panel_open: Mutex<bool>,
+    /// The page shown in the content area last time (an account's label or the panel), so that a
+    /// newly shown one plays its entry animation once.
+    shown: Mutex<Option<String>>,
     last_cycle: Mutex<Option<Instant>>,
     /// One webview is built at a time, so two clicks never build the same label twice.
     building: Mutex<()>,
@@ -833,6 +838,8 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
     let media = account_media(app, id);
     let mut builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
         .initialization_script_for_all_frames(guard::init_script(settings.files, &media))
+        // Smooth transitions for what Max shows without one (ui/motion.js); top frame only.
+        .initialization_script(MOTION_SCRIPT)
         .on_permission_request(|webview, kind| permission(&webview, kind))
         .on_download(|webview, event| match event {
             DownloadEvent::Requested { destination, .. } => {
@@ -1006,6 +1013,17 @@ fn show_current<R: Runtime>(app: &AppHandle<R>) {
     let state = app.state::<State>();
     let panel_open = *state.panel_open.lock().unwrap();
     let want = state.store.lock().unwrap().active.as_deref().map(label_of);
+    let target = if panel_open {
+        Some(PANEL_LABEL.to_string())
+    } else {
+        want.clone()
+    };
+    let changed = {
+        let mut shown = state.shown.lock().unwrap();
+        let changed = *shown != target;
+        shown.clone_from(&target);
+        changed
+    };
     for (label, webview) in app.webviews() {
         if label == PANEL_LABEL {
             if panel_open {
@@ -1018,6 +1036,10 @@ fn show_current<R: Runtime>(app: &AppHandle<R>) {
             if !panel_open && Some(&label) == want.as_ref() {
                 let _ = webview.show();
                 let _ = webview.set_focus();
+                // another account or back from the settings: the page slides in (motion.js)
+                if changed {
+                    let _ = webview.eval("window.__hvEnter && window.__hvEnter()");
+                }
             } else {
                 let _ = webview.hide();
             }
@@ -1675,7 +1697,7 @@ fn account_menu<R: Runtime>(
 
 /// Builds the settings page if it is not there yet (hidden unless the panel is open).
 /// Returns true if it was built now.
-fn ensure_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<&str>) -> bool {
+fn ensure_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<&str>, intent: Option<&str>) -> bool {
     let state = app.state::<State>();
     let _building = state.building.lock().unwrap();
     if app.get_webview(PANEL_LABEL).is_some() {
@@ -1685,10 +1707,13 @@ fn ensure_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<&str>) -> bool {
         return false;
     };
     let (pos, size) = content_bounds(app);
-    let page = match focus {
+    let mut page = match focus {
         Some(id) => format!("settings.html#account={id}"),
-        None => "settings.html".into(),
+        None => "settings.html#".into(),
     };
+    if let Some(intent) = intent {
+        page.push_str(&format!("&intent={}", intent_param(intent)));
+    }
     match window.add_child(local_page(app, PANEL_LABEL, &page), pos, size) {
         Ok(w) => {
             if !*state.panel_open.lock().unwrap() {
@@ -1703,10 +1728,46 @@ fn ensure_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<&str>) -> bool {
     }
 }
 
+/// Percent-encodes an intent for the settings page URL (letters, digits and `-_.:` stay as they are).
+fn intent_param(intent: &str) -> String {
+    intent
+        .bytes()
+        .map(|b| match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b':' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+#[derive(Clone, Serialize)]
+struct Intent {
+    intent: String,
+    /// The panel was closed and opened only for this: it closes again when the dialog is answered.
+    solo: bool,
+}
+
 fn open_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<String>) {
-    *app.state::<State>().panel_open.lock().unwrap() = true;
-    if ensure_panel(app, focus.as_deref()) {
-        // Just built: the page reads the focused account from its URL.
+    open_panel_for(app, focus, None);
+}
+
+/// Opens the settings panel, optionally for a dialog the rail cannot draw in its narrow strip
+/// (removing an account, installing an update, a message): `remove:<id>`, `install`, `notice:<text>`.
+fn open_panel_for<R: Runtime>(app: &AppHandle<R>, focus: Option<String>, intent: Option<String>) {
+    let was_open = std::mem::replace(&mut *app.state::<State>().panel_open.lock().unwrap(), true);
+    let intent = intent.map(|i| if was_open { i } else { format!("solo:{i}") });
+    if ensure_panel(app, focus.as_deref(), intent.as_deref()) {
+        // Just built: the page reads the focused account and the intent from its URL.
+    } else if let Some(i) = intent {
+        let (solo, i) = match i.strip_prefix("solo:") {
+            Some(rest) => (true, rest.to_string()),
+            None => (false, i),
+        };
+        if !was_open {
+            let _ = app.emit_to(PANEL_LABEL, "opened", ());
+        }
+        let _ = app.emit_to(PANEL_LABEL, "intent", Intent { intent: i, solo });
     } else if let Some(id) = focus {
         let _ = app.emit_to(PANEL_LABEL, "focus-account", id);
     } else {
@@ -1721,9 +1782,20 @@ fn panel_open<R: Runtime>(
     webview: Webview<R>,
     app: AppHandle<R>,
     account: Option<String>,
+    intent: Option<String>,
 ) -> Result<(), String> {
     from_ui(&webview)?;
-    open_panel(&app, account);
+    if let Some(i) = &intent {
+        let ok = i == "install"
+            || i.starts_with("notice:")
+            || i.starts_with("error:")
+            || i.strip_prefix("remove:")
+                .is_some_and(|id| id_bytes(id).is_some());
+        if !ok || i.len() > 2000 {
+            return Err("unknown intent".into());
+        }
+    }
+    open_panel_for(&app, account, intent);
     Ok(())
 }
 
@@ -2034,7 +2106,7 @@ pub fn main() {
                     create_account_webview(&h, id, false, false);
                     show_current(&h);
                 }
-                ensure_panel(&h, None);
+                ensure_panel(&h, None, None);
                 for (id, asleep) in &plan {
                     if *asleep || Some(id) == active.as_ref() {
                         continue;

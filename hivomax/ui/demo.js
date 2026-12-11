@@ -24,9 +24,69 @@ document.getElementById('head').innerHTML = `<div class="av">${ini(n0)}</div><di
 document.querySelector('#head b').textContent = n0;
 document.querySelector('#head .av').style.background = c0;
 const msgs = document.getElementById('msgs');
-for (const [t, me, tm] of set.talk) {
+// Messages use web.max.ru's class names (messageWrapper, sticker, actionsMenu, modal…), so the
+// motion layer (motion.js) animates this page exactly as it animates Max.
+function message(t, me, tm, sticker = false) {
+  const w = document.createElement('div'); w.className = 'messageWrapper' + (me ? ' messageWrapper--out' : '');
   const b = document.createElement('div'); b.className = 'b' + (me ? ' me' : '');
-  b.textContent = t; const i = document.createElement('i'); i.textContent = tm; b.append(i); msgs.append(b);
+  if (sticker) { b.className = 'sticker'; b.textContent = t; } else { b.textContent = t; const i = document.createElement('i'); i.textContent = tm; b.append(i); }
+  w.append(b); msgs.append(w);
+  return w;
 }
+const showChat = () => { msgs.textContent = ''; for (const [t, me, tm] of set.talk) message(t, me, tm); };
+showChat();
+const clock = () => new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+const input = document.getElementById('input');
+function send() { const t = input.value.trim(); if (!t) return; input.value = ''; message(t, 1, clock()); }
+document.getElementById('send').addEventListener('click', send);
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+let menu = null;
+const closeMenu = () => { menu?.remove(); menu = null; };
+document.getElementById('emoji').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (menu) return closeMenu();
+  menu = document.createElement('div'); menu.className = 'emojisMenu';
+  for (const em of ['👍', '❤️', '😂', '🔥', '🎉', '😮', '🙏', '👏', '😎', '🤝', '✅', '🚀']) {
+    const b = document.createElement('button'); b.textContent = em;
+    b.addEventListener('click', () => { closeMenu(); message(em, 1, clock(), true); });
+    menu.append(b);
+  }
+  document.body.append(menu);
+});
+msgs.addEventListener('contextmenu', (e) => {
+  const w = e.target.closest('.messageWrapper'); if (!w) return;
+  e.preventDefault(); closeMenu();
+  menu = document.createElement('div'); menu.className = 'actionsMenu';
+  const items = [['Ответить', () => {}], ['Переслать', () => {}], ['Выделить', () => w.classList.toggle('messageWrapper--selection')], ['Удалить', () => confirmDelete(w), true]];
+  for (const [label, act, danger] of items) {
+    const b = document.createElement('button'); b.className = 'actionsMenuItem' + (danger ? ' actionsMenuItem--danger' : ''); b.textContent = label;
+    b.addEventListener('click', () => { closeMenu(); act(); });
+    menu.append(b);
+  }
+  document.body.append(menu);
+  menu.style.left = Math.min(e.clientX, innerWidth - menu.offsetWidth - 8) + 'px';
+  menu.style.top = Math.min(e.clientY, innerHeight - menu.offsetHeight - 8) + 'px';
+});
+function confirmDelete(w) {
+  const bd = document.createElement('div'); bd.className = 'backdrop';
+  bd.innerHTML = '<div class="modal" role="dialog" aria-label="Удалить сообщение"><b>Удалить сообщение?</b><p>Сообщение удалится у всех участников чата.</p><div class="modalActions"><button>Отмена</button><button class="actionsMenuItem--danger">Удалить</button></div></div>';
+  const [no, yes] = bd.querySelectorAll('button');
+  no.addEventListener('click', () => bd.remove());
+  yes.addEventListener('click', () => { bd.remove(); w.remove(); });
+  document.body.append(bd);
+}
+document.addEventListener('click', (e) => { if (menu && !menu.contains(e.target)) closeMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMenu(); document.querySelector('.backdrop')?.remove(); } });
+// another chat: the chat pane slides in, as in Max
+list.addEventListener('click', (e) => {
+  const c = e.target.closest('.chat'); if (!c || c.classList.contains('on')) return;
+  list.querySelector('.chat.on')?.classList.remove('on'); c.classList.add('on');
+  const i = [...list.children].indexOf(c);
+  const [n, , , col] = set.chats[i];
+  document.querySelector('#head b').textContent = n; document.querySelector('#head .av').textContent = ini(n); document.querySelector('#head .av').style.background = col;
+  history.pushState(null, '', '?chat=' + i + location.hash);
+  showChat();
+});
+document.querySelector('main').classList.add('openedChat');
 const unread = set.chats.reduce((s, c) => s + c[2], 0);
 document.title = unread ? `(${unread}) Демо` : 'Демо';
