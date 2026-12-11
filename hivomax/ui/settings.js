@@ -38,10 +38,36 @@ function toast(text, { error = false } = {}) {
   announce(text);
   t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => { t.hidden = true; }, error ? 10000 : 4000);
+  t.classList.remove('leaving');
+  const hide = () => hvLeave(t).then(() => { if (t.classList.contains('leaving')) { t.hidden = true; t.classList.remove('leaving'); } });
+  toast.t = setTimeout(hide, error ? 10000 : 4000);
   // hovering keeps it up for reading; leaving gives a few more seconds
-  t.onmouseenter = () => clearTimeout(toast.t);
-  t.onmouseleave = () => { clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3000); };
+  t.onmouseenter = () => { clearTimeout(toast.t); t.classList.remove('leaving'); };
+  t.onmouseleave = () => { clearTimeout(toast.t); toast.t = setTimeout(hide, 3000); };
+}
+
+// Closing the panel: it fades out first, then the Max page slides in.
+let closingPanel = false;
+async function closePanel() {
+  if (closingPanel) return;
+  closingPanel = true;
+  await hvLeave(document.body, 'leaving', 170); // the page and header fade (settings.css)
+  try { await invoke('panel_close'); } finally {
+    document.body.classList.remove('leaving');
+    closingPanel = false;
+  }
+}
+
+async function askRemove(id) {
+  const cur = snap.accounts.find((x) => x.id === id);
+  if (!cur) return false;
+  const yes = await hvDialog({
+    title: `Удалить ${hvQ(cur.name)}?`,
+    text: 'Вход в Max на этом компьютере для него будет удалён (куки и данные профиля). Сам аккаунт Max не удаляется.',
+    ok: 'Удалить', danger: true,
+  });
+  if (yes) await invoke('account_remove', { id });
+  return yes;
 }
 
 function fmtTime(sec) {
@@ -100,12 +126,7 @@ function accountRow(a) {
   });
   row.querySelector('.up').addEventListener('click', () => move(id, -1));
   row.querySelector('.dn').addEventListener('click', () => move(id, 1));
-  row.querySelector('.rm').addEventListener('click', async () => {
-    const cur = snap.accounts.find((x) => x.id === id);
-    if (confirm(`Удалить ${hvQ(cur.name)}?\n\nВход в Max на этом компьютере для него будет удалён (куки и данные профиля). Сам аккаунт Max не удаляется.`)) {
-      await invoke('account_remove', { id });
-    }
-  });
+  row.querySelector('.rm').addEventListener('click', () => askRemove(id));
   row.querySelector('.av').addEventListener('click', (e) => { if (e.target.tagName !== 'INPUT') row.querySelector('input[type=color]').click(); });
   // roving tabindex: the row's tools are one Tab stop, ←/→/Home/End move inside it (as on the rail)
   const tools = row.querySelector('.tools');
@@ -147,9 +168,11 @@ function renderAccounts() {
   // with no accounts this panel is the empty screen: closing it would leave a blank pane
   $('#close').hidden = !snap.accounts.length;
   const box = $('#accounts');
-  const have = new Map([...box.children].map((el) => [el.dataset.id, el]));
+  const current = () => [...box.children].filter((el) => !el.classList.contains('leaving'));
+  const slide = hvFlip(current); // reordered rows glide to their new places
+  const have = new Map(current().map((el) => [el.dataset.id, el]));
   const f = document.activeElement;
-  const rows = [...box.children];
+  const rows = current();
   const fi = rows.findIndex((el) => el.contains(f));
   let prev = null;
   const last = snap.accounts.length - 1;
@@ -204,11 +227,17 @@ function renderAccounts() {
   // moving a row in the DOM drops focus inside it (Alt+↑/↓ in the name field): give it back
   if (f && f !== document.body && f.isConnected && document.activeElement === document.body && !f.disabled) f.focus();
   if (fi >= 0 && have.has(rows[fi].dataset.id)) {
-    const left = [...box.children].filter((el) => !have.has(el.dataset.id));
+    const left = current().filter((el) => !have.has(el.dataset.id));
     const next = left[fi] || left[fi - 1];
     (next ? next.querySelector('.rm') : $('#add')).focus();
   }
-  have.forEach((el) => el.remove());
+  slide();
+  // a removed account's row folds away, then the rows below move up
+  have.forEach((el) => {
+    el.setAttribute('aria-hidden', 'true');
+    el.inert = true;
+    hvLeave(el, 'leaving', 260).then(() => { const up = hvFlip(current); el.remove(); up(); });
+  });
   $('#noAcc').hidden = snap.accounts.length > 0;
   $('#orderHint').hidden = snap.accounts.length < 2;
 }
@@ -267,12 +296,19 @@ function mediaRow(a) {
     l.innerHTML = hvIcon(d.icon) + `<select data-m="${d.k}">${d.opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>`;
     pick.append(l);
     const sel = l.querySelector('select');
-    sel.addEventListener('change', () => {
+    sel.addEventListener('change', async () => {
       const cur = snap.accounts.find((x) => x.id === a.id);
       if (!cur) return;
-      if (d.k === 'screen' && !confirm(`${sel.value === 'block' ? 'Запретить' : 'Разрешить'} показ экрана для ${hvQ(cur.name)}?\n\nСтраница этого аккаунта перезагрузится.`)) {
+      if (d.k === 'screen') {
+        const v = sel.value;
         sel.value = cur.media.screen === 'block' ? 'block' : 'allow';
-        return;
+        const yes = await hvDialog({
+          title: `${v === 'block' ? 'Запретить' : 'Разрешить'} показ экрана для ${hvQ(cur.name)}?`,
+          text: 'Страница этого аккаунта перезагрузится.',
+          ok: v === 'block' ? 'Запретить' : 'Разрешить',
+        });
+        if (!yes) return;
+        sel.value = v;
       }
       const media = { ...cur.media, [d.k]: sel.value };
       cur.media = media;
@@ -449,20 +485,25 @@ function save(patch) {
 document.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('change', () => {
   save({ [el.dataset.k]: el.type === 'checkbox' ? el.checked : 'num' in el.dataset ? Number(el.value) : el.value });
 }));
-document.querySelectorAll('input[name=files]').forEach((r) => r.addEventListener('change', () => {
+document.querySelectorAll('input[name=files]').forEach((r) => r.addEventListener('change', async () => {
   // Changing the files mode reloads every Max page (rebuild_webviews), so ask first;
   // this also keeps arrow keys in the radio group from rebuilding pages on each step.
-  if (!confirm('Сменить режим файлов?\n\nВсе страницы Max перезагрузятся, недописанные сообщения могут пропасть.')) {
-    document.querySelectorAll('input[name=files]').forEach((x) => { x.checked = x.value === snap.settings.files; });
-    return;
-  }
-  save({ files: r.value });
+  const v = r.value;
+  document.querySelectorAll('input[name=files]').forEach((x) => { x.checked = x.value === snap.settings.files; });
+  const yes = await hvDialog({
+    title: 'Сменить режим файлов?',
+    text: 'Все страницы Max перезагрузятся, недописанные сообщения могут пропасть.',
+    ok: 'Сменить',
+  });
+  if (!yes) { r.focus(); return; }
+  document.querySelectorAll('input[name=files]').forEach((x) => { x.checked = x.value === v; });
+  save({ files: v });
   toast('Страницы Max перезапускаются с новым режимом файлов');
 }));
-$('#close').addEventListener('click', () => invoke('panel_close'));
+$('#close').addEventListener('click', closePanel);
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  if (!snap.accounts.length) return;
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  if (!snap.accounts.length || document.querySelector('dialog[open]')) return;
   if (e.target.matches?.('.acc .name')) {
     // Esc in the rename field cancels the edit instead of closing the panel
     const a = snap.accounts.find((x) => x.id === e.target.closest('.acc').dataset.id);
@@ -473,7 +514,7 @@ document.addEventListener('keydown', (e) => {
       return;
     }
   }
-  invoke('panel_close');
+  closePanel();
 });
 $('#add').addEventListener('click', () => invoke('account_add').catch((e) => toast(String(e), { error: true })));
 $('#checkNow').addEventListener('click', () => {
@@ -519,8 +560,9 @@ function setInstallBusy(on) {
   if (installBusy) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
   setBusyLock($('#check'), installBusy || !!checkTimer);
 }
-$('#install').addEventListener('click', async () => {
-  if (!snap.update || installBusy || !hvConfirmInstall(snap.update)) return;
+$('#install').addEventListener('click', () => installNow());
+async function installNow() {
+  if (!snap.update || installBusy || !(await hvAskInstall(snap.update))) return false;
   setInstallBusy(true);
   emit('install-busy', true);
   toast('Скачиваем и проверяем обновление…');
@@ -528,7 +570,8 @@ $('#install').addEventListener('click', async () => {
     setInstallBusy(false);
     emit('install-busy', false);
   }
-});
+  return true;
+}
 
 // Name each switch/radio by its <b> only; the <small> text becomes its description.
 document.querySelectorAll('label.row').forEach((l, i) => {
@@ -543,7 +586,29 @@ listen('install-busy', (e) => setInstallBusy(e.payload));
 // older backends still name the button «Обновить»; it is «Установить» now
 listen('notice', (e) => { checkDone(); toast(String(e.payload).replace('«Обновить»', '«Установить»')); });
 listen('opened', () => enter());
+// The rail asks for things its narrow strip cannot show: a dialog or a message, here in the panel.
+// `solo`: the panel was opened only for this and closes again afterwards.
+async function runIntent(intent, solo) {
+  await ready;
+  let stay = false;
+  if (intent.startsWith('remove:')) await askRemove(intent.slice(7));
+  else if (intent === 'install') stay = await installNow();
+  else if (intent.startsWith('notice:') || intent.startsWith('error:')) {
+    const err = intent.startsWith('error:');
+    await hvDialog({ title: err ? 'Не получилось' : 'Hivo Max', text: intent.slice(intent.indexOf(':') + 1), ok: 'Понятно', cancel: null });
+  }
+  if (solo && !stay && snap.accounts.length) closePanel();
+}
+listen('intent', (e) => runIntent(e.payload.intent, e.payload.solo));
 listen('focus-account', (e) => { focusId = e.payload; enter(); applyFocus(); });
 listen('focus-calls', () => { enter(); setTimeout(focusCalls, 50); });
 
-invoke('state_get').then((s) => { snap = s; render(); enter(); });
+let ready = invoke('state_get').then((s) => { snap = s; render(); enter(); });
+{
+  const m = location.hash.match(/intent=([^&]+)/);
+  if (m) {
+    const raw = decodeURIComponent(m[1]);
+    const solo = raw.startsWith('solo:');
+    runIntent(solo ? raw.slice(5) : raw, solo);
+  }
+}

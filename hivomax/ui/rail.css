@@ -143,3 +143,7 @@ body { background: var(--rail-bg); color: var(--rail-fg); user-select: none; ove
 #bcast .f-icon { position: relative; }
 @media (prefers-reduced-motion: no-preference) { #bcast.live .f-icon::after { animation: bc-pulse 1.6s ease-in-out infinite; } }
 @keyframes bc-pulse { 50% { opacity: 0.35; } }
+/* leaving: a removed account's tile, a cleared badge, a dropped mark shrink away (rail.js popOut / render) */
+.acct.leaving { animation: collapse-out 200ms var(--ease-standard) both; pointer-events: none; }
+.badge.leaving, .mark.leaving { animation: pop-out 160ms var(--ease-standard) both; }
+.pill { transition: transform var(--duration-slide) var(--ease-slide), height var(--duration-slide) var(--ease-slide), opacity var(--duration-state) var(--ease-standard); }
