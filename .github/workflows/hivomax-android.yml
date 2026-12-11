@@ -1,8 +1,8 @@
-# Hivo Max for Android (hivomax-android/ of this repo): a signed APK into a release here, with signed
-# SHA256SUMS-hivomax-android.txt for the in-app updater (hivomax-android/.../Updater.kt checks
-# hivomax-android-v…-build.N releases of this repo with the Hivo Max minisign key, the same as the desktop app).
+# Hivo Max for Android (hivomax-android/ of this repo): checks and a signed APK (artifact `hivomax-android`).
+# Releases are made by hivomax.yml, which calls this workflow: one release page `hivomax-vX.Y.Z-build.N` for both
+# apps, with the APK and its own signed SHA256SUMS-hivomax-android.txt for the in-app updater
+# (hivomax-android/.../Updater.kt, the Hivo Max minisign key, the same as the desktop app).
 # Secrets:
-#   UPDATE_SIGNING_KEY         minisign secret key (already used by hivomax.yml)
 #   HIVOMAX_KEYSTORE_B64       base64 of the Android release keystore (alias "hivomax"); every APK must be signed
 #                              with it, or Android refuses to update the installed app
 #   HIVOMAX_KEYSTORE_PASSWORD  its password
@@ -16,28 +16,29 @@ on:
       - hivomax/ui/hivo.css
       - hivomax/ui/icons.js
       - .github/workflows/hivomax-android.yml
-  workflow_dispatch:
+  # hivomax.yml: the APK for the common release
+  workflow_call:
     inputs:
       ref:
-        description: Branch to build
+        type: string
         default: main
 
 permissions:
   contents: read
 
-concurrency:
-  group: hivomax-android-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   android:
+    concurrency:
+      group: hivomax-android-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
       run:
         working-directory: hivomax-android
     env:
-      # Cloud updates: the app compares its number with the `-build.<n>` of the hivomax-android-v… releases here
+      # Cloud updates: the app compares its number with the `-build.<n>` of the hivomax-v… releases here
+      # (in a call from hivomax.yml this is that run's number, the same as the Windows build)
       HIVOMAX_BUILD: ${{ github.run_number }}
       # SHA-256 of the Hivo Max Android release certificate (keystore alias "hivomax")
       HIVOMAX_CERT_SHA256: ec9e23b18c0b2598627ff04026884ea343f06b399a1283da625520b3920e3f40
@@ -88,40 +89,3 @@ jobs:
           retention-days: 3
           compression-level: 0
           if-no-files-found: error
-
-  # Only this job can write to the repo, and it runs none of the source's code
-  release:
-    needs: android
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: hivomax-android
-          path: dl
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: builds
-          sparse-checkout: .github/scripts
-          persist-credentials: false
-      - name: Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REF: ${{ inputs.ref }}
-          BUILD: ${{ github.run_number }}
-          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-        run: |
-          VERSION=$(cat dl/version.txt)
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad version '$VERSION'"; exit 1; }
-          TAG="hivomax-android-v${VERSION}-build.${BUILD}"
-          cd dl/out && sha256sum * > SHA256SUMS-hivomax-android.txt && ls -l
-          ../../builds/.github/scripts/sign-sums.sh SHA256SUMS-hivomax-android.txt "$TAG"
-          # A test build of another branch is a pre-release: the in-app updater skips those
-          PRE=""
-          [ "$REF" = main ] || PRE="--prerelease"
-          gh release create "$TAG" * $PRE \
-            --repo "$GITHUB_REPOSITORY" --latest=false \
-            --title "Hivo Max для Android ${VERSION}, сборка ${BUILD}" \
-            --notes "Несколько аккаунтов Max (web.max.ru) на телефоне. Android 8+. Ветка \`${REF}\`. Установка: скачайте APK на телефон и откройте; Android попросит разрешить установку из этого источника."

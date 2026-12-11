@@ -5,7 +5,7 @@
 неактивных аккаунтов и облачные обновления.
 
 Скачать: [последний выпуск](https://github.com/chvdbhcx-del/maxpatcher/releases/latest), файл
-`HivoMax-<версия>-windows-x64-setup.exe`. Установка — для текущего пользователя, без прав администратора.
+`HivoMax-<версия>-windows-x64-setup.exe` (на той же странице лежит и [версия для Android](../hivomax-android/)). Установка — для текущего пользователя, без прав администратора.
 Установщик не подписан: если SmartScreen предупредит, нажмите **Подробнее → Выполнить в любом случае**.
 
 ![Hivo Max: аккаунты слева, открыт «Работа»](docs/screens/main.png)
@@ -100,7 +100,8 @@ web.max.ru запрещает встраивание в iframe (`X-Frame-Options
 ## Облачные обновления (`src/update.rs`)
 
 Как у Hivogram: workflow `hivomax.yml` в [maxpatcher](https://github.com/chvdbhcx-del/maxpatcher)
-собирает `hivomax/` и публикует выпуск `hivomax-vX.Y.Z-build.N` с установщиком и `SHA256SUMS-hivomax.txt`,
+собирает `hivomax/` и `hivomax-android/` и публикует один выпуск `hivomax-vX.Y.Z-build.N` для обеих платформ.
+Файлы Windows — установщик и `SHA256SUMS-hivomax.txt` (у APK свой список сумм, его это приложение не читает),
 подписанным отдельным ключом minisign Hivo Max (секрет `UPDATE_SIGNING_KEY`, публичная часть — `UPDATE_PUBLIC_KEY` в `src/update.rs`). Приложение проверяет выпуски
 через 20 с после запуска и раз в 6 часов; при новом показывает зелёную кнопку «Обновить» в полосе.
 По нажатию скачивает, проверяет подпись и SHA-256, запускает установщик в тихом режиме и
@@ -126,11 +127,13 @@ cargo tauri build --bundles nsis
 
 ## Выпуск новой версии
 
-1. По желанию поднять `version` в `Cargo.toml` и `tauri.conf.json`. Это не обязательно: номер сборки растёт
-   с каждым запуском workflow, и сборка с той же версией тоже приходит как обновление.
+1. По желанию поднять `version` в `Cargo.toml` и `tauri.conf.json` **и** `appVersion` в
+   `hivomax-android/app/build.gradle.kts` (у обоих приложений одна версия, workflow это проверяет). Это не
+   обязательно: номер сборки растёт с каждым запуском workflow, и сборка с той же версией тоже приходит как обновление.
 2. Влить изменения в `main`.
 3. Actions → **Hivo Max** (`hivomax.yml`) → Run workflow, ref = `main`. Через ~15 минут появится выпуск
-   `hivomax-vX.Y.Z-build.N`, установленные копии предложат обновиться. Запуск с другой ветки даёт pre-release,
+   `hivomax-vX.Y.Z-build.N` с установщиком Windows и APK, установленные копии на обеих платформах предложат
+   обновиться. Запуск с другой ветки даёт pre-release,
    который приложение не берёт.
 
 Проверки: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.

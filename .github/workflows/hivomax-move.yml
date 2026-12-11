@@ -1,0 +1,38 @@
+# Copies all files of one release onto another release page of this repo (no file is replaced: it fails if a name
+# is already there). Used once to put Android 0.1.1 next to Windows 0.1.7 on one page. The apps never take the
+# copied files from the other page: each app only reads its own platform's files of releases newer than itself,
+# and the copied checksums stay signed for their original tag.
+name: Hivo Max move release files
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: Tag to copy the files from
+        required: true
+      to:
+        description: Tag of the release page to add them to
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+        run: |
+          for t in "$FROM" "$TO"; do
+            [[ "$t" =~ ^hivomax-[A-Za-z0-9._-]+$ ]] || { echo "::error::Bad tag '$t'"; exit 1; }
+          done
+          mkdir files && cd files
+          gh release download "$FROM" --repo "$GITHUB_REPOSITORY"
+          ls -l
+          gh release upload "$TO" * --repo "$GITHUB_REPOSITORY"

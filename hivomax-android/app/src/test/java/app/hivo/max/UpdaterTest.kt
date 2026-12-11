@@ -25,9 +25,12 @@ class UpdaterTest {
         assertTrue(Updater.isNewer("hivomax-android-v0.1.0-build.10", "0.1.0", 9))
         assertFalse(Updater.isNewer("hivomax-android-v0.1.0-build.9", "0.1.0", 9))
         assertFalse(Updater.isNewer("hivomax-android-v0.1.0-build.10", "0.1.0", 0))
-        // the desktop releases of the same repo are never taken
-        assertFalse(Updater.isNewer("hivomax-v9.0.0-build.1", "0.1.0", 1))
+        // the common releases of both apps
+        assertTrue(Updater.isNewer("hivomax-v0.2.0-build.8", "0.1.1", 7))
+        assertFalse(Updater.isNewer("hivomax-v0.2.0-build.8", "0.2.0", 8))
         assertFalse(Updater.isNewer("hivomax-android-v1.0-build.1", "0.1.0", 1))
+        assertFalse(Updater.isNewer("hivomax-androidx-v1.0.0-build.1", "0.1.0", 1))
+        assertFalse(Updater.isNewer("hivomax-max-v1.0.0-build.1", "0.1.0", 1))
     }
 
     @Test
@@ -37,13 +40,38 @@ class UpdaterTest {
                 rel("hivomax-android-v0.1.0-build.5"),
                 rel("hivomax-android-v0.3.0-build.7", pre = true),
                 rel("hivomax-android-v0.2.0-build.6"),
-                rel("hivomax-v0.9.0-build.8"),
             ),
             "0.1.0", 4,
         )!!
         assertEquals("hivomax-android-v0.2.0-build.6", u.tag)
         assertEquals(6, u.build)
         assertEquals("0.2.0", u.version)
+    }
+
+    @Test
+    fun commonRelease() {
+        val tag = "hivomax-v0.2.0-build.8"
+        val base = "${Updater.RELEASE_PREFIX}$tag/"
+        val both = Updater.Release(
+            tag, false, false,
+            listOf(
+                Updater.Asset("HivoMax-0.2.0-windows-x64-setup.exe", base + "HivoMax-0.2.0-windows-x64-setup.exe"),
+                Updater.Asset("SHA256SUMS-hivomax.txt", base + "SHA256SUMS-hivomax.txt"),
+                Updater.Asset("HivoMax-0.2.0-android.apk", base + "HivoMax-0.2.0-android.apk"),
+                Updater.Asset(Updater.SUMS_NAME, base + Updater.SUMS_NAME),
+            ),
+        )
+        // a Windows-only release (up to 0.1.7) has no APK and is skipped
+        val windowsOnly = Updater.Release(
+            "hivomax-v0.3.0-build.9", false, false,
+            listOf(Updater.Asset("SHA256SUMS-hivomax.txt", "${Updater.RELEASE_PREFIX}hivomax-v0.3.0-build.9/SHA256SUMS-hivomax.txt")),
+        )
+        val u = Updater.pick(listOf(windowsOnly, both, rel("hivomax-android-v0.1.1-build.7")), "0.1.1", 7)!!
+        assertEquals(tag, u.tag)
+        assertEquals(base + "HivoMax-0.2.0-android.apk", u.apkUrl)
+        assertEquals(base + Updater.SUMS_NAME, u.sumsUrl)
+        // the bridge release of the same build is not newer than the common one
+        assertNull(Updater.pick(listOf(both, rel("hivomax-android-v0.2.0-build.8")), "0.2.0", 8))
     }
 
     @Test
