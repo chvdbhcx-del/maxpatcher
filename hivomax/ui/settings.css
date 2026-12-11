@@ -109,7 +109,10 @@ select:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--col
 .acc.asleep .unread { background: var(--color-badge-muted); }
 
 .toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); max-width: 90%; padding: 0.75rem 1.125rem; border-radius: 0.75rem;
-  background: rgba(0,0,0,.82); color: #fff; font-size: 0.875rem; box-shadow: 0 4px 16px rgba(0,0,0,.25); animation: slide-up var(--duration-slide) var(--ease-slide); }
+  background: rgba(0,0,0,.82); color: #fff; font-size: 0.875rem; box-shadow: 0 4px 16px rgba(0,0,0,.25); animation: toast-in var(--duration-slide) var(--ease-slide); }
+/* the toast is centred with transform: animate the separate translate/opacity so it never jumps sideways */
+@keyframes toast-in { from { opacity: 0; translate: 0 0.75rem; scale: 0.96; } to { opacity: 1; translate: 0 0; scale: 1; } }
+@keyframes toast-out { from { opacity: 1; translate: 0 0; } to { opacity: 0; translate: 0 0.75rem; } }
 @media (prefers-color-scheme: dark) {
   .toast { background: #2f2f2f; box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 6px 20px rgba(0,0,0,.5); }
 }
@@ -151,3 +154,11 @@ select:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--col
 .state-ok { color: var(--color-success) !important; }
 @media (prefers-color-scheme: light) { .state-ok { color: #137a55 !important; } .state-err { color: #c62828 !important; } }
 .card.focus { box-shadow: 0 0 0 2px var(--color-focus); transition: box-shadow var(--duration-slide); }
+
+/* motion: leaving states (entries are above: .page.enter, .acc, .toast, .unread) */
+body.leaving .page, body.leaving .head { animation: fade-out 160ms var(--ease-standard) both; }
+.acc.leaving { animation: collapse-out 200ms var(--ease-standard) both; pointer-events: none; }
+.toast.leaving { animation: toast-out 180ms var(--ease-standard) both; }
+details.help > :not(summary) { animation: slide-up var(--duration-slide) var(--ease-slide); }
+.media-acc { animation: slide-up var(--duration-slide) var(--ease-slide); }
+.cam:not([hidden]), .meter:not([hidden]) { animation: slide-up var(--duration-slide) var(--ease-slide); }

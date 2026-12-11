@@ -42,7 +42,12 @@
   const cmds = {
     state_get: () => structuredClone(H().state),
     account_select: ({ id }) => { const s = H().state; s.active = id; s.panel_open = false; const a = s.accounts.find((x) => x.id === id); if (a) a.asleep = false; },
-    panel_open: () => { H().state.panel_open = true; },
+    panel_open: ({ intent } = {}) => {
+      const s = H().state;
+      if (intent && s.panel_open) setTimeout(() => H().emit('intent', { intent, solo: false }), 0);
+      else if (intent) H().intent = 'solo:' + intent;
+      s.panel_open = true;
+    },
     panel_close: () => { H().state.panel_open = false; },
     account_update: ({ id, patch }) => { Object.assign(H().state.accounts.find((x) => x.id === id), patch); },
     account_move: ({ id, to }) => { const l = H().state.accounts; const i = l.findIndex((x) => x.id === id); const [a] = l.splice(i, 1); l.splice(to, 0, a); },

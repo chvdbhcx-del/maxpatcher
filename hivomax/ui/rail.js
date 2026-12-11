@@ -86,26 +86,39 @@ function update(b, a, i) {
   b.setAttribute('aria-setsize', String(snap.accounts.length));
   b.setAttribute('aria-label', [a.name, a.unread ? `${a.unread} ${unreadWord(a.unread)}` : '', a.checking ? 'проверяется' : a.asleep ? 'спит' : '', a.keep_awake && snap.settings?.sleep ? 'не усыплять' : ''].filter(Boolean).join(', '));
   const icon = b.querySelector('.f-icon');
-  let badge = icon.querySelector('.badge');
+  let badge = icon.querySelector('.badge:not(.leaving)');
   if (a.unread) {
     if (!badge) { badge = document.createElement('span'); badge.className = 'badge'; badge.setAttribute('aria-hidden', 'true'); icon.append(badge); }
+    const text = a.unread > 99 ? '99+' : String(a.unread);
+    // a changed count bumps once, so new messages are noticed without a full re-pop
+    if (badge.textContent && badge.textContent !== text && !hvReduced()) {
+      badge.animate([{ scale: '1' }, { scale: '1.22' }, { scale: '1' }], { duration: 260, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' });
+    }
     badge.classList.toggle('wide', a.unread > 99);
-    badge.textContent = a.unread > 99 ? '99+' : String(a.unread);
-  } else badge?.remove();
-  let moon = icon.querySelector('.mark.moon');
+    badge.textContent = text;
+  } else popOut(badge);
+  let moon = icon.querySelector('.mark.moon:not(.leaving)');
   if (a.asleep && !a.checking) {
     if (!moon) { moon = document.createElement('span'); moon.className = 'mark moon'; moon.setAttribute('aria-hidden', 'true'); moon.innerHTML = hvIcon('moon'); icon.append(moon); }
-  } else moon?.remove();
-  let pin = icon.querySelector('.mark.pin');
+  } else popOut(moon);
+  let pin = icon.querySelector('.mark.pin:not(.leaving)');
   if (a.keep_awake && snap.settings?.sleep) {
     if (!pin) { pin = document.createElement('span'); pin.className = 'mark pin'; pin.setAttribute('aria-hidden', 'true'); pin.innerHTML = hvIcon('bolt'); icon.append(pin); }
-  } else pin?.remove();
+  } else popOut(pin);
+}
+
+// badges and marks shrink away instead of vanishing
+function popOut(el) {
+  if (!el || el.classList.contains('leaving')) return;
+  hvLeave(el, 'leaving', 200).then(() => el.remove());
 }
 
 function render() {
   // keep existing tiles (no re-animation), add new, drop removed, reorder
   const focused = document.activeElement;
-  const have = new Map([...list.querySelectorAll('.acct')].map((el) => [el.dataset.id, el]));
+  const tilesNow = () => [...list.querySelectorAll('.acct:not(.leaving)')];
+  const slide = hvFlip(tilesNow); // reordered tiles glide to their new places
+  const have = new Map(tilesNow().map((el) => [el.dataset.id, el]));
   let prev = pill;
   for (const [i, a] of snap.accounts.entries()) {
     let b = have.get(a.id);
@@ -115,13 +128,19 @@ function render() {
     update(b, a, i);
     prev = b;
   }
-  have.forEach((el) => el.remove());
+  // a removed account's tile shrinks away, then the tiles below move up
+  have.forEach((el) => {
+    el.classList.add('leaving');
+    el.inert = true;
+    hvLeave(el, 'leaving', 260).then(() => { const up = hvFlip(tilesNow); el.remove(); up(); movePill(); });
+  });
+  slide();
   // moving a node in the DOM drops its focus: give it back (keyboard reorder keeps the tile focused)
   if (focused?.classList?.contains('acct') && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
   // only a keyboard reorder reveals the tile: ordinary pushes (unread etc.) must not pull a wheel-scrolled list back
   if (pendingReveal && focused?.dataset?.id === pendingReveal) { focused.scrollIntoView({ block: 'nearest' }); pendingReveal = null; updateFade(); }
   // roving tabindex: one Tab stop for the whole list (focused tile, else active, else first)
-  const tiles = [...list.querySelectorAll('.acct')];
+  const tiles = tilesNow();
   const cur = tiles.find((t) => t === document.activeElement) || tiles.find((t) => t.dataset.id === snap.active) || tiles[0];
   tiles.forEach((t) => { t.tabIndex = t === cur ? 0 : -1; });
   settingsBtn.classList.toggle('active', snap.panel_open);
@@ -129,6 +148,7 @@ function render() {
   settingsBtn.setAttribute('aria-disabled', String(snap.panel_open && !snap.accounts.length));
   document.getElementById('add').classList.toggle('cta', !snap.accounts.length);
   const u = snap.update;
+  if (u && upd.hidden && !hvReduced()) upd.animate([{ opacity: 0, scale: '0.6' }, { opacity: 1, scale: '1' }], { duration: 260, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' });
   upd.hidden = !u;
   if (u && !installBusy) {
     upd.title = `Установить ${u.version} (сборка ${u.build})`;
@@ -180,7 +200,7 @@ moreAbove.addEventListener('click', () => reveal(unreadAbove));
 moreBelow.addEventListener('click', () => reveal(unreadBelow));
 // arrows move focus only (manual activation: selecting would wake the account)
 list.addEventListener('keydown', (e) => {
-  const tiles = [...list.querySelectorAll('.acct')];
+  const tiles = [...list.querySelectorAll('.acct:not(.leaving)')];
   const i = tiles.indexOf(document.activeElement);
   if (i < 0 || !tiles.length) return;
   // Alt+Up/Down reorders: the keyboard path when 'Выше'/'Ниже' are hidden in a narrow settings pane
@@ -204,7 +224,9 @@ list.addEventListener('keydown', (e) => {
   tiles[j].scrollIntoView({ block: 'nearest' });
 });
 
-document.getElementById('add').addEventListener('click', () => invoke('account_add').catch((e) => alert(e)));
+// errors and dialogs open in the settings panel: the strip is too narrow for them
+const say = (intent) => invoke('panel_open', { intent }).catch(() => {});
+document.getElementById('add').addEventListener('click', () => invoke('account_add').catch((e) => say('error:' + e)));
 settingsBtn.addEventListener('click', () => {
   // with no accounts the settings panel is the empty screen: closing it would leave a blank pane
   if (snap.panel_open && !snap.accounts.length) return;
@@ -222,15 +244,10 @@ function setInstallBusy(on) {
   upd.title = installBusy ? 'Загрузка обновления…'
     : snap.update ? `Установить ${snap.update.version} (сборка ${snap.update.build})` : '';
 }
-upd.addEventListener('click', async () => {
-  const u = snap.update;
-  if (installBusy || !u || !hvConfirmInstall(u)) return;
-  setInstallBusy(true);
-  emit('install-busy', true);
-  try { await invoke('update_install'); } catch (e) { alert('Обновление не установлено: ' + e); } finally {
-    setInstallBusy(false);
-    emit('install-busy', false);
-  }
+// the install dialog and progress live in the settings panel (it tells this tile through 'install-busy')
+upd.addEventListener('click', () => {
+  if (installBusy || !snap.update) return;
+  say('install');
 });
 // the update tile pulses 3 times only; returning to the window reminds again, at most once an hour
 let lastPulse = Date.now();
@@ -250,12 +267,9 @@ listen('state', (e) => {
   if (had && !snap.accounts.length && !snap.panel_open) invoke('panel_open', {});
 });
 listen('install-busy', (e) => setInstallBusy(e.payload));
-listen('notice', (e) => { if (!snap.panel_open) alert(String(e.payload).replace('«Обновить»', '«Установить»')); });
-listen('menu', async ({ payload: { action, id } }) => {
-  const a = snap.accounts.find((x) => x.id === id);
-  if (action === 'remove' && a && confirm(`Удалить ${hvQ(a.name)}?\n\nВход в Max на этом компьютере для него будет удалён (куки и данные профиля). Сам аккаунт Max не удаляется.`)) {
-    await invoke('account_remove', { id });
-  }
+listen('notice', (e) => { if (!snap.panel_open) say('notice:' + String(e.payload).replace('«Обновить»', '«Установить»')); });
+listen('menu', ({ payload: { action, id } }) => {
+  if (action === 'remove' && snap.accounts.some((x) => x.id === id)) say('remove:' + id);
 });
 
 invoke('state_get').then((s) => {
