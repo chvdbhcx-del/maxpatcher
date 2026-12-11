@@ -21,6 +21,7 @@
     // names people really type: emoji, guillemets, symbols
     if (/symbols/.test(scen)) ['🏠 Дом', '«Ромашка» опт', 'ООО «Вектор»', '#1 магазин', '📱'].forEach((n, i) => { accounts[i].name = n; });
     top.__HV = {
+      scen,
       listeners: [],
       state: {
         accounts, active: accounts[0]?.id ?? null, panel_open: /settings/.test(scen),
@@ -53,6 +54,23 @@
     ask_answer: ({ id }) => { H().asks = H().asks.filter((a) => a.id !== id); H().emit('asks', structuredClone(H().asks)); },
     ask_settings: () => { H().state.panel_open = true; setTimeout(() => H().emit('focus-calls'), 300); },
     privacy_open: () => {},
+    bc_get: () => {
+      const now = Math.floor(Date.now() / 1000);
+      const st = ['sent', 'sent', 'not_found', 'sent', 'failed', 'sent'];
+      const names = ['Анна', 'Пётр', '', 'Ирина', 'Олег', 'Мария', 'Сергей', '', 'Ольга', 'Денис'];
+      const recipients = names.map((name, i) => ({
+        phone: '+7999000' + String(1001 + i), name, status: st[i] || 'pending', account: st[i] ? (i % 2 ? 'a2' : 'a1') : null,
+        at: st[i] ? now - (6 - i) * 140 : null, variant: st[i] ? i % 2 : null,
+        note: st[i] === 'not_found' ? 'Max не нашёл номер (нет в Max или скрыт поиск по номеру)' : st[i] === 'failed' ? 'в чате нет поля ввода (человек, вероятно, запретил писать ему)' : '',
+      }));
+      return {
+        campaign: { variants: ['{имя|Здравствуйте}, вы оставляли заявку у нас. Теперь мы отвечаем здесь: example.ru/chat', 'Добрый день, {имя}! Мы переехали — все новости и ответы теперь тут: example.ru/chat'], accounts: ['a1', 'a2'],
+          limits: { pause_min_s: 60, pause_max_s: 180, per_hour: 15, per_day: 50, trial: 5, stop_errors: 3 }, recipients, phase: /bcpaused/.test(H().scen) ? 'paused' : 'running',
+          stop_reason: /bcpaused/.test(H().scen) ? 'Max пишет об ограничении: «Слишком много сообщений, попробуйте позже». Рассылка остановлена, чтобы аккаунт не заблокировали.' : '', trial_left: 0, created_at: now - 3600 },
+        history: 4, current: '+79990001007', doing: 'Отправляется: +79990001007',
+        accounts: [{ id: 'a1', sent_hour: 3, sent_day: 3, off: null, next_in: 0, cooldown: 0 }, { id: 'a2', sent_hour: 2, sent_day: 2, off: null, next_in: 96, cooldown: 0 }],
+      };
+    },
     update_install: () => (H().fail ? Promise.reject('не удалось проверить подпись пакета обновления (ошибка сети: соединение сброшено)') : new Promise(() => {})), // download in progress: never resolves in the preview
   };
   window.__TAURI__ = {
