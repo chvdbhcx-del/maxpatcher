@@ -5,6 +5,8 @@ import java.net.URI
 /** Small pure helpers, unit-tested on the JVM (src/test). */
 object Rules {
     const val START_URL = "https://web.max.ru/"
+    /** WebViewAssetLoader's host for the app's own pages (settings, demo). */
+    const val ASSETS_HOST = "appassets.androidplatform.net"
 
     /** Hosts a Max page may open inside its own WebView (sign-in, CDN, VK ID); anything else goes to the browser. */
     val ALLOWED_HOSTS = listOf(

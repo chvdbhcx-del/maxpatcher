@@ -95,6 +95,10 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
             "account_reload" -> hub.reload(id)
             "account_remove" -> hub.store.account(id)?.let(activity::confirmRemove)
             "settings_set" -> a.optJSONObject("patch")?.let(hub::applySettings)
+            "demo_set" -> {
+                activity.closeSettings()
+                hub.setDemo(a.optBoolean("on"))
+            }
             "check_sleeping_now" -> hub.checkSleeping(2)
             "update_check" -> hub.checkUpdates(true)
             "update_install" -> hub.installUpdate()
@@ -143,7 +147,7 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
     }
 
     companion object {
-        private const val HOST = "appassets.androidplatform.net"
+        private const val HOST = Rules.ASSETS_HOST
         private val EMPTY = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), null)
     }
 }

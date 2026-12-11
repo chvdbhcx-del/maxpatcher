@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sheet.kt: a full-screen transparent window; the card inside slides up by itself -->
+    <style name="Theme.HivoMax.Sheet" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorHighlight">#4D007AFF</item>
+    </style>
+</resources>

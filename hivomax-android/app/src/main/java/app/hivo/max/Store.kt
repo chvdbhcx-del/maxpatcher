@@ -105,7 +105,7 @@ class Settings(
  * The account list and the shared settings, in `files/accounts.json` (atomic writes).
  * Profiles of removed accounts that could not be deleted at once wait in `pending_delete`.
  */
-class Store private constructor(private val file: AtomicFile) {
+class Store private constructor(private val file: AtomicFile?) {
     val accounts = mutableListOf<Account>()
     var active: String? = null
     var settings = Settings()
@@ -132,6 +132,7 @@ class Store private constructor(private val file: AtomicFile) {
     }
 
     fun save() {
+        val file = file ?: return // the demo
         val o = JSONObject()
             .put("version", 1)
             .put("active", active ?: JSONObject.NULL)
@@ -150,7 +151,7 @@ class Store private constructor(private val file: AtomicFile) {
 
     private fun load() {
         val o = try {
-            JSONObject(String(file.readFully()))
+            JSONObject(String(file!!.readFully()))
         } catch (_: Exception) {
             return
         }
@@ -175,6 +176,25 @@ class Store private constructor(private val file: AtomicFile) {
         fun validId(s: String?) = s != null && s.length == 16 && s.all { it in '0'..'9' || it in 'a'..'f' }
         fun validColor(s: String?) = s != null && Regex("^#[0-9A-Fa-f]{6}$").matches(s)
         fun newId(): String = ByteArray(8).also(rnd::nextBytes).joinToString("") { "%02x".format(it) }
+
+        /**
+         * Demo mode (Settings → «Демо-режим»): made-up accounts that show a local demo page instead of Max,
+         * for a look around and for screenshots. Kept in memory only; the real accounts are not touched.
+         */
+        fun demo(settings: Settings): Store {
+            val now = System.currentTimeMillis()
+            val s = Store(null)
+            s.settings = settings
+            listOf(
+                Account("d000000000000001", "Работа", "#007AFF", keepAwake = true, lastUsed = now),
+                Account("d000000000000002", "Личный", "#F7891F", lastUsed = now - 60_000),
+                Account("d000000000000003", "Магазин «Ромашка»", "#22B07D", lastUsed = now - 120_000),
+                Account("d000000000000004", "Доставка", "#8E44AD", unread = 2),
+                Account("d000000000000005", "Аккаунт 5", "#E53935", unread = 0),
+            ).forEach(s.accounts::add)
+            s.active = s.accounts[0].id
+            return s
+        }
 
         fun open(context: Context) = Store(AtomicFile(File(context.filesDir, "accounts.json"))).also { it.load() }
     }

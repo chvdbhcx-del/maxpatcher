@@ -227,6 +227,7 @@ function renderUpdate() {
 
 function render() {
   if (!snap) return;
+  $('#demo').checked = !!snap.demo;
   renderAccounts();
   renderMedia();
   renderSettings();
@@ -241,6 +242,7 @@ document.querySelectorAll('input[name=files]').forEach((r) => r.addEventListener
   call('settings_set', { patch: { files: r.value } });
   toast(r.value === 'off' ? 'Файлы запрещены, страницы Max перезагружаются' : 'Файлы — только выбранные вами');
 }));
+$('#demo').addEventListener('change', (e) => call('demo_set', { on: e.target.checked }));
 $('#close').addEventListener('click', () => call('close'));
 $('#add').addEventListener('click', () => call('account_add'));
 $('#checkNow').addEventListener('click', () => { call('check_sleeping_now'); toast('Спящие аккаунты проверяются'); });
