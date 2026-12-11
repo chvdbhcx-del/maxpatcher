@@ -24,7 +24,7 @@
       scen,
       listeners: [],
       state: {
-        accounts, active: accounts[0]?.id ?? null, panel_open: /settings/.test(scen),
+        accounts, active: accounts[0]?.id ?? null, panel_open: /settings|bcpage/.test(scen), panel_broadcast: /bcpage/.test(scen), broadcasting: /bcpage|live/.test(scen),
         update: /update/.test(scen) ? { version: '0.1.4', build: 42 } : null,
         version: '0.1.3', build: 17,
         settings: { sleep: !/nosleep/.test(scen), keep_recent: 2, sleep_after_min: 10, check_every_min: 15, files: 'picker', notifications: true, zoom: 100, autostart: false },
@@ -43,7 +43,8 @@
   const cmds = {
     state_get: () => structuredClone(H().state),
     account_select: ({ id }) => { const s = H().state; s.active = id; s.panel_open = false; const a = s.accounts.find((x) => x.id === id); if (a) a.asleep = false; },
-    panel_open: () => { H().state.panel_open = true; },
+    panel_open: () => { H().state.panel_open = true; H().state.panel_broadcast = false; },
+    broadcast_open: () => { H().state.panel_open = true; H().state.panel_broadcast = true; },
     panel_close: () => { H().state.panel_open = false; },
     account_update: ({ id, patch }) => { Object.assign(H().state.accounts.find((x) => x.id === id), patch); },
     account_move: ({ id, to }) => { const l = H().state.accounts; const i = l.findIndex((x) => x.id === id); const [a] = l.splice(i, 1); l.splice(to, 0, a); },

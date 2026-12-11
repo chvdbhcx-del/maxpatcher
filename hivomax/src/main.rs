@@ -178,6 +178,8 @@ struct State {
     live: Mutex<HashMap<String, Live>>,
     update: Mutex<Option<update::Update>>,
     panel_open: Mutex<bool>,
+    /// The panel shows «Рассылка по базе» (the rail button) instead of the settings.
+    panel_broadcast: Mutex<bool>,
     last_cycle: Mutex<Option<Instant>>,
     /// One webview is built at a time, so two clicks never build the same label twice.
     building: Mutex<()>,
@@ -211,6 +213,9 @@ struct Snapshot {
     update: Option<update::Update>,
     settings: Settings,
     panel_open: bool,
+    panel_broadcast: bool,
+    /// A broadcast is sending (trial or full run).
+    broadcasting: bool,
     version: String,
     build: u64,
 }
@@ -1339,12 +1344,14 @@ fn check_update<R: Runtime>(app: &AppHandle<R>, manual: bool) {
 }
 
 fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
+    let broadcasting = broadcast::is_live(app);
     let state = app.state::<State>();
     let store = state.store.lock().unwrap();
     let unread = state.unread.lock().unwrap();
     let live = state.live.lock().unwrap();
     let pending = state.update.lock().unwrap().clone();
     let panel_open = *state.panel_open.lock().unwrap();
+    let panel_broadcast = *state.panel_broadcast.lock().unwrap();
     let now = Instant::now();
     Snapshot {
         accounts: store
@@ -1370,6 +1377,8 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
         update: pending,
         settings: store.settings.clone(),
         panel_open,
+        panel_broadcast,
+        broadcasting,
         version: update::current_version().to_string(),
         build: update::current_build(),
     }
@@ -1716,6 +1725,7 @@ fn ensure_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<&str>) -> bool {
 
 fn open_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<String>) {
     *app.state::<State>().panel_open.lock().unwrap() = true;
+    *app.state::<State>().panel_broadcast.lock().unwrap() = false;
     if ensure_panel(app, focus.as_deref()) {
         // Just built: the page reads the focused account from its URL.
     } else if let Some(id) = focus {
@@ -1735,6 +1745,21 @@ fn panel_open<R: Runtime>(
 ) -> Result<(), String> {
     from_ui(&webview)?;
     open_panel(&app, account);
+    Ok(())
+}
+
+/// The rail's «Рассылка» button: the same panel page, showing only the broadcast.
+#[tauri::command(async)]
+fn broadcast_open<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
+    from_ui(&webview)?;
+    let state = app.state::<State>();
+    *state.panel_open.lock().unwrap() = true;
+    *state.panel_broadcast.lock().unwrap() = true;
+    if !ensure_panel(&app, None) {
+        let _ = app.emit_to(PANEL_LABEL, "opened", ());
+    }
+    show_current(&app);
+    notify_changed(&app);
     Ok(())
 }
 
@@ -2171,6 +2196,7 @@ pub fn main() {
             account_menu,
             panel_open,
             panel_close,
+            broadcast_open,
             settings_set,
             check_sleeping_now,
             downloads_open,
