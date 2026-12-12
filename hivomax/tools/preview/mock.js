@@ -69,7 +69,7 @@
       const live = !empty && !draft && !paused && !trialDone;
       return {
         campaign: { variants: empty ? [] : ['{имя|Здравствуйте}, вы оставляли заявку у нас. Теперь мы отвечаем здесь: example.ru/chat', 'Добрый день, {имя}! Мы переехали — все новости и ответы теперь тут: example.ru/chat', '{имя|Добрый день}, это «Пример». Наш новый канал для заявок: example.ru/chat'], accounts: empty ? [] : ['a1', 'a2'],
-          limits: { pause_min_s: 60, pause_max_s: 180, per_hour: 15, per_day: 50, trial: 5, stop_errors: 3 }, recipients,
+          limits: { pause_min_s: 2100, pause_max_s: 3600, per_hour: 2, per_day: 20, trial: 3, stop_errors: 3 }, recipients,
           phase: empty || draft ? 'draft' : paused ? 'paused' : trialDone ? 'trial_done' : 'running',
           stop_reason: paused ? 'Max пишет об ограничении: «Слишком много сообщений, попробуйте позже». Рассылка остановлена, чтобы аккаунт не заблокировали. Сделайте перерыв хотя бы на сутки и уменьшите лимиты.' : '', trial_left: 0, created_at: now - 3600 },
         history: st.filter((x) => x === 'sent').length, current: live ? '+79990001007' : null, doing: live ? 'Отправляется: +79990001007' : '',

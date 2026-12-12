@@ -19,7 +19,7 @@
     done: 'Готово: очередь пуста.',
   };
   const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const human = (s) => (s < 60 ? `${s} с` : s < 3600 ? `${Math.ceil(s / 60)} мин` : `${Math.floor(s / 3600)} ч ${Math.floor((s % 3600) / 60)} мин`);
+  const human = (s) => { if (s < 60) return `${s} с`; if (s < 3600) return `${Math.ceil(s / 60)} мин`; const m = Math.floor((s % 3600) / 60); return `${Math.floor(s / 3600)} ч${m ? ` ${m} мин` : ''}`; };
   const time = (sec) => (sec ? new Date(sec * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
   const accName = (id) => (snap?.accounts.find((a) => a.id === id)?.name) || 'удалённый аккаунт';
   const live = () => bc && ['trial', 'running'].includes(bc.campaign.phase);
@@ -38,7 +38,7 @@
 
   function limits() {
     const n = (id) => Number(q(id).value) || 0;
-    return { pause_min_s: n('#bcPmin'), pause_max_s: n('#bcPmax'), per_hour: n('#bcHour'), per_day: n('#bcDay'), trial: n('#bcTrialN'), stop_errors: n('#bcErr') };
+    return { pause_min_s: Math.round(n('#bcPmin') * 60), pause_max_s: Math.round(n('#bcPmax') * 60), per_hour: n('#bcHour'), per_day: n('#bcDay'), trial: n('#bcTrialN'), stop_errors: n('#bcErr') };
   }
   function chosen() {
     return [...document.querySelectorAll('#bcAccounts input:checked')].map((i) => i.value);
@@ -122,7 +122,7 @@
     const done = c.recipients.length - n.pending;
     q('#bcProgress').hidden = !c.recipients.length;
     q('#bcProgress i').style.width = c.recipients.length ? `${Math.round((done / c.recipients.length) * 100)}%` : '0';
-    q('#bcLimitsSum').textContent = `пауза ${c.limits.pause_min_s}–${c.limits.pause_max_s} с · до ${c.limits.per_hour} в час · до ${c.limits.per_day} в сутки · пробная партия ${c.limits.trial}`;
+    q('#bcLimitsSum').textContent = `пауза ${human(c.limits.pause_min_s)}–${human(c.limits.pause_max_s)} · до ${c.limits.per_hour} в час · до ${c.limits.per_day} в сутки · пробная партия ${c.limits.trial}`;
     let status = PHASE[c.phase] || '';
     if (c.phase === 'trial') status = `Идёт пробная партия: осталось ${c.trial_left}.`;
     if (c.stop_reason && c.phase === 'paused') status += ' ' + c.stop_reason;
@@ -138,7 +138,7 @@
     if (!editing && document.activeElement !== q('#bcText')) q('#bcText').value = c.variants.join('\n---\n');
     const L = c.limits;
     const setNum = (id, v) => { if (document.activeElement !== q(id)) q(id).value = v; };
-    setNum('#bcPmin', L.pause_min_s); setNum('#bcPmax', L.pause_max_s); setNum('#bcHour', L.per_hour);
+    setNum('#bcPmin', +(L.pause_min_s / 60).toFixed(1)); setNum('#bcPmax', +(L.pause_max_s / 60).toFixed(1)); setNum('#bcHour', L.per_hour);
     setNum('#bcDay', L.per_day); setNum('#bcTrialN', L.trial); setNum('#bcErr', L.stop_errors);
     renderAccounts();
     renderTable();

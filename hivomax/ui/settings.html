@@ -69,14 +69,14 @@
         <details class="bc-limits" id="bcLimits">
           <summary><span><b>Скорость и лимиты на каждый аккаунт</b><small id="bcLimitsSum"></small></span></summary>
           <div class="bc-grid">
-            <label>Пауза от, с<input type="number" id="bcPmin" min="30" max="3600"></label>
-            <label>Пауза до, с<input type="number" id="bcPmax" min="40" max="10800"></label>
+            <label>Пауза от, мин<input type="number" id="bcPmin" min="0.5" max="60" step="0.5"></label>
+            <label>Пауза до, мин<input type="number" id="bcPmax" min="1" max="180" step="0.5"></label>
             <label>В час, не больше<input type="number" id="bcHour" min="1" max="30"></label>
             <label>В сутки, не больше<input type="number" id="bcDay" min="1" max="100"></label>
             <label>Пробная партия<input type="number" id="bcTrialN" min="1" max="20"></label>
             <label>Стоп после ошибок подряд<input type="number" id="bcErr" min="1" max="10"></label>
           </div>
-          <p class="hint">Первые сообщения незнакомым с личного аккаунта Max ограничивает быстрее всего. Начните с малого: пробная партия, потом 10–15 в час и до 50 в сутки на аккаунт. Жалобы «спам» от получателей опаснее любых лимитов — пишите только тем, кто вас ждёт.</p>
+          <p class="hint">Первые сообщения незнакомым с личного аккаунта Max ограничивает быстрее всего. По умолчанию — 3–4 новых чата за 2–3 часа с аккаунта (пауза 35–60 мин), до 20 в сутки. Жалобы «спам» от получателей опаснее любых лимитов — пишите только тем, кто вас ждёт.</p>
         </details>
       </section>
 
