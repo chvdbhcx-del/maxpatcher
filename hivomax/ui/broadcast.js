@@ -119,6 +119,10 @@
     const count = (s) => c.recipients.filter((r) => r.status === s).length;
     const n = { pending: count('pending'), sent: count('sent'), not_found: count('not_found'), failed: count('failed'), unknown: count('unknown') };
     q('#bcCounts').innerHTML = `В списке ${c.recipients.length}: в очереди <b>${n.pending}</b>, отправлено <b>${n.sent}</b>, нет в Max <b>${n.not_found}</b>, не отправлено <b>${n.failed}</b>${n.unknown ? `, проверить вручную <b>${n.unknown}</b>` : ''}. Всего номеров, которым уже писали: ${bc.history}.`;
+    const done = c.recipients.length - n.pending;
+    q('#bcProgress').hidden = !c.recipients.length;
+    q('#bcProgress i').style.width = c.recipients.length ? `${Math.round((done / c.recipients.length) * 100)}%` : '0';
+    q('#bcLimitsSum').textContent = `пауза ${c.limits.pause_min_s}–${c.limits.pause_max_s} с · до ${c.limits.per_hour} в час · до ${c.limits.per_day} в сутки · пробная партия ${c.limits.trial}`;
     let status = PHASE[c.phase] || '';
     if (c.phase === 'trial') status = `Идёт пробная партия: осталось ${c.trial_left}.`;
     if (c.stop_reason && c.phase === 'paused') status += ' ' + c.stop_reason;
