@@ -22,56 +22,69 @@
       <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база), вход сохраняется после перезагрузки.<span id="orderHint"> Порядок меняется перетаскиванием в левой полосе или клавишами Alt+↑/↓ на выбранном аккаунте.</span></p>
     </section>
 
-    <section class="card bc" style="--i:1" id="broadcast">
-      <h2 data-icon="send">Рассылка по базе</h2>
-      <p class="hint">Одно сообщение каждому человеку из вашего списка — только тем, кто сам обращался к вам и согласен получить сообщение. Отправляют ваши аккаунты по очереди, медленно и с лимитами; при ошибках или признаках ограничения от Max рассылка останавливается сама. Одному номеру дважды не пишем никогда.</p>
-      <div class="bc-status" id="bcStatus" role="status"></div>
-      <div class="bc-btns">
-        <button class="btn ripple" id="bcTrial">Пробная партия</button>
-        <button class="btn ripple" id="bcRun" hidden>Продолжить рассылку</button>
-        <button class="btn ghost ripple" id="bcStop" hidden>Остановить</button>
-        <button class="btn ghost ripple" id="bcReport">Отчёт (CSV)</button>
-      </div>
-
-      <h3>1. Список номеров</h3>
-      <p class="hint">По одному человеку в строке: номер и имя через «;», «,» или табуляцию (подходит CSV из таблицы). Номера России можно писать как 8…, +7… или 9…; другие страны — с «+».</p>
-      <div class="bc-pad">
-        <textarea id="bcList" rows="4" spellcheck="false" placeholder="+7 999 123-45-67; Анна&#10;89991234568, Пётр"></textarea>
-        <div class="bc-line">
-          <button class="btn ghost ripple" id="bcAdd">Добавить в очередь</button>
-          <label class="btn ghost ripple bc-file">Из файла…<input type="file" id="bcFile" accept=".csv,.txt,text/plain,text/csv" hidden></label>
+    <div class="bc" id="broadcast">
+      <section class="card" style="--i:0">
+        <h2 data-icon="send">Рассылка по базе</h2>
+        <p class="hint">Одно сообщение каждому человеку из вашего списка — только тем, кто сам обращался к вам и согласен получить сообщение. Отправляют ваши аккаунты по очереди, медленно и с лимитами; при ошибках или признаках ограничения от Max рассылка останавливается сама. Одному номеру дважды не пишем никогда.</p>
+        <div class="bc-status" id="bcStatus" role="status"></div>
+        <div class="bc-progress" id="bcProgress" hidden><i></i></div>
+        <div class="bc-counts bc-pad" id="bcCounts"></div>
+        <div class="bc-btns">
+          <button class="btn ripple" id="bcTrial">Пробная партия</button>
+          <button class="btn ripple" id="bcRun" hidden>Продолжить рассылку</button>
+          <button class="btn ghost ripple" id="bcStop" hidden>Остановить</button>
           <span class="bc-sp"></span>
-          <button class="btn ghost ripple" id="bcDropPending">Убрать неотправленных</button>
-          <button class="btn ghost ripple" id="bcNew">Новая рассылка</button>
+          <button class="btn ghost ripple" id="bcReport">Отчёт (CSV)</button>
         </div>
-        <div class="bc-counts" id="bcCounts"></div>
-      </div>
+      </section>
 
-      <h3>2. Текст сообщения</h3>
-      <p class="hint">Уходит обычным новым сообщением от аккаунта, не пересылкой. <b>{имя}</b> заменяется именем из списка, <b>{имя|Здравствуйте}</b> — именем или словом после «|», если имени нет. Несколько своих вариантов текста разделяйте строкой <b>---</b>: каждому человеку случайно достаётся один из них, два сообщения подряд одним вариантом не уходят.</p>
-      <div class="bc-pad">
-        <textarea id="bcText" rows="6" placeholder="{имя|Здравствуйте}, вы оставляли заявку…&#10;---&#10;Добрый день, {имя}! …"></textarea>
-        <div class="bc-preview" id="bcPreview" hidden></div>
-      </div>
+      <section class="card" style="--i:1">
+        <h2 data-icon="user">1. База номеров</h2>
+        <p class="hint">По одному человеку в строке: номер и имя через «;», «,» или табуляцию (подходит CSV из таблицы). Номера России можно писать как 8…, +7… или 9…; другие страны — с «+».</p>
+        <div class="bc-pad">
+          <textarea id="bcList" rows="4" spellcheck="false" placeholder="+7 999 123-45-67; Анна&#10;89991234568, Пётр"></textarea>
+          <div class="bc-line">
+            <button class="btn ripple" id="bcAdd">Добавить в очередь</button>
+            <label class="btn ghost ripple bc-file">Из файла…<input type="file" id="bcFile" accept=".csv,.txt,text/plain,text/csv" hidden></label>
+            <span class="bc-sp"></span>
+            <button class="btn ghost ripple" id="bcDropPending">Убрать неотправленных</button>
+            <button class="btn ghost ripple" id="bcNew">Новая рассылка</button>
+          </div>
+        </div>
+      </section>
 
-      <h3>3. Какие аккаунты отправляют</h3>
-      <div id="bcAccounts"></div>
-      <p class="hint">Пока аккаунт открыт у вас на экране, с него не отправляется — чтобы рассылка не печатала в ваш чат. Аккаунт, на котором Max показал ограничение, отдыхает сутки.</p>
+      <section class="card" style="--i:2">
+        <h2 data-icon="info">2. Текст сообщения</h2>
+        <p class="hint">Уходит обычным новым сообщением от аккаунта, не пересылкой. <b>{имя}</b> заменяется именем из списка, <b>{имя|Здравствуйте}</b> — именем или словом после «|», если имени нет. Несколько своих вариантов текста разделяйте строкой <b>---</b>: каждому человеку случайно достаётся один из них, два сообщения подряд одним вариантом не уходят.</p>
+        <div class="bc-pad">
+          <textarea id="bcText" rows="6" placeholder="{имя|Здравствуйте}, вы оставляли заявку…&#10;---&#10;Добрый день, {имя}! …"></textarea>
+          <div class="bc-preview" id="bcPreview" hidden></div>
+        </div>
+      </section>
 
-      <h3>4. Скорость и лимиты (на каждый аккаунт)</h3>
-      <div class="bc-grid">
-        <label>Пауза от, с<input type="number" id="bcPmin" min="30" max="3600"></label>
-        <label>Пауза до, с<input type="number" id="bcPmax" min="40" max="10800"></label>
-        <label>В час, не больше<input type="number" id="bcHour" min="1" max="30"></label>
-        <label>В сутки, не больше<input type="number" id="bcDay" min="1" max="100"></label>
-        <label>Пробная партия<input type="number" id="bcTrialN" min="1" max="20"></label>
-        <label>Стоп после ошибок подряд<input type="number" id="bcErr" min="1" max="10"></label>
-      </div>
-      <p class="hint">Первые сообщения незнакомым с личного аккаунта Max ограничивает быстрее всего. Начните с малого: пробная партия, потом 10–15 в час и до 50 в сутки на аккаунт. Жалобы «спам» от получателей опаснее любых лимитов — пишите только тем, кто вас ждёт.</p>
+      <section class="card" style="--i:3">
+        <h2 data-icon="phone">3. Аккаунты и лимиты</h2>
+        <div id="bcAccounts"></div>
+        <p class="hint">Пока аккаунт открыт у вас на экране, с него не отправляется — чтобы рассылка не печатала в ваш чат. Аккаунт, на котором Max показал ограничение, отдыхает сутки.</p>
+        <details class="bc-limits" id="bcLimits">
+          <summary><span><b>Скорость и лимиты на каждый аккаунт</b><small id="bcLimitsSum"></small></span></summary>
+          <div class="bc-grid">
+            <label>Пауза от, мин<input type="number" id="bcPmin" min="0.5" max="60" step="0.5"></label>
+            <label>Пауза до, мин<input type="number" id="bcPmax" min="1" max="180" step="0.5"></label>
+            <label>В час, не больше<input type="number" id="bcHour" min="1" max="30"></label>
+            <label>В сутки, не больше<input type="number" id="bcDay" min="1" max="100"></label>
+            <label>Пробная партия<input type="number" id="bcTrialN" min="1" max="20"></label>
+            <label>Стоп после ошибок подряд<input type="number" id="bcErr" min="1" max="10"></label>
+          </div>
+          <p class="hint">Первые сообщения незнакомым с личного аккаунта Max ограничивает быстрее всего. По умолчанию — 3–4 новых чата за 2–3 часа с аккаунта (пауза 35–60 мин), до 20 в сутки. Жалобы «спам» от получателей опаснее любых лимитов — пишите только тем, кто вас ждёт.</p>
+        </details>
+      </section>
 
-      <h3>Ход рассылки</h3>
-      <div class="bc-table" id="bcTable"></div>
-    </section>
+      <section class="card" style="--i:4">
+        <h2 data-icon="download">Ход рассылки</h2>
+        <div class="bc-table" id="bcTable"></div>
+      </section>
+    </div>
 
     <section class="card" style="--i:1">
       <h2 data-icon="moon">Спящий режим</h2>

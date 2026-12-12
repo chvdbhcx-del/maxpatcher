@@ -92,18 +92,31 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
+        // About 3–4 new chats per 2–3 hours from one account (the user's pace).
         Self {
-            pause_min_s: 60,
-            pause_max_s: 180,
-            per_hour: 15,
-            per_day: 50,
-            trial: 5,
+            pause_min_s: 35 * 60,
+            pause_max_s: 60 * 60,
+            per_hour: 2,
+            per_day: 20,
+            trial: 3,
             stop_errors: 3,
         }
     }
 }
 
 impl Limits {
+    /// The defaults of 0.2.1–0.2.2 (1–3 min, 15 an hour): a saved campaign still on them moves
+    /// to the new, slower defaults.
+    fn old_default(&self) -> bool {
+        (
+            self.pause_min_s,
+            self.pause_max_s,
+            self.per_hour,
+            self.per_day,
+            self.trial,
+        ) == (60, 180, 15, 50, 5)
+    }
+
     /// Hard bounds: first messages to people from a personal account are what Max limits first.
     pub fn clamp(mut self) -> Self {
         self.pause_min_s = self.pause_min_s.clamp(30, 3600);
@@ -491,6 +504,9 @@ pub fn load<R: Runtime>(app: &AppHandle<R>) {
     let mut book = read(&path)
         .or_else(|| read(&path.with_extension("json.bak")))
         .unwrap_or_default();
+    if book.campaign.limits.old_default() {
+        book.campaign.limits = Limits::default();
+    }
     book.campaign.limits = book.campaign.limits.clone().clamp();
     // Sending never resumes by itself after a restart.
     if matches!(book.campaign.phase, Phase::Trial | Phase::Running) {
@@ -1267,7 +1283,10 @@ fn human(secs: u64) -> String {
     } else if secs < 3600 {
         format!("{} мин", secs.div_ceil(60))
     } else {
-        format!("{} ч {} мин", secs / 3600, secs % 3600 / 60)
+        match secs % 3600 / 60 {
+            0 => format!("{} ч", secs / 3600),
+            m => format!("{} ч {m} мин", secs / 3600),
+        }
     }
 }
 
@@ -1369,7 +1388,7 @@ mod tests {
         );
         for _ in 0..50 {
             let p = pause_secs(&Limits::default());
-            assert!((60..=180).contains(&p));
+            assert!((2100..=3600).contains(&p));
         }
     }
 
