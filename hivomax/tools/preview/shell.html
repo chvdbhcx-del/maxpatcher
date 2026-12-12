@@ -9,7 +9,12 @@
 const pane = document.getElementById('pane');
 function sync(s) {
   const want = s.panel_open ? '/ui/settings.html' : s.active ? '/ui/demo.html#' + s.active : 'about:blank';
-  if (pane.dataset.src !== want) { pane.dataset.src = want; pane.src = want; }
+  if (pane.dataset.src !== want) {
+    pane.dataset.src = want;
+    // an intent from the rail (remove / install / message) rides on the panel's URL, as in main.rs
+    const i = window.__HV.intent; window.__HV.intent = null;
+    pane.src = i && s.panel_open ? want + '#intent=' + encodeURIComponent(i) : want;
+  }
   document.title = (() => { const n = s.accounts.reduce((t, a) => t + a.unread, 0); return n ? `(${n}) Hivo Max` : 'Hivo Max'; })();
 }
 window.__HV.onchange = sync; sync(window.__HV.state);

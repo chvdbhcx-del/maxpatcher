@@ -20,7 +20,13 @@ function render() {
   if (shown && shown.id === a.id && !busy) { more(); return; }
   shown = a;
   busy = false;
-  $('ask').classList.remove('done');
+  const card = $('ask');
+  if (card.classList.contains('leaving')) {
+    // the next request in the queue: the card comes back in
+    card.classList.remove('leaving');
+    card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
+  }
+  card.classList.remove('done');
   const av = $('av');
   av.style.setProperty('--c', a.color || '#707579');
   av.textContent = hvInitials(a.name || '?');
@@ -83,6 +89,7 @@ async function answer(allow) {
   busy = true;
   if (a.system) {
     if (allow) invoke('privacy_open', { device: a.device, sound: !!a.busy }).catch(() => {});
+    await hvLeave($('ask'), 'leaving', 200);
     try { await invoke('ask_answer', { id: a.id, allow: false, remember: false }); } catch (_) {}
     return;
   }
@@ -93,7 +100,9 @@ async function answer(allow) {
     $('rememberRow').hidden = true;
     await new Promise((r) => setTimeout(r, 1800));
   }
-  try { await invoke('ask_answer', { id: a.id, allow, remember: a.blocked || $('remember').checked }); } catch (_) {}
+  const remember = a.blocked || $('remember').checked;
+  await hvLeave($('ask'), 'leaving', 200);
+  try { await invoke('ask_answer', { id: a.id, allow, remember }); } catch (_) {}
 }
 
 $('allow').addEventListener('click', () => answer(true));
