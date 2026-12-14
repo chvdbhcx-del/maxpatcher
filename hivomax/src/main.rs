@@ -15,10 +15,12 @@
 // sharing are allowed, refused or asked per account; Hivo Max shows its own prompt above the page
 // (the `ask` webview) and Settings → «Звонки и микрофон» says where to switch them on.
 //
-// WireGuard (wg.rs): an account can have a WireGuard config of its own. Its tunnel runs inside the
-// app (user space, no driver, no admin rights) behind a local SOCKS5 port, and the account gets a
-// WebView2 browser of its own whose only way out is that port (a proxy is set for a whole browser,
-// so it cannot share the browser of the other accounts). Its profile moves there with the sign-in.
+// Network (net.rs, wg.rs): the whole app and, if needed, each account separately goes online
+// straight, through a proxy (SOCKS5 / HTTP, with a login) or through WireGuard (a tunnel inside the
+// app: no driver, no admin rights). A proxied browser only knows a local SOCKS5 port of ours. A proxy
+// is set for a whole WebView2 browser, so an account with a setting of its own gets a browser of its
+// own; its profile moves there with the sign-in. Calls go through the proxy too: WebRTC may only use
+// the proxy (TURN over TCP, which Max offers), and WebTransport is off in proxied pages.
 //
 // Sleep mode (as in Hivogram, docs/ARCHITECTURE.md «Спящий режим»): only the active account, the
 // last few used ones and accounts marked «Не усыплять» stay loaded; the rest are unloaded
@@ -29,11 +31,13 @@
 mod broadcast;
 mod guard;
 mod media;
+mod net;
 mod update;
 mod wg;
 
 use guard::FilesMode;
 use media::{Access, Ask, Device, Media};
+use net::Net;
 
 use std::{
     collections::HashMap,
@@ -107,14 +111,17 @@ struct Account {
     /// Microphone, camera and screen sharing for calls.
     #[serde(default)]
     media: Media,
-    /// WireGuard config (wg-quick `.conf` text): the account goes online only through this tunnel
-    /// (wg.rs). Never sent to our pages, only its summary.
+    /// Its own network (proxy, WireGuard, or straight while the app uses a proxy); `None` = as the
+    /// app. Never sent to our pages as it is (passwords, keys), only `net::View`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    wg: Option<String>,
-    /// Its data is in a WebView2 browser of its own (`wg_root`), as a tunnel needs; else in the
-    /// shared one. Differs from `wg.is_some()` until the profile has moved (place_profile).
-    #[serde(default)]
-    wg_home: bool,
+    net: Option<Net>,
+    /// Its data is in a WebView2 browser of its own (`own_root`); else in the shared one. Differs
+    /// from `wants_own` until the profile has moved (place_profile).
+    #[serde(default, alias = "wg_home")]
+    own_home: bool,
+    /// A WireGuard config from the first test build: becomes `net`.
+    #[serde(default, rename = "wg", skip_serializing)]
+    legacy_wg: Option<String>,
 }
 
 /// Settings shared by all accounts.
@@ -133,6 +140,9 @@ struct Settings {
     zoom: u32,
     notifications: bool,
     autostart: bool,
+    /// With a proxy or WireGuard, calls go straight (the computer's IP) instead of only through the
+    /// proxy. For when calls through the proxy do not connect. Applies after a restart.
+    calls_direct: bool,
 }
 
 impl Default for Settings {
@@ -146,6 +156,7 @@ impl Default for Settings {
             zoom: 100,
             notifications: true,
             autostart: false,
+            calls_direct: false,
         }
     }
 }
@@ -169,6 +180,10 @@ struct Store {
     /// 1 = microphone / camera defaults moved from «Спрашивать» to «Разрешить» (0.1.5).
     #[serde(default)]
     media_v: u32,
+    /// The network of the whole app (`None` = straight). Accounts without a setting of their own
+    /// follow it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    net: Option<Net>,
 }
 
 /// What only lives while the app runs.
@@ -208,9 +223,19 @@ struct State {
     ask_seq: AtomicU64,
     /// Рассылка по базе (broadcast.rs).
     broadcast: broadcast::Engine,
-    /// WireGuard switched on or off, but WebView2 still holds the account's profile: it moves at the
-    /// next start of the app.
-    wg_restart: Mutex<std::collections::HashSet<String>>,
+    /// The network changed, but WebView2 still holds the account's profile: it moves at the next
+    /// start of the app.
+    net_restart: Mutex<std::collections::HashSet<String>>,
+    /// Fixed for the run: the shared browser goes through `net::APP_LANE` (the app had a proxy or
+    /// WireGuard when it started), and how its calls go.
+    root: Mutex<Root>,
+}
+
+#[derive(Default, Clone, Copy)]
+struct Root {
+    /// the local port of the shared browser's proxy, if it has one
+    port: Option<u16>,
+    calls_direct: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -226,12 +251,14 @@ struct AccountView {
     media: Media,
     /// Sound is playing (a call in progress).
     audio: bool,
-    /// WireGuard: server and address (never the keys).
-    wg: Option<wg::Summary>,
-    /// The profile still has to move for the WireGuard change: the account stays closed till then.
-    wg_waiting: bool,
+    /// Its own network setting (`None` = as the app), without passwords or keys.
+    net: Option<net::View>,
+    /// What it uses now.
+    net_now: net::View,
+    /// The profile still has to move for a network change: the account stays closed till then.
+    net_waiting: bool,
     /// ...and it can only move after a restart of Hivo Max.
-    wg_restart: bool,
+    net_restart: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -244,6 +271,10 @@ struct Snapshot {
     panel_broadcast: bool,
     /// A broadcast is sending (trial or full run).
     broadcasting: bool,
+    /// The network of the whole app.
+    app_net: net::View,
+    /// How calls go in this run (the setting applies after a restart).
+    calls_direct_now: bool,
     version: String,
     build: u64,
 }
@@ -286,16 +317,66 @@ fn profile_dir<R: Runtime>(app: &AppHandle<R>, id: &str) -> PathBuf {
         .join(id)
 }
 
-/// WireGuard accounts (Windows): a WebView2 browser of their own, since a proxy is set for a whole
-/// browser. The account's named profile lives inside it, `EBWebView/WV2Profile_<id>`.
+/// Accounts with a network of their own (Windows): a WebView2 browser of their own, since a proxy
+/// is set for a whole browser. The account's named profile lives inside it,
+/// `EBWebView/WV2Profile_<id>`.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn wg_root<R: Runtime>(app: &AppHandle<R>, id: &str) -> PathBuf {
-    app.path()
+fn own_root<R: Runtime>(app: &AppHandle<R>, id: &str) -> PathBuf {
+    let base = app
+        .path()
         .app_local_data_dir()
-        .expect("no app local data dir")
-        .join("wg")
-        .join(id)
+        .expect("no app local data dir");
+    let dir = base.join("net").join(id);
+    // the first test build kept them in wg\<id>
+    let old = base.join("wg").join(id);
+    if !dir.exists() && old.exists() {
+        let _ = std::fs::create_dir_all(base.join("net"));
+        let _ = std::fs::rename(&old, &dir);
+    }
+    dir
 }
+
+/// What the account uses now: its own setting, else the app's.
+fn effective(store: &Store, a: &Account) -> Net {
+    a.net
+        .clone()
+        .or_else(|| store.net.clone())
+        .unwrap_or(Net::Direct)
+}
+
+/// Whether the account needs a browser of its own. The shared browser goes through the app's lane
+/// when the app started with a proxy, else straight: an account that differs from that has its own.
+fn wants_own(store: &Store, a: &Account, root: Root) -> bool {
+    if root.port.is_some() {
+        a.net.is_some()
+    } else {
+        !effective(store, a).is_direct()
+    }
+}
+
+fn root<R: Runtime>(app: &AppHandle<R>) -> Root {
+    *app.state::<State>().root.lock().unwrap()
+}
+
+/// WebView2's arguments for a browser: wry's own, and for a proxied one its local port and calls
+/// only through the proxy (TURN over TCP), unless the user let calls go straight.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn browser_args(port: Option<u16>, calls_direct: bool) -> String {
+    let mut a = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    if let Some(port) = port {
+        a.push_str(&format!(" --proxy-server=socks5://127.0.0.1:{port}"));
+        a.push_str(if calls_direct {
+            " --force-webrtc-ip-handling-policy=default_public_interface_only"
+        } else {
+            " --force-webrtc-ip-handling-policy=disable_non_proxied_udp"
+        });
+    }
+    a
+}
+
+/// In a proxied page: Max's call signalling would use WebTransport (QUIC over UDP), which no proxy
+/// carries. Without it Max uses its WebSocket, which goes through the proxy.
+const NO_WEBTRANSPORT: &str = "try{Object.defineProperty(window,'WebTransport',{value:undefined,writable:false,configurable:false})}catch(e){}";
 
 /// Moves a named profile from one WebView2 data directory to another (same disk: a rename). With
 /// `with_key` the target also gets the source's «Local State», which holds the key the saved
@@ -328,22 +409,23 @@ fn move_profile(
     std::fs::rename(&src, &dst)
 }
 
-/// Brings the account's data to where its WireGuard setting wants it: the shared browser, or a
+/// Brings the account's data to where its network setting wants it: the shared browser, or a
 /// browser of its own. Only while the account has no webview. True when the data is in place.
 #[cfg(windows)]
 fn place_profile<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
+    let root = root(app);
     let (want, home) = {
         let state = app.state::<State>();
         let store = state.store.lock().unwrap();
         match store.accounts.iter().find(|a| a.id == id) {
-            Some(a) => (a.wg.is_some(), a.wg_home),
+            Some(a) => (wants_own(&store, a, root), a.own_home),
             None => return false,
         }
     };
     if want == home {
         return true;
     }
-    let own = wg_root(app, id);
+    let own = own_root(app, id);
     let moved = if want {
         move_profile(&webview_root(app), &own, id, true)
     } else {
@@ -352,13 +434,13 @@ fn place_profile<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
         })
     };
     if let Err(e) = &moved {
-        eprintln!("wireguard: profile of {id} not moved yet: {e}");
+        eprintln!("network: profile of {id} not moved yet: {e}");
         return false;
     }
     let state = app.state::<State>();
     let mut store = state.store.lock().unwrap();
     if let Some(a) = store.accounts.iter_mut().find(|a| a.id == id) {
-        a.wg_home = want;
+        a.own_home = want;
     }
     save_store(app, &store);
     true
@@ -378,7 +460,14 @@ fn load_store<R: Runtime>(app: &AppHandle<R>) -> Store {
         .or_else(|| read(&path.with_extension("json.bak")))
         .unwrap_or_default();
     store.settings = store.settings.clone().clamp();
-    if migrate_media(&mut store) {
+    let mut changed = migrate_media(&mut store);
+    for a in &mut store.accounts {
+        if let Some(conf) = a.legacy_wg.take() {
+            a.net.get_or_insert(Net::Wg { conf });
+            changed = true;
+        }
+    }
+    if changed {
         save_store(app, &store);
     }
     store
@@ -638,10 +727,14 @@ fn local_page<R: Runtime>(app: &AppHandle<R>, label: &str, page: &str) -> Webvie
             PermissionKind::Microphone | PermissionKind::Camera => PermissionResponse::Deny,
             _ => PermissionResponse::Default,
         });
-    // Same WebView2 environment as the accounts (WireGuard accounts have browsers of their own).
+    // Same WebView2 environment (and so the same arguments) as the accounts that follow the app's
+    // network; accounts with a network of their own have browsers of their own.
     #[cfg(windows)]
     {
-        b = b.data_directory(webview_root(app));
+        let root = root(app);
+        b = b
+            .data_directory(webview_root(app))
+            .additional_browser_args(&browser_args(root.port, root.calls_direct));
     }
     #[cfg(not(windows))]
     let _ = app;
@@ -951,32 +1044,35 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
     let Some(window) = app.get_window("main") else {
         return;
     };
-    // WireGuard: the account goes online only through its tunnel. If the tunnel cannot start or
-    // its profile cannot move yet, it stays closed rather than going online without it.
-    let wg_text = app
-        .state::<State>()
-        .store
-        .lock()
-        .unwrap()
-        .accounts
-        .iter()
-        .find(|a| a.id == id)
-        .and_then(|a| a.wg.clone());
+    // A proxy or WireGuard: the account goes online only through it. If it cannot start or the
+    // profile cannot move yet, the account stays closed rather than going online without it.
+    let root = root(app);
+    let (eff, own) = {
+        let state = app.state::<State>();
+        let store = state.store.lock().unwrap();
+        match store.accounts.iter().find(|a| a.id == id) {
+            Some(a) => (effective(&store, a), wants_own(&store, a, root)),
+            None => return,
+        }
+    };
     if !place_profile(app, id) {
         return;
     }
-    let wg_port = match wg_text.as_deref().filter(|_| !demo()) {
-        Some(text) => match wg::parse(text)
-            .and_then(|c| wg::ensure(tauri::async_runtime::handle().inner(), id, &c))
-        {
+    let rt = tauri::async_runtime::handle();
+    // its own lane (Windows: when it has a browser of its own; elsewhere every account has one)
+    let own_lane = if cfg!(windows) { own } else { !eff.is_direct() };
+    let lane_port = if own_lane && !demo() {
+        match net::set_lane(rt.inner(), id, Some(&eff)) {
             Ok(port) => Some(port),
             Err(e) => {
-                eprintln!("wireguard: {id}: {e}");
+                eprintln!("network: {id}: {e}");
                 return;
             }
-        },
-        None => None,
+        }
+    } else {
+        None
     };
+    let proxied = lane_port.is_some() || (cfg!(windows) && !own && root.port.is_some());
     let url = account_url(app, id);
     let settings = settings(app);
     let media = account_media(app, id);
@@ -984,6 +1080,7 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
         .initialization_script_for_all_frames(guard::init_script(settings.files, &media))
         // Smooth transitions for what Max shows without one (ui/motion.js); top frame only.
         .initialization_script(MOTION_SCRIPT)
+        .initialization_script_for_all_frames(if proxied { NO_WEBTRANSPORT } else { "" })
         .on_permission_request(|webview, kind| permission(&webview, kind))
         .on_download(|webview, event| match event {
             DownloadEvent::Requested { destination, .. } => {
@@ -1044,29 +1141,26 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
 
     #[cfg(windows)]
     {
-        if let Some(port) = wg_port {
-            // A browser of its own, whose only way out is the account's tunnel. WebRTC (calls)
-            // cannot go through a proxy: calls go straight to Max's call server over the main
-            // network, without the computer's local addresses (as in Hovi Space).
-            builder = builder
-                .data_directory(wg_root(app, id))
-                .additional_browser_args(&format!(
-                    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
-                 --proxy-server=socks5://127.0.0.1:{port} \
-                 --force-webrtc-ip-handling-policy=default_public_interface_only"
-                ));
+        builder = if own {
+            // a browser of its own, whose only way out is the account's lane
+            let calls_direct = settings.calls_direct || eff.is_direct();
+            builder
+                .data_directory(own_root(app, id))
+                .additional_browser_args(&browser_args(lane_port, calls_direct))
         } else {
-            builder = builder.data_directory(webview_root(app));
-        }
+            builder
+                .data_directory(webview_root(app))
+                .additional_browser_args(&browser_args(root.port, root.calls_direct))
+        };
         if let Some(bytes) = id_bytes(id) {
             builder = builder.profile_identifier(bytes);
         }
     }
     #[cfg(not(windows))]
     {
-        let _ = webview_root(app);
+        let _ = (webview_root(app), own);
         builder = builder.data_directory(profile_dir(app, id));
-        if let Some(port) = wg_port {
+        if let Some(port) = lane_port {
             if let Ok(url) = format!("socks5://127.0.0.1:{port}").parse() {
                 builder = builder.proxy_url(url);
             }
@@ -1525,7 +1619,8 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
     let pending = state.update.lock().unwrap().clone();
     let panel_open = *state.panel_open.lock().unwrap();
     let panel_broadcast = *state.panel_broadcast.lock().unwrap();
-    let wg_restart = state.wg_restart.lock().unwrap().clone();
+    let net_restart = state.net_restart.lock().unwrap().clone();
+    let root = *state.root.lock().unwrap();
     let now = Instant::now();
     Snapshot {
         accounts: store
@@ -1544,13 +1639,10 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
                     checked_at: l.and_then(|l| l.checked_at),
                     media: a.media,
                     audio: l.is_some_and(|l| l.audio && !l.asleep),
-                    wg: a
-                        .wg
-                        .as_deref()
-                        .and_then(|t| wg::parse(t).ok())
-                        .map(|c| c.summary()),
-                    wg_waiting: cfg!(windows) && a.wg.is_some() != a.wg_home,
-                    wg_restart: wg_restart.contains(&a.id),
+                    net: a.net.as_ref().map(Net::view),
+                    net_now: effective(&store, a).view(),
+                    net_waiting: cfg!(windows) && wants_own(&store, a, root) != a.own_home,
+                    net_restart: net_restart.contains(&a.id),
                 }
             })
             .collect(),
@@ -1560,6 +1652,8 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
         panel_open,
         panel_broadcast,
         broadcasting,
+        app_net: store.net.clone().unwrap_or(Net::Direct).view(),
+        calls_direct_now: root.calls_direct,
         version: update::current_version().to_string(),
         build: update::current_build(),
     }
@@ -1618,9 +1712,20 @@ fn select<R: Runtime>(app: &AppHandle<R>, id: &str) {
     notify_changed(app);
 }
 
+/// Adds an account. `net`: its network before the first sign-in (`None` = as the app); `name`: what
+/// to call it.
 #[tauri::command(async)]
-fn account_add<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<String, String> {
+fn account_add<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    net: Option<Net>,
+    name: Option<String>,
+) -> Result<String, String> {
     from_ui(&webview)?;
+    let net = net.map(Net::normalized).transpose()?;
+    let name: Option<String> = name
+        .map(|n| n.trim().chars().take(40).collect())
+        .filter(|n: &String| !n.is_empty());
     let state = app.state::<State>();
     let id = {
         let mut store = state.store.lock().unwrap();
@@ -1631,12 +1736,13 @@ fn account_add<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<Str
         let n = store.accounts.len();
         store.accounts.push(Account {
             id: id.clone(),
-            name: format!("Аккаунт {}", n + 1),
+            name: name.unwrap_or_else(|| format!("Аккаунт {}", n + 1)),
             color: COLORS[n % COLORS.len()].to_string(),
             keep_awake: false,
             media: Media::default(),
-            wg: None,
-            wg_home: false,
+            net,
+            own_home: false,
+            legacy_wg: None,
         });
         save_store(&app, &store);
         id
@@ -1755,57 +1861,93 @@ fn reload<R: Runtime>(app: &AppHandle<R>, id: &str) {
     }
 }
 
-/// Sets or removes the account's WireGuard config (`None` = straight to the network again).
+/// Sets the network of an account (`id`), or of the whole app (`id` = None). `net` = None: the
+/// account follows the app again / the app goes straight.
 #[tauri::command(async)]
-fn account_wg<R: Runtime>(
+fn net_set<R: Runtime>(
     webview: Webview<R>,
     app: AppHandle<R>,
-    id: String,
-    config: Option<String>,
+    id: Option<String>,
+    net: Option<Net>,
 ) -> Result<(), String> {
     from_ui(&webview)?;
-    let config = config
-        .map(|c| c.trim().to_string())
-        .filter(|c| !c.is_empty());
-    if let Some(c) = &config {
-        wg::parse(c)?;
-    }
-    {
+    let net = net.map(Net::normalized).transpose()?;
+    let touched: Vec<String> = {
         let state = app.state::<State>();
         let mut store = state.store.lock().unwrap();
-        let Some(a) = store.accounts.iter_mut().find(|a| a.id == id) else {
-            return Err("unknown account".into());
+        let touched = match &id {
+            Some(id) => {
+                let Some(a) = store.accounts.iter_mut().find(|a| &a.id == id) else {
+                    return Err("unknown account".into());
+                };
+                if a.net == net {
+                    return Ok(());
+                }
+                a.net = net;
+                vec![id.clone()]
+            }
+            None => {
+                let net = net.filter(|n| !n.is_direct());
+                if store.net == net {
+                    return Ok(());
+                }
+                store.net = net;
+                store
+                    .accounts
+                    .iter()
+                    .filter(|a| a.net.is_none())
+                    .map(|a| a.id.clone())
+                    .collect()
+            }
         };
-        if a.wg == config {
-            return Ok(());
-        }
-        a.wg = config;
         save_store(&app, &store);
+        touched
+    };
+    if id.is_none() {
+        // the shared browser's lane follows the app at once
+        if root(&app).port.is_some() {
+            let app_net = app
+                .state::<State>()
+                .store
+                .lock()
+                .unwrap()
+                .net
+                .clone()
+                .unwrap_or(Net::Direct);
+            net::set_lane(
+                tauri::async_runtime::handle().inner(),
+                net::APP_LANE,
+                Some(&app_net),
+            )?;
+        }
     }
-    apply_wg(&app, &id);
+    for id in &touched {
+        apply_net(&app, id);
+    }
     notify_changed(&app);
     Ok(())
 }
 
-/// Puts a changed WireGuard setting into effect. Another server for an account that already has a
-/// tunnel: the tunnel is swapped and the page reloads. WireGuard on or off: the account's browser
-/// changes, so its page closes, its profile moves, and it opens again.
-fn apply_wg<R: Runtime>(app: &AppHandle<R>, id: &str) {
-    let (text, home) = {
+/// Puts a changed network into effect for one account. Its own browser stays: only what is behind
+/// its lane changes, and the page reloads. Its browser changes (own ↔ shared): the page closes, the
+/// profile moves, and it opens again.
+fn apply_net<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    let root = root(app);
+    let (eff, want, home) = {
         let state = app.state::<State>();
         let store = state.store.lock().unwrap();
         match store.accounts.iter().find(|a| a.id == id) {
-            Some(a) => (a.wg.clone(), a.wg_home),
+            Some(a) => (effective(&store, a), wants_own(&store, a, root), a.own_home),
             None => return,
         }
     };
-    let config = text.as_deref().and_then(|t| wg::parse(t).ok());
-    // the account's own browser already goes through its local port: only the tunnel behind it changes
-    if let Some(c) = config.as_ref().filter(|_| cfg!(windows) && home) {
-        if wg::ensure(tauri::async_runtime::handle().inner(), id, c).is_ok() {
-            reload(app, id);
-            return;
+    let rt = tauri::async_runtime::handle();
+    if cfg!(windows) && want == home {
+        if want {
+            let _ = net::set_lane(rt.inner(), id, Some(&eff));
         }
+        reload(app, id);
+        return;
     }
     asks_drop_account(app, id);
     let had = match app.get_webview(&label_of(id)) {
@@ -1815,9 +1957,8 @@ fn apply_wg<R: Runtime>(app: &AppHandle<R>, id: &str) {
         }
         None => false,
     };
-    if config.is_none() {
-        wg::stop(id);
-    }
+    // the old lane closes: nothing can go out through it any more
+    let _ = net::set_lane(rt.inner(), id, None);
     let app = app.clone();
     let id = id.to_string();
     std::thread::spawn(move || {
@@ -1832,7 +1973,7 @@ fn apply_wg<R: Runtime>(app: &AppHandle<R>, id: &str) {
         }
         {
             let state = app.state::<State>();
-            let mut restart = state.wg_restart.lock().unwrap();
+            let mut restart = state.net_restart.lock().unwrap();
             if placed {
                 restart.remove(&id);
             } else {
@@ -1854,28 +1995,29 @@ fn apply_wg<R: Runtime>(app: &AppHandle<R>, id: &str) {
     });
 }
 
-/// Tries a WireGuard config before it is saved: milliseconds to open web.max.ru through it.
+/// Tries a network setting before it is saved: milliseconds to open web.max.ru through it.
 #[tauri::command]
-async fn wg_check<R: Runtime>(webview: Webview<R>, config: String) -> Result<u64, String> {
+async fn net_check<R: Runtime>(webview: Webview<R>, net: Net) -> Result<u64, String> {
     from_ui(&webview)?;
-    let config = wg::parse(config.trim())?;
-    wg::check(config).await
+    net::check(net).await
 }
 
-/// Tunnel state of every WireGuard account (the settings page asks while it is open).
+/// Tunnel state of WireGuard lanes: accounts by id, the shared browser as `app`.
 #[tauri::command(async)]
-fn wg_status<R: Runtime>(
+fn net_status<R: Runtime>(
     webview: Webview<R>,
     app: AppHandle<R>,
 ) -> Result<HashMap<String, wg::Status>, String> {
     from_ui(&webview)?;
-    let state = app.state::<State>();
-    let store = state.store.lock().unwrap();
-    Ok(store
-        .accounts
-        .iter()
-        .filter(|a| a.wg.is_some())
-        .map(|a| (a.id.clone(), wg::status(&a.id)))
+    let ids: Vec<String> = {
+        let state = app.state::<State>();
+        let store = state.store.lock().unwrap();
+        store.accounts.iter().map(|a| a.id.clone()).collect()
+    };
+    Ok(ids
+        .into_iter()
+        .chain([net::APP_LANE.to_string()])
+        .filter_map(|lane| net::lane_status(&lane).map(|s| (lane, s)))
         .collect())
 }
 
@@ -1927,11 +2069,11 @@ async fn account_remove<R: Runtime>(
         let _ = w.clear_all_browsing_data();
         let _ = w.close();
     }
-    wg::stop(&id);
+    let _ = net::set_lane(tauri::async_runtime::handle().inner(), &id, None);
     #[cfg(windows)]
     {
-        // a WireGuard account's own browser: its folder goes once the browser has closed
-        let own = wg_root(&app, &id);
+        // an account's own browser: its folder goes once the browser has closed
+        let own = own_root(&app, &id);
         if own.exists() {
             std::thread::spawn(move || {
                 for _ in 0..60 {
@@ -2109,6 +2251,7 @@ fn panel_open<R: Runtime>(
     from_ui(&webview)?;
     if let Some(i) = &intent {
         let ok = i == "install"
+            || i == "add"
             || i.starts_with("notice:")
             || i.starts_with("error:")
             || i.strip_prefix("remove:")
@@ -2476,6 +2619,20 @@ pub fn main() {
                     (a.id.clone(), !awake)
                 })
                 .collect();
+            // The shared browser's network is fixed for this run: through the app's lane if the
+            // app has a proxy or WireGuard now (if that cannot start, the lane refuses: nothing goes
+            // out straight), else straight.
+            let calls_direct = store.settings.calls_direct;
+            let port = match store.net.clone().filter(|n| !n.is_direct() && !demo()) {
+                Some(n) => {
+                    let rt = tauri::async_runtime::handle();
+                    net::set_lane(rt.inner(), net::APP_LANE, Some(&n))
+                        .or_else(|_| net::set_lane(rt.inner(), net::APP_LANE, None))
+                        .ok()
+                }
+                None => None,
+            };
+            *handle.state::<State>().root.lock().unwrap() = Root { port, calls_direct };
             *handle.state::<State>().store.lock().unwrap() = store;
             broadcast::load(&handle);
             broadcast::spawn(&handle);
@@ -2565,9 +2722,9 @@ pub fn main() {
             account_update,
             account_reload,
             account_move,
-            account_wg,
-            wg_check,
-            wg_status,
+            net_set,
+            net_check,
+            net_status,
             account_remove,
             account_menu,
             panel_open,
@@ -2605,8 +2762,9 @@ mod tests {
             color: "#000000".into(),
             keep_awake: keep,
             media: Media::default(),
-            wg: None,
-            wg_home: false,
+            net: None,
+            own_home: false,
+            legacy_wg: None,
         }
     }
 
@@ -2642,16 +2800,49 @@ mod tests {
     }
 
     #[test]
-    fn wireguard_config_stays_out_of_old_files() {
+    fn network_setting_and_old_files() {
         let mut a = acc("x", false);
         let plain = serde_json::to_string(&a).unwrap();
-        assert!(!plain.contains("\"wg\":"), "{plain}");
-        a.wg = Some("[Interface]".into());
+        assert!(!plain.contains("\"net\":"), "{plain}");
+        a.net = Some(Net::Proxy {
+            url: "socks5://1.2.3.4:1080".into(),
+        });
         let back: Account = serde_json::from_str(&serde_json::to_string(&a).unwrap()).unwrap();
-        assert_eq!(back.wg.as_deref(), Some("[Interface]"));
-        let old: Account =
-            serde_json::from_str(r##"{"id":"x","name":"x","color":"#000000"}"##).unwrap();
-        assert!(old.wg.is_none() && !old.wg_home);
+        assert_eq!(back.net, a.net);
+        // the first test build: "wg" text and "wg_home"
+        let old: Account = serde_json::from_str(
+            r##"{"id":"x","name":"x","color":"#000000","wg":"[Interface]","wg_home":true}"##,
+        )
+        .unwrap();
+        assert_eq!(old.legacy_wg.as_deref(), Some("[Interface]"));
+        assert!(old.own_home);
+        assert!(!serde_json::to_string(&old).unwrap().contains("\"wg\""));
+    }
+
+    #[test]
+    fn which_browser_an_account_needs() {
+        let proxy = Net::Proxy {
+            url: "socks5://1.2.3.4:1080".into(),
+        };
+        let mut store = Store::default();
+        let mut a = acc("x", false);
+        let plain = Root::default();
+        let proxied = Root {
+            port: Some(1),
+            calls_direct: false,
+        };
+        assert!(!wants_own(&store, &a, plain));
+        // the app gets a proxy during the run: accounts that follow it need a browser of their own
+        store.net = Some(proxy.clone());
+        assert!(wants_own(&store, &a, plain));
+        // ...after a restart the shared browser has it
+        assert!(!wants_own(&store, &a, proxied));
+        a.net = Some(Net::Direct);
+        assert!(wants_own(&store, &a, proxied));
+        assert!(!wants_own(&store, &a, plain));
+        assert!(effective(&store, &a).is_direct());
+        assert!(browser_args(Some(7), false).contains("disable_non_proxied_udp"));
+        assert!(!browser_args(None, false).contains("proxy"));
     }
 
     fn live(asleep: bool, used_ago: u64, now: Instant) -> Live {
@@ -2683,6 +2874,7 @@ mod tests {
                 ..Settings::default()
             },
             media_v: 1,
+            net: None,
         };
         let mut l = HashMap::new();
         l.insert("a".to_string(), live(false, 5000, now));

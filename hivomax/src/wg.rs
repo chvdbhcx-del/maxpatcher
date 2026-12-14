@@ -19,7 +19,7 @@
 use std::{
     collections::{HashMap, VecDeque},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -36,8 +36,7 @@ use smoltcp::{
     wire::{DnsQueryType, HardwareAddress, IpAddress, IpCidr},
 };
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::{TcpListener, TcpStream, UdpSocket},
+    net::UdpSocket,
     sync::{mpsc, oneshot, Notify},
 };
 
@@ -48,11 +47,11 @@ const FALLBACK_DNS: Ipv4Addr = Ipv4Addr::new(1, 1, 1, 1);
 const TCP_RX: usize = 256 * 1024;
 const TCP_TX: usize = 128 * 1024;
 /// A TCP connection that is not open by then fails.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
-const DNS_TIMEOUT: Duration = Duration::from_secs(8);
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+pub(crate) const DNS_TIMEOUT: Duration = Duration::from_secs(8);
 /// boringtun's timers (handshake retries, keepalive) want a tick about this often.
 const TIMER_TICK: Duration = Duration::from_millis(250);
-const CHUNK: usize = 16 * 1024;
+pub(crate) const CHUNK: usize = 16 * 1024;
 
 // ---------- config ----------
 
@@ -287,7 +286,7 @@ impl Device for Pipe {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Fail {
+pub(crate) enum Fail {
     /// the name did not resolve inside the tunnel
     Dns,
     /// no answer / refused / no route
@@ -296,14 +295,14 @@ pub enum Fail {
     Down,
 }
 
-enum Target {
+pub(crate) enum Target {
     Ip(IpAddr),
     Host(String),
 }
 
-struct Opened {
-    to_net: mpsc::Sender<Vec<u8>>,
-    from_net: mpsc::Receiver<Vec<u8>>,
+pub(crate) struct Opened {
+    pub(crate) to_net: mpsc::Sender<Vec<u8>>,
+    pub(crate) from_net: mpsc::Receiver<Vec<u8>>,
 }
 
 struct Connect {
@@ -335,16 +334,16 @@ struct Lookup {
 
 /// A running tunnel: send it connections, drop it (or `stop`) to end it.
 #[derive(Clone)]
-struct Stack {
+pub(crate) struct Stack {
     cmd: mpsc::Sender<Connect>,
     stop: Arc<Notify>,
-    status: Arc<Mutex<Status>>,
+    pub(crate) status: Arc<Mutex<Status>>,
     /// connections nudge the stack through this when they have data or room again
-    wake: Arc<Notify>,
+    pub(crate) wake: Arc<Notify>,
 }
 
 impl Stack {
-    fn start(rt: &tokio::runtime::Handle, cfg: Config) -> Stack {
+    pub(crate) fn start(rt: &tokio::runtime::Handle, cfg: Config) -> Stack {
         let (tx, rx) = mpsc::channel(64);
         let stop = Arc::new(Notify::new());
         let status = Arc::new(Mutex::new(Status {
@@ -368,7 +367,7 @@ impl Stack {
         }
     }
 
-    async fn open(&self, target: Target, port: u16) -> Result<Opened, Fail> {
+    pub(crate) async fn open(&self, target: Target, port: u16) -> Result<Opened, Fail> {
         let (reply, rx) = oneshot::channel();
         self.cmd
             .send(Connect {
@@ -381,7 +380,7 @@ impl Stack {
         rx.await.unwrap_or(Err(Fail::Down))
     }
 
-    fn shut(&self) {
+    pub(crate) fn shut(&self) {
         self.stop.notify_one();
         let mut s = self.status.lock().unwrap();
         s.state = State::Off;
@@ -809,216 +808,13 @@ fn service(
     moved
 }
 
-// ---------- SOCKS5 for the browser ----------
-
-async fn socks(mut c: TcpStream, stack: Option<Stack>) {
-    let _ = c.set_nodelay(true);
-    let mut head = [0u8; 2];
-    if c.read_exact(&mut head).await.is_err() || head[0] != 5 {
-        return;
-    }
-    let mut methods = vec![0u8; head[1] as usize];
-    if c.read_exact(&mut methods).await.is_err() || !methods.contains(&0) {
-        let _ = c.write_all(&[5, 0xff]).await;
-        return;
-    }
-    if c.write_all(&[5, 0]).await.is_err() {
-        return;
-    }
-    let mut req = [0u8; 4];
-    if c.read_exact(&mut req).await.is_err() || req[0] != 5 {
-        return;
-    }
-    let target = match req[3] {
-        1 => {
-            let mut a = [0u8; 4];
-            if c.read_exact(&mut a).await.is_err() {
-                return;
-            }
-            Target::Ip(IpAddr::from(a))
-        }
-        4 => {
-            let mut a = [0u8; 16];
-            if c.read_exact(&mut a).await.is_err() {
-                return;
-            }
-            Target::Ip(IpAddr::from(a))
-        }
-        3 => {
-            let mut n = [0u8; 1];
-            if c.read_exact(&mut n).await.is_err() {
-                return;
-            }
-            let mut name = vec![0u8; n[0] as usize];
-            if c.read_exact(&mut name).await.is_err() {
-                return;
-            }
-            Target::Host(String::from_utf8_lossy(&name).into_owned())
-        }
-        _ => return,
-    };
-    let mut port = [0u8; 2];
-    if c.read_exact(&mut port).await.is_err() {
-        return;
-    }
-    let port = u16::from_be_bytes(port);
-    // only CONNECT (TCP): the browser needs nothing else
-    if req[1] != 1 {
-        let _ = c.write_all(&[5, 7, 0, 1, 0, 0, 0, 0, 0, 0]).await;
-        return;
-    }
-    let Some(stack) = stack else {
-        let _ = c.write_all(&[5, 1, 0, 1, 0, 0, 0, 0, 0, 0]).await;
-        return;
-    };
-    let opened = tokio::time::timeout(CONNECT_TIMEOUT + DNS_TIMEOUT, stack.open(target, port))
-        .await
-        .unwrap_or(Err(Fail::Connect));
-    let Opened {
-        to_net,
-        mut from_net,
-    } = match opened {
-        Ok(o) => o,
-        Err(f) => {
-            let code = match f {
-                Fail::Dns => 4,
-                Fail::Connect => 5,
-                Fail::Down => 1,
-            };
-            let _ = c.write_all(&[5, code, 0, 1, 0, 0, 0, 0, 0, 0]).await;
-            return;
-        }
-    };
-    if c.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await.is_err() {
-        return;
-    }
-    let wake = stack.wake.clone();
-    let (mut rd, mut wr) = c.into_split();
-    let w1 = wake.clone();
-    let up = async move {
-        let mut buf = vec![0u8; CHUNK];
-        loop {
-            match rd.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    if to_net.send(buf[..n].to_vec()).await.is_err() {
-                        break;
-                    }
-                    w1.notify_one();
-                }
-            }
-        }
-        drop(to_net);
-        w1.notify_one();
-    };
-    let down = async move {
-        while let Some(v) = from_net.recv().await {
-            // room again in the channel: the stack may hand over more
-            wake.notify_one();
-            if wr.write_all(&v).await.is_err() {
-                break;
-            }
-        }
-        let _ = wr.shutdown().await;
-        wake.notify_one();
-    };
-    tokio::join!(up, down);
-}
-
-// ---------- tunnels of the accounts ----------
-
-struct Entry {
-    port: u16,
-    config: Option<Config>,
-    stack: Arc<Mutex<Option<Stack>>>,
-}
-
-fn table() -> &'static Mutex<HashMap<String, Entry>> {
-    static T: OnceLock<Mutex<HashMap<String, Entry>>> = OnceLock::new();
-    T.get_or_init(Default::default)
-}
-
-/// Starts (or keeps, or replaces) the account's tunnel and returns the local SOCKS5 port its browser
-/// uses. The port stays the same for the whole run of the app, whatever the config: the browser takes
-/// its proxy once, when it starts.
-pub fn ensure(rt: &tokio::runtime::Handle, id: &str, cfg: &Config) -> Result<u16, String> {
-    let mut t = table().lock().unwrap();
-    if let Some(e) = t.get_mut(id) {
-        if e.config.as_ref() != Some(cfg) || e.stack.lock().unwrap().is_none() {
-            let mut slot = e.stack.lock().unwrap();
-            if let Some(old) = slot.take() {
-                old.shut();
-            }
-            *slot = Some(Stack::start(rt, cfg.clone()));
-            e.config = Some(cfg.clone());
-        }
-        return Ok(e.port);
-    }
-    let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-        .map_err(|e| format!("Не удалось открыть локальный порт для WireGuard: {e}"))?;
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    let stack = Arc::new(Mutex::new(Some(Stack::start(rt, cfg.clone()))));
-    let slot = stack.clone();
-    rt.spawn(async move {
-        let Ok(listener) = TcpListener::from_std(listener) else {
-            return;
-        };
-        loop {
-            let Ok((c, from)) = listener.accept().await else {
-                continue;
-            };
-            // the port is on 127.0.0.1 only; a connection from elsewhere is not ours
-            if !from.ip().is_loopback() {
-                continue;
-            }
-            let current = slot.lock().unwrap().clone();
-            tokio::spawn(socks(c, current));
-        }
-    });
-    t.insert(
-        id.to_string(),
-        Entry {
-            port,
-            config: Some(cfg.clone()),
-            stack,
-        },
-    );
-    Ok(port)
-}
-
-/// Ends the account's tunnel. Its port stays and refuses every connection.
-pub fn stop(id: &str) {
-    if let Some(e) = table().lock().unwrap().get_mut(id) {
-        if let Some(s) = e.stack.lock().unwrap().take() {
-            s.shut();
-        }
-        e.config = None;
-    }
-}
-
-pub fn status(id: &str) -> Status {
-    table()
-        .lock()
-        .unwrap()
-        .get(id)
-        .and_then(|e| {
-            e.stack
-                .lock()
-                .unwrap()
-                .as_ref()
-                .map(|s| s.status.lock().unwrap().clone())
-        })
-        .unwrap_or_default()
-}
-
 /// Tries a config before it is saved: a tunnel of its own, a connection to web.max.ru through it.
 /// Returns how long the connection took, in milliseconds.
 pub async fn check(cfg: Config) -> Result<u64, String> {
     check_target(cfg, Target::Host(CHECK_HOST.into()), 443).await
 }
 
-async fn check_target(cfg: Config, target: Target, port: u16) -> Result<u64, String> {
+pub(crate) async fn check_target(cfg: Config, target: Target, port: u16) -> Result<u64, String> {
     let stack = Stack::start(&tokio::runtime::Handle::current(), cfg);
     let t0 = Instant::now();
     let res = tokio::time::timeout(Duration::from_secs(15), stack.open(target, port)).await;
@@ -1039,7 +835,7 @@ async fn check_target(cfg: Config, target: Target, port: u16) -> Result<u64, Str
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const CONF: &str = "[Interface]\nPrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=\nAddress = 10.8.0.2/32, fd00::2/128\nDNS = 1.1.1.1, example.lan\nMTU = 1380\n\n[Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\n# comment\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.com:51820\nPersistentKeepalive = 25\n";
@@ -1069,7 +865,10 @@ mod tests {
 
     /// A WireGuard server in the test: boringtun + smoltcp with an echo service on 10.8.0.1:7 and a
     /// DNS server on 10.8.0.1:53 that answers every name with 10.8.0.1.
-    async fn fake_server(server_secret: [u8; 32], client_public: [u8; 32]) -> SocketAddr {
+    pub(crate) async fn fake_server(
+        server_secret: [u8; 32],
+        client_public: [u8; 32],
+    ) -> SocketAddr {
         let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let addr = udp.local_addr().unwrap();
         tokio::spawn(async move {
@@ -1196,14 +995,18 @@ mod tests {
         addr
     }
 
-    fn keypair() -> ([u8; 32], [u8; 32]) {
+    pub(crate) fn keypair() -> ([u8; 32], [u8; 32]) {
         let mut s = [0u8; 32];
         getrandom::getrandom(&mut s).unwrap();
         let p = x25519::PublicKey::from(&x25519::StaticSecret::from(s));
         (s, *p.as_bytes())
     }
 
-    fn conf_for(client_secret: [u8; 32], server_public: [u8; 32], endpoint: SocketAddr) -> Config {
+    pub(crate) fn conf_for(
+        client_secret: [u8; 32],
+        server_public: [u8; 32],
+        endpoint: SocketAddr,
+    ) -> Config {
         let b = base64::engine::general_purpose::STANDARD;
         parse(&format!(
             "[Interface]\nPrivateKey={}\nAddress=10.8.0.2/32\nDNS=10.8.0.1\n[Peer]\nPublicKey={}\nEndpoint={endpoint}\n",
@@ -1211,72 +1014,6 @@ mod tests {
             b.encode(server_public)
         ))
         .unwrap()
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn browser_goes_through_the_tunnel() {
-        let (server_s, server_p) = keypair();
-        let (client_s, client_p) = keypair();
-        let endpoint = fake_server(server_s, client_p).await;
-        let cfg = conf_for(client_s, server_p, endpoint);
-
-        // the check: a connection by name (DNS inside the tunnel) to the echo port
-        let ms = check_target(cfg.clone(), Target::Host("echo.test".into()), 7).await;
-        assert!(ms.is_ok(), "{ms:?}");
-
-        // the browser's way: SOCKS5 on 127.0.0.1, a host name, data both ways, twice in parallel
-        let port = ensure(&tokio::runtime::Handle::current(), "t1", &cfg).unwrap();
-        let mut tasks = Vec::new();
-        for n in 0..2u8 {
-            tasks.push(tokio::spawn(async move {
-                let mut c = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
-                    .await
-                    .unwrap();
-                c.write_all(&[5, 1, 0]).await.unwrap();
-                let mut r = [0u8; 2];
-                c.read_exact(&mut r).await.unwrap();
-                assert_eq!(r, [5, 0]);
-                let host = b"echo.test";
-                let mut req = vec![5, 1, 0, 3, host.len() as u8];
-                req.extend_from_slice(host);
-                req.extend_from_slice(&7u16.to_be_bytes());
-                c.write_all(&req).await.unwrap();
-                let mut rep = [0u8; 10];
-                c.read_exact(&mut rep).await.unwrap();
-                assert_eq!(rep[1], 0, "SOCKS5 reply {rep:?}");
-                // 300 KB: more than one socket buffer, so the flow control is exercised
-                let data: Vec<u8> = (0..300_000u32).map(|i| (i as u8) ^ n).collect();
-                let (mut rd, mut wr) = c.into_split();
-                let send = data.clone();
-                let w = tokio::spawn(async move {
-                    wr.write_all(&send).await.unwrap();
-                    wr
-                });
-                let mut got = vec![0u8; data.len()];
-                rd.read_exact(&mut got).await.unwrap();
-                let _wr = w.await.unwrap();
-                assert!(got == data, "echo differs");
-            }));
-        }
-        for t in tasks {
-            tokio::time::timeout(Duration::from_secs(30), t)
-                .await
-                .unwrap()
-                .unwrap();
-        }
-        assert_eq!(status("t1").state, State::Up);
-
-        // stopped: the port stays but refuses, nothing goes around the tunnel
-        stop("t1");
-        let mut c = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
-            .await
-            .unwrap();
-        c.write_all(&[5, 1, 0, 5, 1, 0, 1, 10, 8, 0, 1, 0, 7])
-            .await
-            .unwrap();
-        let mut rep = [0u8; 12];
-        c.read_exact(&mut rep).await.unwrap();
-        assert_eq!(rep[3], 1, "refused while the tunnel is off: {rep:?}");
     }
 
     #[tokio::test(flavor = "multi_thread")]

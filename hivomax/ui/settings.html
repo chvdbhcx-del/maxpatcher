@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="hivo.css">
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="broadcast.css">
-<link rel="stylesheet" href="wg.css">
+<link rel="stylesheet" href="net.css">
 </head>
 <body>
   <header class="head">
@@ -20,15 +20,19 @@
       <div id="accounts"></div>
       <p class="empty" id="noAcc" hidden>Аккаунтов пока нет. Добавьте первый — откроется вход в Max.</p>
       <button class="row link ripple" id="add"><span class="ic" data-icon="plus"></span>Добавить аккаунт</button>
+      <div class="add-form" id="addForm" hidden></div>
       <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база), вход сохраняется после перезагрузки.<span id="orderHint"> Порядок меняется перетаскиванием в левой полосе или клавишами Alt+↑/↓ на выбранном аккаунте.</span></p>
     </section>
 
-    <section class="card" style="--i:1" id="wg">
-      <h2 data-icon="tunnel">WireGuard для аккаунтов</h2>
-      <p class="hint">Свой конфиг WireGuard на каждый аккаунт: аккаунт выходит в интернет только через свой туннель, со своим IP. Туннель работает внутри Hivo Max: Windows, браузер и другие программы его не видят, права администратора не нужны.</p>
-      <div id="wgList"></div>
-      <p class="empty" id="wgNone" hidden>Сначала добавьте аккаунт.</p>
-      <p class="hint">Если туннель не поднялся, аккаунт остаётся без сети, а не выходит в интернет напрямую. Звонки Max идут мимо туннеля, с IP компьютера: звонки не работают через прокси ни в одном браузере.</p>
+    <section class="card" style="--i:1" id="net">
+      <h2 data-icon="tunnel">Прокси и WireGuard</h2>
+      <p class="hint">Через что аккаунты выходят в интернет: напрямую, через прокси (SOCKS5 или HTTP, с логином) или через WireGuard. Можно задать для всего приложения и отдельно для любого аккаунта, в том числе до входа в Max. Всё работает внутри Hivo Max: Windows и другие программы этого не видят, права администратора не нужны.</p>
+      <div id="netApp"></div>
+      <h3 class="net-sub">Аккаунты</h3>
+      <div id="netList"></div>
+      <p class="empty" id="netNone" hidden>Аккаунтов пока нет.</p>
+      <label class="row sw"><span><b>Звонки напрямую, если через прокси не соединяются</b><small id="callsHint">Обычно выключено: звонки Max идут через тот же прокси или туннель, через сервер звонков Max по TCP, и Max видит IP прокси. Если звонки не соединяются, включите: звонки пойдут напрямую, с IP этого компьютера. Применится после перезапуска Hivo Max.</small></span><input type="checkbox" data-k="calls_direct"><i></i></label>
+      <p class="hint">Если прокси или туннель не работает, аккаунт остаётся без сети, а не выходит в интернет напрямую.</p>
     </section>
 
     <div class="bc" id="broadcast">
@@ -165,6 +169,6 @@
   <script src="icons.js"></script>
   <script src="settings.js"></script>
   <script src="broadcast.js"></script>
-  <script src="wg.js"></script>
+  <script src="net.js"></script>
 </body>
 </html>

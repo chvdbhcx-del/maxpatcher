@@ -75,7 +75,7 @@ function fmtTime(sec) {
 }
 
 function status(a) {
-  const wg = a.wg ? ' · WireGuard' : '';
+  const wg = a.net_now && a.net_now.kind === 'wg' ? ' · WireGuard' : a.net_now && a.net_now.kind === 'proxy' ? ' · прокси' : '';
   if (a.id === snap.active) return '<span class="dot"></span>Открыт сейчас' + wg;
   if (a.checking) return '<span class="dot check"></span>Проверяется…' + wg;
   if (a.asleep) return `<span class="dot sleep"></span>Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}${wg}`;
@@ -517,7 +517,7 @@ document.addEventListener('keydown', (e) => {
   }
   closePanel();
 });
-$('#add').addEventListener('click', () => invoke('account_add').catch((e) => toast(String(e), { error: true })));
+// «Добавить аккаунт» opens the new-account form (net.js): name and network before the sign-in
 $('#checkNow').addEventListener('click', () => {
   const n = snap.accounts.filter((a) => a.asleep && !a.checking).length;
   if (!n) return toast('Сейчас нет спящих аккаунтов');
@@ -594,6 +594,7 @@ async function runIntent(intent, solo) {
   let stay = false;
   if (intent.startsWith('remove:')) await askRemove(intent.slice(7));
   else if (intent === 'install') stay = await installNow();
+  else if (intent === 'add') { stay = true; if (window.hvOpenAdd) window.hvOpenAdd(); else window.hvAddPending = true; }
   else if (intent.startsWith('notice:') || intent.startsWith('error:')) {
     const err = intent.startsWith('error:');
     await hvDialog({ title: err ? 'Не получилось' : 'Hivo Max', text: intent.slice(intent.indexOf(':') + 1), ok: 'Понятно', cancel: null });
