@@ -24,6 +24,11 @@
   const accName = (id) => (snap?.accounts.find((a) => a.id === id)?.name) || 'удалённый аккаунт';
   const live = () => bc && ['trial', 'running'].includes(bc.campaign.phase);
   const fail = (e) => toast(String(e), { error: true });
+  const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
+  const mb = (bytes) => { if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} КБ`; return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} МБ`; };
+  const MAX_ATT = 10, MAX_FILE = 30 * 1024 * 1024, MAX_ALL = 60 * 1024 * 1024; // as in broadcast.rs
+  const isMedia = (a) => (/^image\//.test(a.mime) && !/svg|icon/.test(a.mime)) || /^video\//.test(a.mime);
+  const ext = (name) => { const m = /\.([^.]{1,5})$/.exec(name); return m ? m[1].toUpperCase() : 'ФАЙЛ'; };
 
   // Same rules as render() in broadcast.rs, for the preview only.
   function render(tpl, name) {
@@ -53,6 +58,73 @@
     }, 400);
   }
 
+  // Photos and documents. Thumbnails come from the app's copy of the file.
+  const thumbs = new Map();
+  function thumb(a) {
+    if (!/^image\//.test(a.mime) || /heic|heif|tiff/.test(a.mime)) return null;
+    let t = thumbs.get(a.id);
+    if (!t) {
+      t = { url: null };
+      thumbs.set(a.id, t);
+      invoke('bc_attach_data', { id: a.id }).then((buf) => {
+        t.url = URL.createObjectURL(new Blob([buf], { type: a.mime }));
+        document.querySelectorAll(`img[data-att="${a.id}"]`).forEach((img) => { img.src = t.url; img.hidden = false; if (img.previousElementSibling) img.previousElementSibling.remove(); });
+      }).catch(() => {});
+    }
+    return t;
+  }
+  const atts = () => bc?.campaign.attachments || [];
+  const refresh = () => invoke('bc_get').then((v) => { bc = v; renderAll(); }).catch(() => {});
+  function attFace(a, cls) {
+    const t = thumb(a);
+    if (t) return `<span class="${cls} pic">${t.url ? '' : hvIcon('image')}<img data-att="${esc(a.id)}" alt="" ${t.url ? `src="${t.url}"` : 'hidden'}></span>`;
+    return `<span class="${cls}">${hvIcon(isMedia(a) ? 'image' : 'doc')}<i>${esc(ext(a.name))}</i></span>`;
+  }
+  function renderAtts() {
+    const list = atts();
+    const box = q('#bcAtts');
+    const vs = variants(q('#bcText').value);
+    const total = list.reduce((s, a) => s + a.size, 0);
+    q('#bcAttSum').textContent = list.length
+      ? `${list.length} ${plural(list.length, 'вложение', 'вложения', 'вложений')} · ${mb(total)} · до ${MAX_ATT} файлов, файл до 30 МБ`
+      : 'необязательно · до 10 файлов, файл до 30 МБ';
+    const focus = document.activeElement?.closest?.('#bcAtts') ? document.activeElement.dataset.f : null;
+    box.innerHTML = list.map((a) => {
+      const opts = [`<option value="">со всеми вариантами</option>`];
+      const n = Math.max(vs.length, a.variant != null ? a.variant + 1 : 0);
+      for (let i = 0; i < n; i++) opts.push(`<option value="${i}"${a.variant === i ? ' selected' : ''}>только с вариантом ${i + 1}${i >= vs.length ? ' (его нет)' : ''}</option>`);
+      return `<div class="bc-att${a.variant != null && a.variant >= vs.length ? ' bad' : ''}" role="listitem">${attFace(a, 'face')}
+        <span class="meta"><b title="${esc(a.name)}">${esc(a.name)}</b><small>${isMedia(a) ? 'фото' : 'документ'} · ${mb(a.size)}</small>${vs.length > 1 || a.variant != null ? `<select data-f="v-${esc(a.id)}" data-id="${esc(a.id)}" aria-label="С каким вариантом отправлять «${esc(a.name)}»"${live() ? ' disabled' : ''}>${opts.join('')}</select>` : ''}</span>
+        <button class="round rm" data-f="rm-${esc(a.id)}" data-id="${esc(a.id)}" aria-label="Убрать «${esc(a.name)}»"${live() ? ' disabled' : ''}>${hvIcon('close')}</button></div>`;
+    }).join('');
+    box.hidden = !list.length;
+    box.querySelectorAll('select').forEach((sel) => sel.addEventListener('change', () => {
+      invoke('bc_attach_variant', { id: sel.dataset.id, variant: sel.value === '' ? null : Number(sel.value) }).then(refresh, fail);
+    }));
+    box.querySelectorAll('.rm').forEach((b) => b.addEventListener('click', () => {
+      const t = thumbs.get(b.dataset.id);
+      invoke('bc_attach_remove', { id: b.dataset.id }).then(() => { if (t?.url) URL.revokeObjectURL(t.url); thumbs.delete(b.dataset.id); refresh(); }).catch(fail);
+    }));
+    if (focus) box.querySelector(`[data-f="${focus}"]`)?.focus();
+    q('#bcAttBtn').setAttribute('aria-disabled', String(live() || list.length >= MAX_ATT));
+  }
+  async function addFiles(fileList) {
+    let have = atts().length;
+    let total = atts().reduce((s, a) => s + a.size, 0);
+    for (const f of fileList) {
+      if (have >= MAX_ATT) { fail(`Не больше ${MAX_ATT} вложений.`); break; }
+      if (!f.size) { fail(`Файл «${f.name}» пустой.`); continue; }
+      if (f.size > MAX_FILE) { fail(`Файл «${f.name}» больше 30 МБ.`); continue; }
+      if (total + f.size > MAX_ALL) { fail('Все вложения вместе — не больше 60 МБ.'); break; }
+      try {
+        const buf = new Uint8Array(await f.arrayBuffer());
+        await invoke('bc_attach_add', buf, { headers: { 'x-name': encodeURIComponent(f.name), 'x-type': encodeURIComponent(f.type || '') } });
+        have++; total += f.size;
+      } catch (e) { fail(e); }
+    }
+    refresh();
+  }
+
   // Carousel of the variants: ‹ › flip through how each one reads for the next person.
   let shownVariant = 0;
   function renderPreview() {
@@ -65,8 +137,12 @@
     const name = first ? first.name : 'Анна';
     const who = first ? esc(first.phone) + (name ? ' (' + esc(name) + ')' : '') : 'человек по имени Анна';
     box.hidden = false;
-    box.innerHTML = `<div class="bc-car-head"><small>Так увидит ${who}</small>${vs.length > 1 ? `<span class="bc-car"><button class="round" id="bcPrev" aria-label="Предыдущий вариант">‹</button><small aria-live="polite">Вариант ${shownVariant + 1} из ${vs.length} · выбирается случайно</small><button class="round" id="bcNext" aria-label="Следующий вариант">›</button></span>` : ''}</div><div class="msg"></div>`;
-    box.querySelector('.msg').textContent = render(vs[shownVariant], name);
+    const with_ = atts().filter((a) => a.variant == null || a.variant === shownVariant);
+    const media = with_.filter((a) => isMedia(a)), docs = with_.filter((a) => !isMedia(a));
+    const mediaHtml = media.length ? `<div class="pics n${Math.min(media.length, 4)}">${media.slice(0, 4).map((a, i) => attFace(a, 'pf') .replace('</span>', i === 3 && media.length > 4 ? `<em>+${media.length - 4}</em></span>` : '</span>')).join('')}</div>` : '';
+    const docsHtml = docs.map((a) => `<div class="pdoc">${attFace(a, 'df')}<span><b>${esc(a.name)}</b><small>${mb(a.size)}</small></span></div>`).join('');
+    box.innerHTML = `<div class="bc-car-head"><small>Так увидит ${who}</small>${vs.length > 1 ? `<span class="bc-car"><button class="round" id="bcPrev" aria-label="Предыдущий вариант">‹</button><small aria-live="polite">Вариант ${shownVariant + 1} из ${vs.length} · выбирается случайно</small><button class="round" id="bcNext" aria-label="Следующий вариант">›</button></span>` : ''}</div><div class="msg${media.length ? ' has-pics' : ''}">${mediaHtml}${docsHtml}<div class="txt"></div></div>`;
+    box.querySelector('.msg .txt').textContent = render(vs[shownVariant], name);
     const flip = (d) => { shownVariant = (shownVariant + d + vs.length) % vs.length; renderPreview(); q(d > 0 ? '#bcNext' : '#bcPrev')?.focus(); };
     box.querySelector('#bcPrev')?.addEventListener('click', () => flip(-1));
     box.querySelector('#bcNext')?.addEventListener('click', () => flip(1));
@@ -133,7 +209,7 @@
     q('#bcTrial').textContent = `Пробная партия (${c.limits.trial})`;
     q('#bcRun').hidden = live() || c.phase === 'draft';
     q('#bcStop').hidden = !live();
-    for (const id of ['#bcList', '#bcText', '#bcAdd', '#bcFile', '#bcNew', '#bcDropPending', '#bcPmin', '#bcPmax', '#bcHour', '#bcDay', '#bcTrialN', '#bcErr']) q(id).disabled = live();
+    for (const id of ['#bcList', '#bcText', '#bcAdd', '#bcFile', '#bcAttFile', '#bcNew', '#bcDropPending', '#bcPmin', '#bcPmax', '#bcHour', '#bcDay', '#bcTrialN', '#bcErr']) q(id).disabled = live();
     q('.bc-file').setAttribute('aria-disabled', String(live()));
     if (!editing && document.activeElement !== q('#bcText')) q('#bcText').value = c.variants.join('\n---\n');
     const L = c.limits;
@@ -142,6 +218,7 @@
     setNum('#bcDay', L.per_day); setNum('#bcTrialN', L.trial); setNum('#bcErr', L.stop_errors);
     renderAccounts();
     renderTable();
+    renderAtts();
     renderPreview();
   }
 
@@ -170,7 +247,14 @@
     if (text.includes('�')) text = new TextDecoder('windows-1251').decode(buf);
     addList(text);
   });
-  q('#bcText').addEventListener('input', () => { editing = true; renderPreview(); save(); });
+  q('#bcText').addEventListener('input', () => { editing = true; renderPreview(); renderAtts(); save(); });
+  q('#bcAttFile').addEventListener('change', (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) addFiles(fs); });
+  // Files dropped on the text card.
+  const textCard = q('#bcText').closest('.card');
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  textCard.addEventListener('dragover', (e) => { if (!hasFiles(e) || live()) return; e.preventDefault(); textCard.classList.add('drop'); });
+  textCard.addEventListener('dragleave', (e) => { if (!textCard.contains(e.relatedTarget)) textCard.classList.remove('drop'); });
+  textCard.addEventListener('drop', (e) => { if (!hasFiles(e)) return; e.preventDefault(); textCard.classList.remove('drop'); if (!live()) addFiles([...e.dataTransfer.files]); });
   document.querySelectorAll('.bc-grid input').forEach((i) => i.addEventListener('change', save));
 
   q('#bcTrial').addEventListener('click', async () => {

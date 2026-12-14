@@ -5,6 +5,9 @@
 // It does what a person does by hand: types the number into the chat search, presses
 // «Найти по номеру» (Max opens the chat with that person, nothing is added to contacts), puts the
 // text into the message field as a normal new message (not a forward) and presses send.
+// Photos and documents: Hivo Max puts their bytes into window.__hvbParts beforehand (base64
+// pieces); they are pasted into the field the way a pasted file is, Max uploads them and shows
+// them above the field, and the message is sent once every upload is done.
 // The result goes back through the page title: the Max page has no IPC (see main.rs).
 (() => {
   const job = __JOB__;
@@ -51,12 +54,55 @@
     sel.addRange(r);
     document.execCommand('delete');
   };
+  const files = job.files || [];
+  // The attachments shown above the message field (Max: «Вложения сообщения»).
+  const attachList = (c) => {
+    let box = c;
+    for (let i = 0; i < 10 && box; i++) {
+      box = box.parentElement;
+      if (!box) break;
+      const l = box.querySelector('[role=list][aria-label="Вложения сообщения"], .attaches [role=list]');
+      if (l && shown(l)) return l;
+    }
+    return null;
+  };
+  const attachItems = (c) => { const l = c && attachList(c); return l ? Array.from(l.querySelectorAll('[role=listitem]')) : []; };
+  const clearAttaches = (c) => {
+    for (const it of attachItems(c)) {
+      const rm = it.querySelector('button[class*=removeBtn]') || Array.from(it.querySelectorAll('button')).find((b) => /удалить/i.test(b.getAttribute('aria-label') || ''));
+      if (rm) rm.click();
+    }
+  };
+  const buildFiles = () => {
+    const P = (window.__hvbParts || {})[job.nonce];
+    if (!P) return null;
+    const out = [];
+    for (let i = 0; i < files.length; i++) {
+      const chunks = [];
+      for (let j = 0; j < files[i].parts; j++) {
+        const b64 = P[i + ':' + j];
+        if (b64 === undefined) return null;
+        const bin = atob(b64);
+        const u = new Uint8Array(bin.length);
+        for (let k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k);
+        chunks.push(u);
+      }
+      out.push(new File(chunks, files[i].name, { type: files[i].type || 'application/octet-stream', lastModified: Date.now() }));
+    }
+    return out;
+  };
   const escape = (el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
 
   // The person does not accept messages from strangers: about them, not about the account.
   const RECIPIENT = /ограничил|запретил|не принимает|только (от )?контакт|нельзя написать/i;
   const limit = s.phase !== 'start' && limitNotice();
   if (limit && RECIPIENT.test(limit)) return fin('recipient_blocked', { text: limit.slice(0, 200) });
+  // A file Max could not take is about the file, not about the account.
+  if (limit && ['attach', 'upload'].includes(s.phase) && /не удалось (загрузить|добавить|подготовить|отправить файл)/i.test(limit)) {
+    const c = composer();
+    if (c) { clearAttaches(c); if (text(c)) clearComposer(c); }
+    return fin('attach_failed', { text: limit.slice(0, 200) });
+  }
   if (limit) {
     return fin(['send', 'sent', 'settle'].includes(s.phase) ? 'limited_after_send' : 'limited', { text: limit.slice(0, 200) });
   }
@@ -111,7 +157,7 @@
       if (!c) return fin('no_composer');
       if (location.href !== s.chatHref) return fin('interrupted');
       // Someone's unsent text in this chat: do not wipe it.
-      if (text(c)) return fin('draft_present');
+      if (text(c) || attachItems(c).length) return fin('draft_present');
       c.focus();
       const dt = new DataTransfer();
       dt.setData('text/plain', job.text);
@@ -122,7 +168,7 @@
       const c = composer();
       if (!c) return fin('no_composer');
       if (location.href !== s.chatHref) return fin('interrupted');
-      if (text(c) === norm(job.text)) return go('send');
+      if (text(c) === norm(job.text)) return go(files.length ? 'attach' : 'send');
       if (age > 1500 && !s.typed) {
         s.typed = true;
         if (text(c)) clearComposer(c);
@@ -136,12 +182,49 @@
       }
       return;
     }
+    case 'attach': {
+      const c = composer();
+      if (!c) return fin('no_composer');
+      if (location.href !== s.chatHref) return fin('interrupted');
+      const list = buildFiles();
+      if (!list) {
+        if (age > 20000) { clearComposer(c); return fin('attach_missing'); }
+        return;
+      }
+      s.seen = notices();
+      c.focus();
+      const dt = new DataTransfer();
+      for (const f of list) dt.items.add(f);
+      c.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      delete (window.__hvbParts || {})[job.nonce];
+      return go('upload');
+    }
+    case 'upload': {
+      const c = composer();
+      if (!c) return fin('no_composer');
+      if (location.href !== s.chatHref) return fin('interrupted');
+      const items = attachItems(c);
+      const fresh = () => notices().filter((t) => !(s.seen || []).includes(t))[0] || '';
+      const bad = items.map((it) => it.querySelector('[class*=error], [role=alert]')).find(Boolean);
+      const failed = (r, t) => { clearAttaches(c); if (text(c)) clearComposer(c); return fin(r, { text: String(t || '').slice(0, 200) }); };
+      if (bad) return failed('attach_failed', text(bad) || fresh());
+      // Max refused some files (not allowed in this chat, too many…): a snackbar says so.
+      if (age > 1500 && items.length < files.length && /не удалось|слишком много|нельзя|недоступ/i.test(fresh())) return failed('attach_failed', fresh());
+      if (items.length < files.length) return age > 15000 ? failed('attach_failed', fresh()) : undefined;
+      const busy = items.some((it) => it.querySelector('[class*=progress]'));
+      if (!busy && age > 1200) {
+        // The text must still be there, as it was.
+        if (text(c) !== norm(job.text)) return failed('interrupted');
+        return go('send');
+      }
+      return age > (job.uploadMs || 60000) ? failed('upload_timeout') : undefined;
+    }
     case 'send': {
       const c = composer();
       if (!c) return fin('no_composer');
       // Another chat got opened meanwhile: never send the text there.
-      if (location.href !== s.chatHref || text(c) !== norm(job.text)) {
-        if (location.href === s.chatHref && text(c)) clearComposer(c);
+      if (location.href !== s.chatHref || text(c) !== norm(job.text) || attachItems(c).length < files.length) {
+        if (location.href === s.chatHref) { clearAttaches(c); if (text(c)) clearComposer(c); }
         return fin('interrupted');
       }
       let box = c;
@@ -159,7 +242,7 @@
     }
     case 'sent': {
       const c = composer();
-      if (c && !text(c)) return go('settle');
+      if (c && !text(c) && !attachItems(c).length) return go('settle');
       if (age > 4000 && s.how === 'button' && !s.enter && c) {
         s.enter = true;
         c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
@@ -167,7 +250,7 @@
       }
       if (age > 9000) {
         // The text is still in the field: Max did not take it, nothing was sent.
-        if (c && text(c)) clearComposer(c);
+        if (c) { clearAttaches(c); if (text(c)) clearComposer(c); }
         return fin('send_failed');
       }
       return;
