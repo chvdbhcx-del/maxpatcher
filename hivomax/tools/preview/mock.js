@@ -15,6 +15,17 @@
     let accounts = base.map((a) => ({ unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0, audio: false, media: { mic: 'allow', camera: 'allow', screen: 'allow' }, ...a }));
     if (/calls|ask/.test(scen)) { accounts[0].media = { mic: 'allow', camera: 'ask', screen: 'allow' }; accounts[1].media = { mic: 'block', camera: 'block', screen: 'block' }; accounts[0].audio = /calls/.test(scen); }
     if (scen === 'many') for (let i = 6; i <= 16; i++) accounts.push({ id: 'a' + i, name: 'Аккаунт ' + i, color: ['#00a7b5', '#d1499b', '#8a6a4f'][i % 3], unread: i % 4 ? 0 : i, asleep: i % 2 === 0, checking: false, keep_awake: false, checked_at: now - 900, audio: false, media: { mic: 'ask', camera: 'ask', screen: 'allow' } });
+    // network: the app through a proxy; accounts: a tunnel that works, one connecting, one failed, one straight
+    const D = { kind: 'direct', label: '', login: false };
+    const appNet = /net/.test(scen) ? { kind: 'proxy', label: 'socks5://45.10.22.7:1080', login: true } : D;
+    accounts.forEach((a) => { a.net = null; a.net_now = appNet; a.net_waiting = false; a.net_restart = false; });
+    if (/net/.test(scen)) {
+      const wg = (label) => ({ kind: 'wg', label, login: false });
+      accounts[0].net = accounts[0].net_now = wg('185.12.40.7:51820');
+      accounts[1].net = accounts[1].net_now = wg('nl1.vpn.example:51820');
+      accounts[3].net = accounts[3].net_now = wg('203.0.113.9:51820');
+      accounts[4].net = accounts[4].net_now = D;
+    }
     if (/one\b/.test(scen)) accounts = [accounts[0]];
     if (scen === 'empty') accounts = [];
     if (/longname/.test(scen)) accounts[0].name = 'Очень длинное название аккаунта для теста';
@@ -25,6 +36,7 @@
       listeners: [],
       state: {
         accounts, active: accounts[0]?.id ?? null, panel_open: /settings|bcpage/.test(scen), panel_broadcast: /bcpage/.test(scen), broadcasting: /bcpage/.test(scen) && !/bcempty|bcdraft|bcpaused|bctrial/.test(scen),
+        app_net: appNet, calls_direct_now: false,
         update: /update/.test(scen) ? { version: '0.1.4', build: 42 } : null,
         version: '0.1.3', build: 17,
         settings: { sleep: !/nosleep/.test(scen), keep_recent: 2, sleep_after_min: 10, check_every_min: 15, files: 'picker', notifications: true, zoom: 100, autostart: false },
@@ -52,9 +64,12 @@
     broadcast_open: () => { H().state.panel_open = true; H().state.panel_broadcast = true; },
     panel_close: () => { H().state.panel_open = false; },
     account_update: ({ id, patch }) => { Object.assign(H().state.accounts.find((x) => x.id === id), patch); },
+    net_set: ({ id, net }) => { const s = H().state; const v = !net ? null : net.kind === 'direct' ? { kind: 'direct', label: '', login: false } : net.kind === 'proxy' ? { kind: 'proxy', label: 'socks5://198.51.100.20:1080', login: true } : { kind: 'wg', label: '198.51.100.20:51820', login: false }; if (id == null) { s.app_net = v || { kind: 'direct', label: '', login: false }; s.accounts.forEach((a) => { if (!a.net) a.net_now = s.app_net; }); } else { const a = s.accounts.find((x) => x.id === id); a.net = v; a.net_now = v || s.app_net; } },
+    net_check: () => new Promise((ok, no) => setTimeout(() => (/netfail/.test(H().scen) ? no('Прокси не принял логин или пароль') : ok(184)), 400)),
+    net_status: () => ({ a1: { state: 'up', handshake_ago: 14, rx: 0, tx: 0 }, a2: { state: 'connecting', rx: 0, tx: 0 }, a4: { state: 'failed', error: 'Не нашёл сервер WireGuard «203.0.113.9:51820»', rx: 0, tx: 0 } }),
     account_move: ({ id, to }) => { const l = H().state.accounts; const i = l.findIndex((x) => x.id === id); const [a] = l.splice(i, 1); l.splice(to, 0, a); },
     account_remove: ({ id }) => { const s = H().state; s.accounts = s.accounts.filter((x) => x.id !== id); if (s.active === id) s.active = s.accounts[0]?.id ?? null; },
-    account_add: () => { const s = H().state; const id = 'n' + s.accounts.length; s.accounts.push({ id, name: 'Аккаунт ' + (s.accounts.length + 1), color: '#00a7b5', unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0, audio: false, media: { mic: 'ask', camera: 'ask', screen: 'allow' } }); s.active = id; s.panel_open = false; },
+    account_add: ({ name } = {}) => { const s = H().state; const id = 'n' + s.accounts.length; s.accounts.push({ net: null, net_now: s.app_net, id, name: name || 'Аккаунт ' + (s.accounts.length + 1), color: '#00a7b5', unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0, audio: false, media: { mic: 'ask', camera: 'ask', screen: 'allow' } }); s.active = id; s.panel_open = false; },
     settings_set: ({ settings }) => { H().state.settings = settings; },
     ask_list: () => structuredClone(H().asks),
     ask_answer: ({ id }) => { H().asks = H().asks.filter((a) => a.id !== id); H().emit('asks', structuredClone(H().asks)); },

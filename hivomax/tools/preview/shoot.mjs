@@ -48,6 +48,14 @@ const ALL = {
   'calls-light': { s: 'settings-calls', scheme: 'light', calls: true }, 'calls-dark': { s: 'settings-calls', scheme: 'dark', calls: true },
   'calls-small': { s: 'settings-calls', scheme: 'light', w: 600, h: 440, calls: true },
   'calls-mictest': { s: 'settings-calls', scheme: 'light', calls: true, click: 'pane:#micTest', wait: 1200 },
+  'net-light': { s: 'settings-net', scheme: 'light', el: '#net' }, 'net-dark': { s: 'settings-net', scheme: 'dark', el: '#net' },
+  'net-app-proxy-light': { s: 'settings-net', scheme: 'light', el: '#net', click: 'pane:.net-acc[data-lane=app] .net-change', then: 'pane:.net-acc[data-lane=app] .net-kind >> nth=1', type: ['pane:.net-acc[data-lane=app] .net-field', 'socks5://login:pass@45.10.22.7:1080'] },
+  'net-acc-wg-dark': { s: 'settings-net', scheme: 'dark', el: '#net', click: 'pane:.net-acc[data-lane=a3] .net-change', then: 'pane:.net-acc[data-lane=a3] .net-kind >> nth=3' },
+  'net-fail-light': { s: 'settings-netfail', scheme: 'light', el: '#net', click: 'pane:.net-acc[data-lane=a3] .net-change', then: 'pane:.net-acc[data-lane=a3] .net-kind >> nth=2', type: ['pane:.net-acc[data-lane=a3] .net-field', '1.2.3.4:1080:login:pass'], then2: 'pane:.net-acc[data-lane=a3] .net-save', wait: 900 },
+  'net-small': { s: 'settings-net', scheme: 'dark', el: '#net', w: 600, h: 440 },
+  'add-light': { s: 'settings-net', scheme: 'light', click: 'pane:#add', then: 'pane:#addForm .net-kind >> nth=2', type: ['pane:#addForm .net-field', 'socks5://login:pass@45.10.22.7:1080'] },
+  'add-dark': { s: 'settings-net', scheme: 'dark', click: 'pane:#add', then: 'pane:#addForm .net-kind >> nth=3' },
+  'add-from-rail': { s: 'main', scheme: 'light', click: 'rail:#add', wait: 900 },
   'ask-mic-light': { s: 'main-ask-mic', scheme: 'light' }, 'ask-mic-dark': { s: 'main-ask-mic', scheme: 'dark' },
   'ask-blocked': { s: 'main-ask-blocked', scheme: 'light' }, 'ask-system': { s: 'main-ask-system', scheme: 'light' }, 'ask-busy': { s: 'main-ask-busy', scheme: 'light' }, 'ask-busy-dark': { s: 'main-ask-busy', scheme: 'dark' }, 'ask-system-dark': { s: 'main-ask-system', scheme: 'dark' }, 'ask-small': { s: 'main-ask-mic', scheme: 'dark', w: 600, h: 440 },
 };
@@ -67,6 +75,9 @@ for (const name of pick) {
   if (c.hover) { const [fr, sel] = c.hover.split(':'); await page.frameLocator('#' + fr).locator(sel).hover(); await page.waitForTimeout(400); }
   if (c.rail) { await page.frameLocator('#rail').locator('body').evaluate((b) => { b.tabIndex = -1; b.focus(); }); for (const k of c.rail) { await page.keyboard.press(k); await page.waitForTimeout(60); } await page.waitForTimeout(200); }
   if (c.click) { const [fr, sel] = c.click.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); await page.mouse.move(0, 0); }
+  if (c.then) { const [fr, sel] = c.then.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); }
+  if (c.type) { const [fr, sel] = c.type[0].split(':'); await page.frameLocator('#' + fr).locator(sel).fill(c.type[1]); await page.waitForTimeout(150); }
+  if (c.then2) { const [fr, sel] = c.then2.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); }
   if (c.click2) { const [fr, sel] = c.click2.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); await page.mouse.move(0, 0); }
   if (c.menu) { await page.evaluate(([action, id]) => window.__HV.emit('menu', { action, id }), c.menu); await page.waitForTimeout(900); }
   if (c.confirm) { await page.frameLocator('#pane').locator('dialog.hv-dialog button[value=yes]').click(); await page.waitForTimeout(500); }
