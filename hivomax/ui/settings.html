@@ -55,9 +55,14 @@
 
       <section class="card" style="--i:2">
         <h2 data-icon="info">2. Текст сообщения</h2>
-        <p class="hint">Уходит обычным новым сообщением от аккаунта, не пересылкой. <b>{имя}</b> заменяется именем из списка, <b>{имя|Здравствуйте}</b> — именем или словом после «|», если имени нет. Несколько своих вариантов текста разделяйте строкой <b>---</b>: каждому человеку случайно достаётся один из них, два сообщения подряд одним вариантом не уходят.</p>
+        <p class="hint">Уходит обычным новым сообщением от аккаунта, не пересылкой. <b>{имя}</b> заменяется именем из списка, <b>{имя|Здравствуйте}</b> — именем или словом после «|», если имени нет. Несколько своих вариантов текста разделяйте строкой <b>---</b>: каждому человеку случайно достаётся один из них, два сообщения подряд одним вариантом не уходят. Фото и видео уходят вместе с текстом как фото, остальные файлы — как документы; у каждого вложения можно выбрать, с каким вариантом его отправлять.</p>
         <div class="bc-pad">
           <textarea id="bcText" rows="6" placeholder="{имя|Здравствуйте}, вы оставляли заявку…&#10;---&#10;Добрый день, {имя}! …"></textarea>
+          <div class="bc-att-head">
+            <span><b>Фото и документы</b><small id="bcAttSum">необязательно</small></span>
+            <label class="btn ghost ripple bc-file" id="bcAttBtn"><span class="ic" data-icon="clip"></span>Прикрепить…<input type="file" id="bcAttFile" multiple hidden></label>
+          </div>
+          <div class="bc-atts" id="bcAtts" role="list" aria-label="Фото и документы рассылки"></div>
           <div class="bc-preview" id="bcPreview" hidden></div>
         </div>
       </section>
@@ -103,7 +108,7 @@
     <section class="card" style="--i:2">
       <h2 data-icon="shield">Файлы и память устройства</h2>
       <label class="row radio"><input type="radio" name="files" value="picker"><i></i><span><b>Только через окно выбора</b><small>Max видит только файл, который вы сами выбрали, перетащили или вставили. Папки, доступ к диску и файловой системе закрыты.</small></span></label>
-      <label class="row radio"><input type="radio" name="files" value="off"><i></i><span><b>Полностью запретить</b><small>Кнопка «прикрепить» ничего не откроет, перетаскивание и вставка файлов игнорируются.</small></span></label>
+      <label class="row radio"><input type="radio" name="files" value="off"><i></i><span><b>Полностью запретить</b><small>Кнопка «прикрепить» ничего не откроет, перетаскивание и вставка файлов игнорируются. Исключение — фото и документы, которые вы сами прикрепили к рассылке.</small></span></label>
       <p class="hint">При смене режима страницы Max перезагрузятся.</p>
       <button class="row link ripple" id="downloads"><span class="ic" data-icon="folder"></span>Открыть папку загрузок (Загрузки\Hivo Max)</button>
     </section>
