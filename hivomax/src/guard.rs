@@ -5,7 +5,11 @@
 //!   cannot read a folder, write back to a file or keep access between sessions.
 //! - No folder uploads (`webkitdirectory`, dropped folders): a whole directory cannot be sent.
 //! - Files reach the page only one at a time, when the user picks them in the system dialog,
-//!   drags them in or pastes them. In the strict mode (`FilesMode::Off`) even that is blocked.
+//!   drags them in or pastes them. In the strict mode (`FilesMode::Off`) even that is blocked,
+//!   the clipboard gives the page text only, and the one way left is the photos and documents the
+//!   user attached to a broadcast in Hivo Max (broadcast.rs): the app itself hands their bytes to
+//!   the page, which pastes them in script. A script-made paste or drop can only carry data the
+//!   page already holds, so only the user's own (trusted) pastes and drops are stopped.
 //! - Browser permissions that reach into the device are refused without asking: file system,
 //!   fonts list, geolocation, sensors, MIDI, window management, automatic multiple downloads.
 //!   Microphone, camera and screen sharing (calls) follow the account's choice (media.rs);
@@ -138,9 +142,23 @@ const SCRIPT: &str = r#"(() => {
   window.addEventListener('click', (e) => { if (isFile(e.target)) stop(e); }, true);
   const hasFiles = (dt) => !!dt && Array.from(dt.types || []).includes('Files');
   for (const t of ['dragover', 'drop']) {
-    window.addEventListener(t, (e) => { if (hasFiles(e.dataTransfer)) stop(e); }, true);
+    window.addEventListener(t, (e) => { if (e.isTrusted && hasFiles(e.dataTransfer)) stop(e); }, true);
   }
-  window.addEventListener('paste', (e) => { if (hasFiles(e.clipboardData)) stop(e); }, true);
+  window.addEventListener('paste', (e) => { if (e.isTrusted && hasFiles(e.clipboardData)) stop(e); }, true);
+  // Max's own «Вставить» menu reads the clipboard through the async API: text only.
+  if (window.Clipboard && Clipboard.prototype.read && window.ClipboardItem) {
+    const read = Clipboard.prototype.read;
+    lock(Clipboard.prototype, 'read', function () {
+      return read.apply(this, arguments).then((items) => items.map((it) => {
+        const t = it.types.filter((x) => x.startsWith('text/'));
+        if (t.length === it.types.length) return it;
+        if (!t.length) return null;
+        const o = {};
+        for (const x of t) o[x] = it.getType(x);
+        return new ClipboardItem(o);
+      }).filter(Boolean));
+    });
+  }
 })();"#;
 
 /// The script that runs in every frame of a Max page before the page's own code.
@@ -226,6 +244,10 @@ mod tests {
         assert!(init_script(FilesMode::Picker, &m).contains(r#"let MEDIA = {"mic":"granted""#));
         assert!(!init_script(FilesMode::Picker, &m).contains("__MEDIA__"));
         assert!(!init_script(FilesMode::Picker, &m).contains("__FILES"));
+        // Strict mode stops the user's pastes, not the broadcast's own (script-made) one.
+        assert!(
+            init_script(FilesMode::Off, &m).contains("e.isTrusted && hasFiles(e.clipboardData)")
+        );
     }
 
     #[test]

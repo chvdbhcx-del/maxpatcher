@@ -2528,6 +2528,65 @@ fn bc_stop<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), Str
     Ok(())
 }
 
+/// A photo or document picked in the broadcast page: the bytes are the raw request body, the
+/// name, type and text variant come in headers (percent-encoded).
+#[tauri::command(async)]
+fn bc_attach_add<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<broadcast::Attachment, String> {
+    from_ui(&webview)?;
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("Файл не передан.".into());
+    };
+    let header = |k: &str| -> String {
+        let v = request
+            .headers()
+            .get(k)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        url::form_urlencoded::parse(format!("v={v}").as_bytes())
+            .next()
+            .map(|(_, v)| v.into_owned())
+            .unwrap_or_default()
+    };
+    let variant = header("x-variant").parse::<usize>().ok();
+    broadcast::attach_add(&app, &header("x-name"), &header("x-type"), data, variant)
+}
+
+#[tauri::command(async)]
+fn bc_attach_remove<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    id: String,
+) -> Result<(), String> {
+    from_ui(&webview)?;
+    broadcast::attach_remove(&app, &id)
+}
+
+#[tauri::command(async)]
+fn bc_attach_variant<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    id: String,
+    variant: Option<usize>,
+) -> Result<(), String> {
+    from_ui(&webview)?;
+    broadcast::attach_variant(&app, &id, variant)
+}
+
+/// The bytes of an attachment, for its preview in the broadcast page.
+#[tauri::command(async)]
+fn bc_attach_data<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    id: String,
+) -> Result<tauri::ipc::Response, String> {
+    from_ui(&webview)?;
+    broadcast::attach_data(&app, &id).map(tauri::ipc::Response::new)
+}
+
 #[tauri::command(async)]
 fn bc_report<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<String, String> {
     from_ui(&webview)?;
@@ -2745,7 +2804,11 @@ pub fn main() {
             bc_clear,
             bc_start,
             bc_stop,
-            bc_report
+            bc_report,
+            bc_attach_add,
+            bc_attach_remove,
+            bc_attach_variant,
+            bc_attach_data
         ])
         .run(tauri::generate_context!())
         .expect("error while running Hivo Max");

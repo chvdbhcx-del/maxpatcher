@@ -13,6 +13,13 @@
 //! text variants themselves; each person gets one message, never a second one (the sent list is
 //! kept across campaigns). The sending stops by itself on errors and on any sign that Max limits
 //! an account.
+//!
+//! Photos and documents: the user picks them in the broadcast page (they are copied into the app's
+//! data folder, `broadcast-files`). For each message the chosen variant's files are handed to the
+//! account page in pieces through eval and pasted into the message field the way a pasted file
+//! is: Max uploads them and shows them above the field; the message goes out once every upload is
+//! done. Images and videos go as media, everything else as files. The page never gets a handle to
+//! anything on disk (guard.rs); in the strict mode («Файлы: выключены») only these files reach it.
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -44,6 +51,13 @@ const NOT_FOUND_STOP: u32 = 5;
 const MAX_RECIPIENTS: usize = 5000;
 const MAX_VARIANTS: usize = 10;
 const MAX_TEXT: usize = 4000;
+/// Photos and documents of a campaign.
+pub const MAX_ATTACHMENTS: usize = 10;
+pub const MAX_FILE_BYTES: u64 = 30 * 1024 * 1024;
+/// All the files of a campaign together (one message can carry all of them).
+pub const MAX_FILES_BYTES: u64 = 60 * 1024 * 1024;
+/// Base64 characters per eval when handing files to the page.
+const CHUNK: usize = 512 * 1024;
 
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug, Default)]
 #[serde(rename_all = "snake_case")]
@@ -144,12 +158,95 @@ pub enum Phase {
     Done,
 }
 
+/// A photo or document sent with the text.
+#[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Attachment {
+    /// File name in `broadcast-files` (random hex).
+    pub id: String,
+    /// The name the person sees.
+    pub name: String,
+    pub mime: String,
+    pub size: u64,
+    /// Only with this text variant (index); None = with every variant.
+    pub variant: Option<usize>,
+}
+
+/// The files that go with text variant `v`.
+pub fn attachments_for(all: &[Attachment], v: usize) -> Vec<Attachment> {
+    all.iter()
+        .filter(|a| a.variant.is_none_or(|x| x == v))
+        .cloned()
+        .collect()
+}
+
+/// A MIME type from the file name, for when the picker gives none.
+pub fn mime_of(name: &str, given: &str) -> String {
+    let given = given.trim();
+    if !given.is_empty() && given != "application/octet-stream" && given.len() < 100 {
+        return given.to_string();
+    }
+    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "heic" => "image/heic",
+        "heif" => "image/heif",
+        "avif" => "image/avif",
+        "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
+        "webm" => "video/webm",
+        "pdf" => "application/pdf",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xls" => "application/vnd.ms-excel",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "ppt" => "application/vnd.ms-powerpoint",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "txt" => "text/plain",
+        "csv" => "text/csv",
+        "zip" => "application/zip",
+        "rar" => "application/vnd.rar",
+        _ => "application/octet-stream",
+    }
+    .to_string()
+}
+
+/// Plain base64 (no dependency for this one use).
+pub fn base64(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for c in data.chunks(3) {
+        let n = (u32::from(c[0]) << 16)
+            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*c.get(2).unwrap_or(&0));
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
 #[derive(Clone, Serialize, Deserialize, Debug, Default)]
 #[serde(default)]
 pub struct Campaign {
     /// Text variants, written by the user; one is picked at random for each person (not the same
     /// twice in a row). {имя} / {имя|запасное слово} is replaced.
     pub variants: Vec<String>,
+    /// Photos and documents sent with the text.
+    pub attachments: Vec<Attachment>,
     /// Accounts that send, in order.
     pub accounts: Vec<String>,
     pub limits: Limits,
@@ -477,6 +574,12 @@ fn outcome(res: &StepResult) -> Outcome {
             quote(&res.text)
         )),
         "send_failed" => Outcome::Failed("Max не принял сообщение".into()),
+        "attach_missing" => Outcome::Failed("файлы не дошли до страницы аккаунта".into()),
+        "attach_failed" => Outcome::Failed(format!(
+            "Max не принял фото или документ{}",
+            quote(&res.text)
+        )),
+        "upload_timeout" => Outcome::Failed("фото или документ не успели загрузиться в Max".into()),
         "timeout" => Outcome::Unknown("нет ответа от страницы, проверьте чат вручную".into()),
         other => {
             if matches!(res.phase.as_str(), "sent" | "settle") {
@@ -495,6 +598,19 @@ fn book_path<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
         .app_data_dir()
         .expect("no app data dir")
         .join("broadcast.json")
+}
+
+fn files_dir<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
+    app.path()
+        .app_data_dir()
+        .expect("no app data dir")
+        .join("broadcast-files")
+}
+
+/// Path of an attachment's copy; None for an id that is not ours.
+fn file_path<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<PathBuf> {
+    (!id.is_empty() && id.len() <= 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| files_dir(app).join(id))
 }
 
 pub fn load<R: Runtime>(app: &AppHandle<R>) {
@@ -668,6 +784,106 @@ pub fn configure<R: Runtime>(
     Ok(n)
 }
 
+/// Adds a photo or document picked by the user in the broadcast page.
+pub fn attach_add<R: Runtime>(
+    app: &AppHandle<R>,
+    name: &str,
+    mime: &str,
+    data: &[u8],
+    variant: Option<usize>,
+) -> Result<Attachment, String> {
+    let name = crate::guard::safe_file_name(name);
+    let size = data.len() as u64;
+    if size == 0 {
+        return Err(format!("Файл «{name}» пустой."));
+    }
+    if size > MAX_FILE_BYTES {
+        return Err(format!(
+            "Файл «{name}» больше {} МБ.",
+            MAX_FILE_BYTES / 1024 / 1024
+        ));
+    }
+    let a = {
+        let mut book = engine(app).book.lock().unwrap();
+        editable(app, book.campaign.phase)?;
+        let c = &mut book.campaign;
+        if c.attachments.len() >= MAX_ATTACHMENTS {
+            return Err(format!("Не больше {MAX_ATTACHMENTS} вложений."));
+        }
+        let total: u64 = c.attachments.iter().map(|a| a.size).sum();
+        if total + size > MAX_FILES_BYTES {
+            return Err(format!(
+                "Все вложения вместе — не больше {} МБ.",
+                MAX_FILES_BYTES / 1024 / 1024
+            ));
+        }
+        let a = Attachment {
+            id: format!("{:016x}", rand_u64()),
+            mime: mime_of(&name, mime),
+            name,
+            size,
+            variant: variant.filter(|v| *v < MAX_VARIANTS),
+        };
+        let path = file_path(app, &a.id).ok_or("bad id")?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("Не удалось сохранить файл: {e}"))?;
+        }
+        std::fs::write(&path, data).map_err(|e| format!("Не удалось сохранить файл: {e}"))?;
+        c.attachments.push(a.clone());
+        save(app, &book);
+        a
+    };
+    notify(app);
+    Ok(a)
+}
+
+pub fn attach_remove<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), String> {
+    {
+        let mut book = engine(app).book.lock().unwrap();
+        editable(app, book.campaign.phase)?;
+        book.campaign.attachments.retain(|a| a.id != id);
+        save(app, &book);
+    }
+    if let Some(p) = file_path(app, id) {
+        let _ = std::fs::remove_file(p);
+    }
+    notify(app);
+    Ok(())
+}
+
+pub fn attach_variant<R: Runtime>(
+    app: &AppHandle<R>,
+    id: &str,
+    variant: Option<usize>,
+) -> Result<(), String> {
+    {
+        let mut book = engine(app).book.lock().unwrap();
+        editable(app, book.campaign.phase)?;
+        if let Some(a) = book.campaign.attachments.iter_mut().find(|a| a.id == id) {
+            a.variant = variant.filter(|v| *v < MAX_VARIANTS);
+        }
+        save(app, &book);
+    }
+    notify(app);
+    Ok(())
+}
+
+/// The bytes of an attachment, for its preview in the broadcast page.
+pub fn attach_data<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Vec<u8>, String> {
+    let known = engine(app)
+        .book
+        .lock()
+        .unwrap()
+        .campaign
+        .attachments
+        .iter()
+        .any(|a| a.id == id);
+    let path = file_path(app, id)
+        .filter(|_| known)
+        .ok_or("Нет такого файла.")?;
+    std::fs::read(path).map_err(|e| e.to_string())
+}
+
 pub fn clear_list<R: Runtime>(app: &AppHandle<R>, pending_only: bool) -> Result<(), String> {
     {
         let mut book = engine(app).book.lock().unwrap();
@@ -712,6 +928,28 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, trial: bool) -> Result<(), String> 
         }
         if !c.recipients.iter().any(|r| r.status == RStatus::Pending) {
             return Err("В очереди никого нет: загрузите список номеров.".into());
+        }
+        if let Some(a) = c
+            .attachments
+            .iter()
+            .find(|a| !file_path(app, &a.id).is_some_and(|p| p.is_file()))
+        {
+            return Err(format!(
+                "Файл «{}» пропал из папки приложения: удалите его из рассылки и прикрепите снова.",
+                a.name
+            ));
+        }
+        if let Some(a) = c
+            .attachments
+            .iter()
+            .find(|a| a.variant.is_some_and(|v| v >= c.variants.len()))
+        {
+            return Err(format!(
+                "«{}» прикреплён к варианту {}, а вариантов текста {}: выберите для него другой вариант.",
+                a.name,
+                a.variant.unwrap_or(0) + 1,
+                c.variants.len()
+            ));
         }
         if !trial && c.phase == Phase::Draft {
             return Err(
@@ -881,18 +1119,95 @@ pub fn on_title<R: Runtime>(app: &AppHandle<R>, title: &str) -> bool {
     true
 }
 
-fn step_script(nonce: &str, phone: &str, text: &str) -> String {
-    let job = serde_json::json!({ "nonce": nonce, "phone": phone, "text": text });
+/// A file as the page script gets it: its pieces arrive separately (`part_scripts`).
+#[derive(Serialize, Debug, PartialEq)]
+struct PageFile {
+    name: String,
+    #[serde(rename = "type")]
+    mime: String,
+    parts: usize,
+}
+
+fn step_script(nonce: &str, phone: &str, text: &str, files: &[PageFile]) -> String {
+    let total: usize = files.iter().map(|f| f.parts).sum();
+    // Uploads to Max: a generous minute plus time for every piece.
+    let upload_ms = 60_000 + total as u64 * 4_000;
+    let job = serde_json::json!({
+        "nonce": nonce, "phone": phone, "text": text, "files": files, "uploadMs": upload_ms,
+    });
     STEP_JS.replace("__JOB__", &job.to_string())
 }
 
-const CLEANUP_JS: &str = "(() => { const s = window.__hvb; if (s && document.title.startsWith('\\u2063HVB:')) document.title = s.oldTitle || ''; delete window.__hvb; })();";
+/// Scripts that hand the files to the page, one base64 piece each.
+fn part_scripts(nonce: &str, data: &[Vec<u8>]) -> (Vec<PageFile>, Vec<String>) {
+    let mut scripts = Vec::new();
+    let mut meta = Vec::new();
+    for (i, bytes) in data.iter().enumerate() {
+        let b64 = base64(bytes);
+        let pieces: Vec<&str> = b64
+            .as_bytes()
+            .chunks(CHUNK)
+            .map(|c| std::str::from_utf8(c).unwrap_or(""))
+            .collect();
+        for (j, p) in pieces.iter().enumerate() {
+            scripts.push(format!(
+                "(() => {{ const P = window.__hvbParts || (window.__hvbParts = {{}}); const f = P['{nonce}'] || (P['{nonce}'] = {{}}); f['{i}:{j}'] = '{p}'; }})();"
+            ));
+        }
+        meta.push(PageFile {
+            name: String::new(),
+            mime: String::new(),
+            parts: pieces.len(),
+        });
+    }
+    (meta, scripts)
+}
+
+const CLEANUP_JS: &str = "(() => { const s = window.__hvb; if (s && document.title.startsWith('\\u2063HVB:')) document.title = s.oldTitle || ''; delete window.__hvb; delete window.__hvbParts; })();";
 
 /// Sends one message through the account's page; blocks up to `JOB_TIMEOUT`.
-fn run_job<R: Runtime>(app: &AppHandle<R>, account: &str, phone: &str, text: &str) -> StepResult {
+fn run_job<R: Runtime>(
+    app: &AppHandle<R>,
+    account: &str,
+    phone: &str,
+    text: &str,
+    attachments: &[Attachment],
+) -> StepResult {
     let nonce = format!("{:016x}", rand_u64());
-    let script = step_script(&nonce, phone, text);
+    let mut data = Vec::new();
+    for a in attachments {
+        match file_path(app, &a.id).and_then(|p| std::fs::read(p).ok()) {
+            Some(d) => data.push(d),
+            None => {
+                return StepResult {
+                    r: "attach_missing".into(),
+                    text: a.name.clone(),
+                    ..Default::default()
+                }
+            }
+        }
+    }
+    let (mut files, parts) = part_scripts(&nonce, &data);
+    drop(data);
+    for (f, a) in files.iter_mut().zip(attachments) {
+        f.name = a.name.clone();
+        f.mime = a.mime.clone();
+    }
+    let script = step_script(&nonce, phone, text, &files);
+    let timeout = JOB_TIMEOUT + Duration::from_secs(60 + parts.len() as u64 * 4);
     let started = Instant::now();
+    if !parts.is_empty() {
+        let Some(w) = app.get_webview(&label_of(account)) else {
+            return StepResult {
+                r: "no_page".into(),
+                ..Default::default()
+            };
+        };
+        for p in &parts {
+            let _ = w.eval(p);
+        }
+    }
+    drop(parts);
     let result = loop {
         if let Some(json) = engine(app).results.lock().unwrap().remove(&nonce) {
             break serde_json::from_str(&json).unwrap_or(StepResult {
@@ -900,7 +1215,7 @@ fn run_job<R: Runtime>(app: &AppHandle<R>, account: &str, phone: &str, text: &st
                 ..Default::default()
             });
         }
-        if started.elapsed() > JOB_TIMEOUT {
+        if started.elapsed() > timeout {
             break StepResult {
                 r: "timeout".into(),
                 ..Default::default()
@@ -986,7 +1301,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
         .iter()
         .map(|a| a.id.clone())
         .collect();
-    let (idx, phone, name, variants, accounts, limits) = {
+    let (idx, phone, name, variants, attachments, accounts, limits) = {
         let mut book = e.book.lock().unwrap();
         let c = &mut book.campaign;
         if !matches!(c.phase, Phase::Trial | Phase::Running) {
@@ -1018,6 +1333,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
             r.phone.clone(),
             r.name.clone(),
             c.variants.clone(),
+            c.attachments.clone(),
             c.accounts.clone(),
             c.limits.clone(),
         )
@@ -1101,6 +1417,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
     let variant = pick_variant(variants.len(), last, rand_u64());
     e.rt.lock().unwrap().last_variant = Some(variant);
     let text = render(&variants[variant], &name);
+    let files = attachments_for(&attachments, variant);
     {
         // Marked before the page acts: if the app dies mid-send, this person is never written
         // to a second time (they show as «не ясно, проверить вручную»).
@@ -1122,7 +1439,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
     }
     notify(app);
 
-    let res = run_job(app, &account, &phone, &text);
+    let res = run_job(app, &account, &phone, &text, &files);
     if res.r == "cancelled" {
         e.rt.lock().unwrap().current = None;
         let mut book = e.book.lock().unwrap();
@@ -1438,6 +1755,7 @@ mod tests {
             "abc",
             "+79990000001",
             "Текст с `кавычками` и </script> и \"\n",
+            &[],
         );
         assert!(s.contains(r#""nonce":"abc""#));
         assert!(!s.contains("__JOB__"));
@@ -1446,5 +1764,51 @@ mod tests {
         assert_eq!(csv_safe("+79990001122"), "+79990001122");
         assert_eq!(csv_safe("Анна"), "Анна");
         assert_eq!(stamp(1_781_193_600), "2026-06-11 16-00 UTC");
+    }
+
+    #[test]
+    fn attachments() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(&[0xff, 0xfe, 0x00, 0x10]), "//4AEA==");
+        assert_eq!(mime_of("Фото.JPG", ""), "image/jpeg");
+        assert_eq!(
+            mime_of("price.pdf", "application/octet-stream"),
+            "application/pdf"
+        );
+        assert_eq!(mime_of("x.bin", "image/png"), "image/png");
+        let a = |v: Option<usize>, mime: &str| Attachment {
+            id: "1".into(),
+            name: "a".into(),
+            mime: mime.into(),
+            size: 1,
+            variant: v,
+        };
+        let all = vec![a(None, "x"), a(Some(1), "y"), a(Some(0), "z")];
+        let mimes = |v| {
+            attachments_for(&all, v)
+                .into_iter()
+                .map(|x| x.mime)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(mimes(0), ["x", "z"]);
+        assert_eq!(mimes(1), ["x", "y"]);
+        assert_eq!(mimes(2), ["x"]);
+    }
+
+    #[test]
+    fn files_go_to_the_page_in_pieces() {
+        let big = vec![7u8; CHUNK * 3 / 4 * 2 + 5];
+        let (meta, scripts) = part_scripts("n1", &[b"hi".to_vec(), big]);
+        assert_eq!(meta.iter().map(|m| m.parts).collect::<Vec<_>>(), [1, 3]);
+        assert_eq!(scripts.len(), 4);
+        assert!(scripts[0].contains("f['0:0'] = 'aGk='"));
+        assert!(scripts[3].contains("f['1:2']"));
+        assert!(scripts.iter().all(|s| s.contains("P['n1']")));
+        let s = step_script("n1", "+7", "t", &meta);
+        assert!(s.contains(r#""files":[{"name":"","parts":1,"type":""}"#));
+        assert!(s.contains(r#""uploadMs":76000"#));
     }
 }

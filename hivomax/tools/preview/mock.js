@@ -75,6 +75,23 @@
     ask_answer: ({ id }) => { H().asks = H().asks.filter((a) => a.id !== id); H().emit('asks', structuredClone(H().asks)); },
     ask_settings: () => { H().state.panel_open = true; setTimeout(() => H().emit('focus-calls'), 300); },
     privacy_open: () => {},
+    // Photos and documents of the broadcast (scenario «bcatt»): demo pictures drawn on a canvas.
+    bc_attach_add: (buf, opts) => {
+      const h = (opts && opts.headers) || {};
+      const name = decodeURIComponent(h['x-name'] || 'file'), mime = decodeURIComponent(h['x-type'] || '') || 'application/octet-stream';
+      bcAtts().push({ id: 'f' + Math.random().toString(16).slice(2, 10), name, mime, size: buf.byteLength || buf.length || 0, variant: null });
+    },
+    bc_attach_remove: ({ id }) => { H().bcAtts = bcAtts().filter((a) => a.id !== id); },
+    bc_attach_variant: ({ id, variant }) => { const a = bcAtts().find((x) => x.id === id); if (a) a.variant = variant; },
+    bc_attach_data: async ({ id }) => {
+      const pal = { p1: ['#ffb36b', '#ff6f91', '☀'], p2: ['#58c7f3', '#2f6fdb', '≈'], p3: ['#8be38b', '#1f9e74', '✿'], p4: ['#c9a2ff', '#6b4ee6', '★'] }[id] || ['#ffd36b', '#ff8a3d', '◆'];
+      const c = new OffscreenCanvas(480, 360), g = c.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 480, 360); gr.addColorStop(0, pal[0]); gr.addColorStop(1, pal[1]);
+      g.fillStyle = gr; g.fillRect(0, 0, 480, 360);
+      g.fillStyle = 'rgba(255,255,255,0.22)'; g.beginPath(); g.arc(380, 80, 120, 0, 7); g.fill(); g.beginPath(); g.arc(60, 330, 150, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.9)'; g.font = '120px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(pal[2], 240, 180);
+      return (await c.convertToBlob({ type: 'image/png' })).arrayBuffer();
+    },
     bc_get: () => {
       const now = Math.floor(Date.now() / 1000);
       const sc = H().scen;
@@ -88,7 +105,7 @@
       }));
       const live = !empty && !draft && !paused && !trialDone;
       return {
-        campaign: { variants: empty ? [] : ['{имя|Здравствуйте}, вы оставляли заявку у нас. Теперь мы отвечаем здесь: example.ru/chat', 'Добрый день, {имя}! Мы переехали — все новости и ответы теперь тут: example.ru/chat', '{имя|Добрый день}, это «Пример». Наш новый канал для заявок: example.ru/chat'], accounts: empty ? [] : ['a1', 'a2'],
+        campaign: { attachments: bcAtts(), variants: empty ? [] : ['{имя|Здравствуйте}, вы оставляли заявку у нас. Теперь мы отвечаем здесь: example.ru/chat', 'Добрый день, {имя}! Мы переехали — все новости и ответы теперь тут: example.ru/chat', '{имя|Добрый день}, это «Пример». Наш новый канал для заявок: example.ru/chat'], accounts: empty ? [] : ['a1', 'a2'],
           limits: { pause_min_s: 2100, pause_max_s: 3600, per_hour: 2, per_day: 20, trial: 3, stop_errors: 3 }, recipients,
           phase: empty || draft ? 'draft' : paused ? 'paused' : trialDone ? 'trial_done' : 'running',
           stop_reason: paused ? 'Max пишет об ограничении: «Слишком много сообщений, попробуйте позже». Рассылка остановлена, чтобы аккаунт не заблокировали. Сделайте перерыв хотя бы на сутки и уменьшите лимиты.' : '', trial_left: 0, created_at: now - 3600 },
@@ -98,8 +115,22 @@
     },
     update_install: () => (H().fail ? Promise.reject('не удалось проверить подпись пакета обновления (ошибка сети: соединение сброшено)') : new Promise(() => {})), // download in progress: never resolves in the preview
   };
+  function bcAtts() {
+    const h = H();
+    if (!h.bcAtts) {
+      h.bcAtts = /bcatt/.test(h.scen) ? [
+        { id: 'p1', name: 'Новое-меню.jpg', mime: 'image/jpeg', size: 1_840_000, variant: null },
+        { id: 'p2', name: 'Зал.jpg', mime: 'image/jpeg', size: 2_310_000, variant: null },
+        { id: 'p3', name: 'Терраса.png', mime: 'image/png', size: 3_020_000, variant: null },
+        { id: 'd1', name: 'Прайс-лист декабрь.pdf', mime: 'application/pdf', size: 412_000, variant: null },
+        { id: 'p4', name: 'Акция.jpg', mime: 'image/jpeg', size: 980_000, variant: 1 },
+        { id: 'd2', name: 'Условия доставки.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 58_000, variant: 2 },
+      ] : [];
+    }
+    return h.bcAtts;
+  }
   window.__TAURI__ = {
-    core: { invoke: async (cmd, args = {}) => { H().log.push(cmd); const f = cmds[cmd]; const r = f ? f(args) : null; if (cmd !== 'state_get') setTimeout(() => H().push(), 0); return r; } },
+    core: { invoke: async (cmd, args = {}, opts) => { H().log.push(cmd); const f = cmds[cmd]; const r = f ? f(args, opts) : null; if (cmd !== 'state_get') setTimeout(() => H().push(), 0); return r; } },
     event: { listen: async (ev, cb) => { H().listeners.push({ ev, cb }); return () => {}; }, emit: async (ev, p) => { H().emit(ev, p); } },
   };
 })();

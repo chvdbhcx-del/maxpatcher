@@ -36,6 +36,14 @@ const ALL = {
   'd3-running-light': { s: 'bcpage', scheme: 'light', h: 2000 }, 'd4-running-dark': { s: 'bcpage', scheme: 'dark', h: 2000 },
   'd5-trialdone-light': { s: 'bcpage-bctrial', scheme: 'light' }, 'd6-paused-dark': { s: 'bcpage-bcpaused', scheme: 'dark', h: 2000 },
   'd7-variant2-light': { s: 'bcpage-bcdraft', scheme: 'light', el: '#bcPreview', click: 'pane:#bcNext' },
+  // photos and documents in the broadcast
+  'att-1-text-light': { s: 'bcpage-bcdraft-bcatt', scheme: 'light', el: 'section:has(#bcText) h2', h: 1000 },
+  'att-2-text-dark': { s: 'bcpage-bcdraft-bcatt', scheme: 'dark', el: 'section:has(#bcText) h2', h: 1000 },
+  'att-3-variant2-light': { s: 'bcpage-bcdraft-bcatt', scheme: 'light', el: 'section:has(#bcText) h2', h: 1000, click: 'pane:#bcNext' },
+  'att-4-variant3-dark': { s: 'bcpage-bcdraft-bcatt', scheme: 'dark', el: 'section:has(#bcText) h2', h: 1000, click: 'pane:#bcNext', click2: 'pane:#bcNext' },
+  'att-5-running-light': { s: 'bcpage-bcatt', scheme: 'light', h: 2000 },
+  'att-6-small': { s: 'bcpage-bcdraft-bcatt', scheme: 'light', el: '.bc-att-head', w: 600, h: 440 },
+  'att-7-empty-light': { s: 'bcpage-bcdraft', scheme: 'light', el: 'section:has(#bcText) h2', h: 900 },
   'rail-bc-click': { s: 'main', scheme: 'light', click: 'rail:#bcast' },
   'calls-light': { s: 'settings-calls', scheme: 'light', calls: true }, 'calls-dark': { s: 'settings-calls', scheme: 'dark', calls: true },
   'calls-small': { s: 'settings-calls', scheme: 'light', w: 600, h: 440, calls: true },
@@ -70,6 +78,7 @@ for (const name of pick) {
   if (c.then) { const [fr, sel] = c.then.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); }
   if (c.type) { const [fr, sel] = c.type[0].split(':'); await page.frameLocator('#' + fr).locator(sel).fill(c.type[1]); await page.waitForTimeout(150); }
   if (c.then2) { const [fr, sel] = c.then2.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); }
+  if (c.click2) { const [fr, sel] = c.click2.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); await page.mouse.move(0, 0); }
   if (c.menu) { await page.evaluate(([action, id]) => window.__HV.emit('menu', { action, id }), c.menu); await page.waitForTimeout(900); }
   if (c.confirm) { await page.frameLocator('#pane').locator('dialog.hv-dialog button[value=yes]').click(); await page.waitForTimeout(500); }
   if (c.tabs) { await page.frameLocator('#pane').locator('body').click({ position: { x: 5, y: 5 } }); for (let i = 0; i < c.tabs; i++) await page.keyboard.press('Tab'); await page.waitForTimeout(200); }
