@@ -15,6 +15,12 @@
     let accounts = base.map((a) => ({ unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0, audio: false, media: { mic: 'allow', camera: 'allow', screen: 'allow' }, ...a }));
     if (/calls|ask/.test(scen)) { accounts[0].media = { mic: 'allow', camera: 'ask', screen: 'allow' }; accounts[1].media = { mic: 'block', camera: 'block', screen: 'block' }; accounts[0].audio = /calls/.test(scen); }
     if (scen === 'many') for (let i = 6; i <= 16; i++) accounts.push({ id: 'a' + i, name: 'Аккаунт ' + i, color: ['#00a7b5', '#d1499b', '#8a6a4f'][i % 3], unread: i % 4 ? 0 : i, asleep: i % 2 === 0, checking: false, keep_awake: false, checked_at: now - 900, audio: false, media: { mic: 'ask', camera: 'ask', screen: 'allow' } });
+    // WireGuard: one account through a tunnel that works, one still connecting, one failed
+    if (/wg/.test(scen)) {
+      accounts[0].wg = { endpoint: '185.12.40.7:51820', address: '10.66.0.2/32' };
+      accounts[1].wg = { endpoint: 'nl1.vpn.example:51820', address: '10.8.0.14/32' };
+      accounts[3].wg = { endpoint: '203.0.113.9:51820', address: '10.0.0.5/32' };
+    }
     if (/one\b/.test(scen)) accounts = [accounts[0]];
     if (scen === 'empty') accounts = [];
     if (/longname/.test(scen)) accounts[0].name = 'Очень длинное название аккаунта для теста';
@@ -52,6 +58,9 @@
     broadcast_open: () => { H().state.panel_open = true; H().state.panel_broadcast = true; },
     panel_close: () => { H().state.panel_open = false; },
     account_update: ({ id, patch }) => { Object.assign(H().state.accounts.find((x) => x.id === id), patch); },
+    account_wg: ({ id, config }) => { const a = H().state.accounts.find((x) => x.id === id); a.wg = config ? { endpoint: '198.51.100.20:51820', address: '10.7.0.3/32' } : null; },
+    wg_check: () => new Promise((ok, no) => setTimeout(() => (/wgfail/.test(H().scen) ? no('Сервер WireGuard не ответил. Проверьте Endpoint и ключи; если сеть закрывает UDP, туннель не поднимется.') : ok(184)), 400)),
+    wg_status: () => ({ a1: { state: 'up', handshake_ago: 14, rx: 0, tx: 0 }, a2: { state: 'connecting', rx: 0, tx: 0 }, a4: { state: 'failed', error: 'Не нашёл сервер WireGuard «203.0.113.9:51820»', rx: 0, tx: 0 } }),
     account_move: ({ id, to }) => { const l = H().state.accounts; const i = l.findIndex((x) => x.id === id); const [a] = l.splice(i, 1); l.splice(to, 0, a); },
     account_remove: ({ id }) => { const s = H().state; s.accounts = s.accounts.filter((x) => x.id !== id); if (s.active === id) s.active = s.accounts[0]?.id ?? null; },
     account_add: () => { const s = H().state; const id = 'n' + s.accounts.length; s.accounts.push({ id, name: 'Аккаунт ' + (s.accounts.length + 1), color: '#00a7b5', unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0, audio: false, media: { mic: 'ask', camera: 'ask', screen: 'allow' } }); s.active = id; s.panel_open = false; },

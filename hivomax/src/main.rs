@@ -15,6 +15,11 @@
 // sharing are allowed, refused or asked per account; Hivo Max shows its own prompt above the page
 // (the `ask` webview) and Settings → «Звонки и микрофон» says where to switch them on.
 //
+// WireGuard (wg.rs): an account can have a WireGuard config of its own. Its tunnel runs inside the
+// app (user space, no driver, no admin rights) behind a local SOCKS5 port, and the account gets a
+// WebView2 browser of its own whose only way out is that port (a proxy is set for a whole browser,
+// so it cannot share the browser of the other accounts). Its profile moves there with the sign-in.
+//
 // Sleep mode (as in Hivogram, docs/ARCHITECTURE.md «Спящий режим»): only the active account, the
 // last few used ones and accounts marked «Не усыплять» stay loaded; the rest are unloaded
 // (about:blank) and woken in the background in turns to refresh their unread counters.
@@ -25,6 +30,7 @@ mod broadcast;
 mod guard;
 mod media;
 mod update;
+mod wg;
 
 use guard::FilesMode;
 use media::{Access, Ask, Device, Media};
@@ -101,6 +107,14 @@ struct Account {
     /// Microphone, camera and screen sharing for calls.
     #[serde(default)]
     media: Media,
+    /// WireGuard config (wg-quick `.conf` text): the account goes online only through this tunnel
+    /// (wg.rs). Never sent to our pages, only its summary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wg: Option<String>,
+    /// Its data is in a WebView2 browser of its own (`wg_root`), as a tunnel needs; else in the
+    /// shared one. Differs from `wg.is_some()` until the profile has moved (place_profile).
+    #[serde(default)]
+    wg_home: bool,
 }
 
 /// Settings shared by all accounts.
@@ -194,6 +208,9 @@ struct State {
     ask_seq: AtomicU64,
     /// Рассылка по базе (broadcast.rs).
     broadcast: broadcast::Engine,
+    /// WireGuard switched on or off, but WebView2 still holds the account's profile: it moves at the
+    /// next start of the app.
+    wg_restart: Mutex<std::collections::HashSet<String>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -209,6 +226,12 @@ struct AccountView {
     media: Media,
     /// Sound is playing (a call in progress).
     audio: bool,
+    /// WireGuard: server and address (never the keys).
+    wg: Option<wg::Summary>,
+    /// The profile still has to move for the WireGuard change: the account stays closed till then.
+    wg_waiting: bool,
+    /// ...and it can only move after a restart of Hivo Max.
+    wg_restart: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -261,6 +284,90 @@ fn profile_dir<R: Runtime>(app: &AppHandle<R>, id: &str) -> PathBuf {
         .expect("no app local data dir")
         .join("profiles")
         .join(id)
+}
+
+/// WireGuard accounts (Windows): a WebView2 browser of their own, since a proxy is set for a whole
+/// browser. The account's named profile lives inside it, `EBWebView/WV2Profile_<id>`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn wg_root<R: Runtime>(app: &AppHandle<R>, id: &str) -> PathBuf {
+    app.path()
+        .app_local_data_dir()
+        .expect("no app local data dir")
+        .join("wg")
+        .join(id)
+}
+
+/// Moves a named profile from one WebView2 data directory to another (same disk: a rename). With
+/// `with_key` the target also gets the source's «Local State», which holds the key the saved
+/// sign-in (cookies) is encrypted with, so the account stays signed in. Fails while a browser still
+/// has the profile open.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn move_profile(
+    from: &std::path::Path,
+    to: &std::path::Path,
+    id: &str,
+    with_key: bool,
+) -> std::io::Result<()> {
+    let from_eb = from.join("EBWebView");
+    let to_eb = to.join("EBWebView");
+    let src = from_eb.join(format!("WV2Profile_{id}"));
+    std::fs::create_dir_all(&to_eb)?;
+    if with_key {
+        let key = from_eb.join("Local State");
+        if key.exists() {
+            std::fs::copy(&key, to_eb.join("Local State"))?;
+        }
+    }
+    if !src.exists() {
+        return Ok(()); // a new account: nothing to move yet
+    }
+    let dst = to_eb.join(format!("WV2Profile_{id}"));
+    if dst.exists() {
+        std::fs::remove_dir_all(&dst)?;
+    }
+    std::fs::rename(&src, &dst)
+}
+
+/// Brings the account's data to where its WireGuard setting wants it: the shared browser, or a
+/// browser of its own. Only while the account has no webview. True when the data is in place.
+#[cfg(windows)]
+fn place_profile<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
+    let (want, home) = {
+        let state = app.state::<State>();
+        let store = state.store.lock().unwrap();
+        match store.accounts.iter().find(|a| a.id == id) {
+            Some(a) => (a.wg.is_some(), a.wg_home),
+            None => return false,
+        }
+    };
+    if want == home {
+        return true;
+    }
+    let own = wg_root(app, id);
+    let moved = if want {
+        move_profile(&webview_root(app), &own, id, true)
+    } else {
+        move_profile(&own, &webview_root(app), id, false).map(|_| {
+            let _ = std::fs::remove_dir_all(&own);
+        })
+    };
+    if let Err(e) = &moved {
+        eprintln!("wireguard: profile of {id} not moved yet: {e}");
+        return false;
+    }
+    let state = app.state::<State>();
+    let mut store = state.store.lock().unwrap();
+    if let Some(a) = store.accounts.iter_mut().find(|a| a.id == id) {
+        a.wg_home = want;
+    }
+    save_store(app, &store);
+    true
+}
+
+/// Elsewhere every account already has a data directory of its own.
+#[cfg(not(windows))]
+fn place_profile<R: Runtime>(_app: &AppHandle<R>, _id: &str) -> bool {
+    true
 }
 
 fn load_store<R: Runtime>(app: &AppHandle<R>) -> Store {
@@ -531,7 +638,7 @@ fn local_page<R: Runtime>(app: &AppHandle<R>, label: &str, page: &str) -> Webvie
             PermissionKind::Microphone | PermissionKind::Camera => PermissionResponse::Deny,
             _ => PermissionResponse::Default,
         });
-    // Same WebView2 environment as the accounts: one browser process for everything.
+    // Same WebView2 environment as the accounts (WireGuard accounts have browsers of their own).
     #[cfg(windows)]
     {
         b = b.data_directory(webview_root(app));
@@ -844,6 +951,32 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
     let Some(window) = app.get_window("main") else {
         return;
     };
+    // WireGuard: the account goes online only through its tunnel. If the tunnel cannot start or
+    // its profile cannot move yet, it stays closed rather than going online without it.
+    let wg_text = app
+        .state::<State>()
+        .store
+        .lock()
+        .unwrap()
+        .accounts
+        .iter()
+        .find(|a| a.id == id)
+        .and_then(|a| a.wg.clone());
+    if !place_profile(app, id) {
+        return;
+    }
+    let wg_port = match wg_text.as_deref().filter(|_| !demo()) {
+        Some(text) => match wg::parse(text)
+            .and_then(|c| wg::ensure(tauri::async_runtime::handle().inner(), id, &c))
+        {
+            Ok(port) => Some(port),
+            Err(e) => {
+                eprintln!("wireguard: {id}: {e}");
+                return;
+            }
+        },
+        None => None,
+    };
     let url = account_url(app, id);
     let settings = settings(app);
     let media = account_media(app, id);
@@ -911,7 +1044,20 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
 
     #[cfg(windows)]
     {
-        builder = builder.data_directory(webview_root(app));
+        if let Some(port) = wg_port {
+            // A browser of its own, whose only way out is the account's tunnel. WebRTC (calls)
+            // cannot go through a proxy: calls go straight to Max's call server over the main
+            // network, without the computer's local addresses (as in Hovi Space).
+            builder = builder
+                .data_directory(wg_root(app, id))
+                .additional_browser_args(&format!(
+                    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+                 --proxy-server=socks5://127.0.0.1:{port} \
+                 --force-webrtc-ip-handling-policy=default_public_interface_only"
+                ));
+        } else {
+            builder = builder.data_directory(webview_root(app));
+        }
         if let Some(bytes) = id_bytes(id) {
             builder = builder.profile_identifier(bytes);
         }
@@ -920,6 +1066,11 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
     {
         let _ = webview_root(app);
         builder = builder.data_directory(profile_dir(app, id));
+        if let Some(port) = wg_port {
+            if let Ok(url) = format!("socks5://127.0.0.1:{port}").parse() {
+                builder = builder.proxy_url(url);
+            }
+        }
     }
 
     let (pos, size) = content_bounds(app);
@@ -1374,6 +1525,7 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
     let pending = state.update.lock().unwrap().clone();
     let panel_open = *state.panel_open.lock().unwrap();
     let panel_broadcast = *state.panel_broadcast.lock().unwrap();
+    let wg_restart = state.wg_restart.lock().unwrap().clone();
     let now = Instant::now();
     Snapshot {
         accounts: store
@@ -1392,6 +1544,13 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
                     checked_at: l.and_then(|l| l.checked_at),
                     media: a.media,
                     audio: l.is_some_and(|l| l.audio && !l.asleep),
+                    wg: a
+                        .wg
+                        .as_deref()
+                        .and_then(|t| wg::parse(t).ok())
+                        .map(|c| c.summary()),
+                    wg_waiting: cfg!(windows) && a.wg.is_some() != a.wg_home,
+                    wg_restart: wg_restart.contains(&a.id),
                 }
             })
             .collect(),
@@ -1476,6 +1635,8 @@ fn account_add<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<Str
             color: COLORS[n % COLORS.len()].to_string(),
             keep_awake: false,
             media: Media::default(),
+            wg: None,
+            wg_home: false,
         });
         save_store(&app, &store);
         id
@@ -1594,6 +1755,130 @@ fn reload<R: Runtime>(app: &AppHandle<R>, id: &str) {
     }
 }
 
+/// Sets or removes the account's WireGuard config (`None` = straight to the network again).
+#[tauri::command(async)]
+fn account_wg<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    id: String,
+    config: Option<String>,
+) -> Result<(), String> {
+    from_ui(&webview)?;
+    let config = config
+        .map(|c| c.trim().to_string())
+        .filter(|c| !c.is_empty());
+    if let Some(c) = &config {
+        wg::parse(c)?;
+    }
+    {
+        let state = app.state::<State>();
+        let mut store = state.store.lock().unwrap();
+        let Some(a) = store.accounts.iter_mut().find(|a| a.id == id) else {
+            return Err("unknown account".into());
+        };
+        if a.wg == config {
+            return Ok(());
+        }
+        a.wg = config;
+        save_store(&app, &store);
+    }
+    apply_wg(&app, &id);
+    notify_changed(&app);
+    Ok(())
+}
+
+/// Puts a changed WireGuard setting into effect. Another server for an account that already has a
+/// tunnel: the tunnel is swapped and the page reloads. WireGuard on or off: the account's browser
+/// changes, so its page closes, its profile moves, and it opens again.
+fn apply_wg<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    let (text, home) = {
+        let state = app.state::<State>();
+        let store = state.store.lock().unwrap();
+        match store.accounts.iter().find(|a| a.id == id) {
+            Some(a) => (a.wg.clone(), a.wg_home),
+            None => return,
+        }
+    };
+    let config = text.as_deref().and_then(|t| wg::parse(t).ok());
+    // the account's own browser already goes through its local port: only the tunnel behind it changes
+    if let Some(c) = config.as_ref().filter(|_| cfg!(windows) && home) {
+        if wg::ensure(tauri::async_runtime::handle().inner(), id, c).is_ok() {
+            reload(app, id);
+            return;
+        }
+    }
+    asks_drop_account(app, id);
+    let had = match app.get_webview(&label_of(id)) {
+        Some(w) => {
+            let _ = w.close();
+            true
+        }
+        None => false,
+    };
+    if config.is_none() {
+        wg::stop(id);
+    }
+    let app = app.clone();
+    let id = id.to_string();
+    std::thread::spawn(move || {
+        // WebView2 lets go of the profile a moment after the page closes
+        let mut placed = false;
+        for _ in 0..40 {
+            std::thread::sleep(Duration::from_millis(500));
+            if place_profile(&app, &id) {
+                placed = true;
+                break;
+            }
+        }
+        {
+            let state = app.state::<State>();
+            let mut restart = state.wg_restart.lock().unwrap();
+            if placed {
+                restart.remove(&id);
+            } else {
+                restart.insert(id.clone());
+            }
+        }
+        let asleep = app
+            .state::<State>()
+            .live
+            .lock()
+            .unwrap()
+            .get(&id)
+            .is_none_or(|l| l.asleep);
+        if had || !asleep {
+            create_account_webview(&app, &id, false, false);
+        }
+        show_current(&app);
+        notify_changed(&app);
+    });
+}
+
+/// Tries a WireGuard config before it is saved: milliseconds to open web.max.ru through it.
+#[tauri::command]
+async fn wg_check<R: Runtime>(webview: Webview<R>, config: String) -> Result<u64, String> {
+    from_ui(&webview)?;
+    let config = wg::parse(config.trim())?;
+    wg::check(config).await
+}
+
+/// Tunnel state of every WireGuard account (the settings page asks while it is open).
+#[tauri::command(async)]
+fn wg_status<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+) -> Result<HashMap<String, wg::Status>, String> {
+    from_ui(&webview)?;
+    let state = app.state::<State>();
+    let store = state.store.lock().unwrap();
+    Ok(store
+        .accounts
+        .iter()
+        .filter(|a| a.wg.is_some())
+        .map(|a| (a.id.clone(), wg::status(&a.id)))
+        .collect())
+}
+
 /// Moves the account to position `to` (drag-and-drop in the rail, arrows in settings).
 #[tauri::command(async)]
 fn account_move<R: Runtime>(
@@ -1641,6 +1926,22 @@ async fn account_remove<R: Runtime>(
     if let Some(w) = app.get_webview(&label_of(&id)) {
         let _ = w.clear_all_browsing_data();
         let _ = w.close();
+    }
+    wg::stop(&id);
+    #[cfg(windows)]
+    {
+        // a WireGuard account's own browser: its folder goes once the browser has closed
+        let own = wg_root(&app, &id);
+        if own.exists() {
+            std::thread::spawn(move || {
+                for _ in 0..60 {
+                    std::thread::sleep(Duration::from_millis(500));
+                    if std::fs::remove_dir_all(&own).is_ok() || !own.exists() {
+                        break;
+                    }
+                }
+            });
+        }
     }
     #[cfg(windows)]
     if let Some(bytes) = id_bytes(&id) {
@@ -2264,6 +2565,9 @@ pub fn main() {
             account_update,
             account_reload,
             account_move,
+            account_wg,
+            wg_check,
+            wg_status,
             account_remove,
             account_menu,
             panel_open,
@@ -2301,7 +2605,53 @@ mod tests {
             color: "#000000".into(),
             keep_awake: keep,
             media: Media::default(),
+            wg: None,
+            wg_home: false,
         }
+    }
+
+    /// WireGuard on and off: the profile moves between the shared browser and the account's own,
+    /// with the sign-in key, and back; a new account has nothing to move.
+    #[test]
+    fn profile_moves_for_wireguard() {
+        let base = std::env::temp_dir().join(format!("hivomax-move-{}", new_id()));
+        let (shared, own) = (base.join("webview"), base.join("wg").join("ab"));
+        let prof = shared.join("EBWebView").join("WV2Profile_ab");
+        std::fs::create_dir_all(prof.join("Network")).unwrap();
+        std::fs::write(prof.join("Network").join("Cookies"), b"signed in").unwrap();
+        std::fs::write(shared.join("EBWebView").join("Local State"), b"key").unwrap();
+
+        move_profile(&shared, &own, "ab", true).unwrap();
+        let moved = own.join("EBWebView").join("WV2Profile_ab");
+        assert_eq!(
+            std::fs::read(moved.join("Network").join("Cookies")).unwrap(),
+            b"signed in"
+        );
+        assert_eq!(
+            std::fs::read(own.join("EBWebView").join("Local State")).unwrap(),
+            b"key"
+        );
+        assert!(!prof.exists());
+
+        move_profile(&own, &shared, "ab", false).unwrap();
+        assert!(prof.join("Network").join("Cookies").exists());
+        assert!(!moved.exists());
+
+        move_profile(&shared, &base.join("wg").join("new"), "new", true).unwrap();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn wireguard_config_stays_out_of_old_files() {
+        let mut a = acc("x", false);
+        let plain = serde_json::to_string(&a).unwrap();
+        assert!(!plain.contains("\"wg\":"), "{plain}");
+        a.wg = Some("[Interface]".into());
+        let back: Account = serde_json::from_str(&serde_json::to_string(&a).unwrap()).unwrap();
+        assert_eq!(back.wg.as_deref(), Some("[Interface]"));
+        let old: Account =
+            serde_json::from_str(r##"{"id":"x","name":"x","color":"#000000"}"##).unwrap();
+        assert!(old.wg.is_none() && !old.wg_home);
     }
 
     fn live(asleep: bool, used_ago: u64, now: Instant) -> Live {

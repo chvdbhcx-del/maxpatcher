@@ -22,6 +22,13 @@ minisign-verify = "0.2"
 sha2 = "0.10"
 getrandom = "0.2"
 tauri-plugin-notification = "2"
+# WireGuard per account (src/wg.rs): the tunnel runs inside the app (boringtun = WireGuard, smoltcp = TCP/IP
+# in user space), each account's browser goes through a local SOCKS5 server into its own tunnel. No driver,
+# no admin rights, nothing changes in the system's network.
+boringtun = { version = "0.6", default-features = false }
+smoltcp = { version = "0.12", default-features = false, features = ["std", "log", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp", "socket-udp", "socket-dns"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
+base64 = "0.22"
 
 # Calls: our own WebView2 permission handler (src/media.rs). Same versions Tauri already uses.
 [target.'cfg(windows)'.dependencies]

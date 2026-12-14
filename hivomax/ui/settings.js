@@ -75,10 +75,11 @@ function fmtTime(sec) {
 }
 
 function status(a) {
-  if (a.id === snap.active) return '<span class="dot"></span>Открыт сейчас';
-  if (a.checking) return '<span class="dot check"></span>Проверяется…';
-  if (a.asleep) return `<span class="dot sleep"></span>Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}`;
-  return '<span class="dot"></span>Загружен';
+  const wg = a.wg ? ' · WireGuard' : '';
+  if (a.id === snap.active) return '<span class="dot"></span>Открыт сейчас' + wg;
+  if (a.checking) return '<span class="dot check"></span>Проверяется…' + wg;
+  if (a.asleep) return `<span class="dot sleep"></span>Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}${wg}`;
+  return '<span class="dot"></span>Загружен' + wg;
 }
 
 function accountRow(a) {

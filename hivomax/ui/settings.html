@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="hivo.css">
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="broadcast.css">
+<link rel="stylesheet" href="wg.css">
 </head>
 <body>
   <header class="head">
@@ -20,6 +21,14 @@
       <p class="empty" id="noAcc" hidden>Аккаунтов пока нет. Добавьте первый — откроется вход в Max.</p>
       <button class="row link ripple" id="add"><span class="ic" data-icon="plus"></span>Добавить аккаунт</button>
       <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база), вход сохраняется после перезагрузки.<span id="orderHint"> Порядок меняется перетаскиванием в левой полосе или клавишами Alt+↑/↓ на выбранном аккаунте.</span></p>
+    </section>
+
+    <section class="card" style="--i:1" id="wg">
+      <h2 data-icon="tunnel">WireGuard для аккаунтов</h2>
+      <p class="hint">Свой конфиг WireGuard на каждый аккаунт: аккаунт выходит в интернет только через свой туннель, со своим IP. Туннель работает внутри Hivo Max: Windows, браузер и другие программы его не видят, права администратора не нужны.</p>
+      <div id="wgList"></div>
+      <p class="empty" id="wgNone" hidden>Сначала добавьте аккаунт.</p>
+      <p class="hint">Если туннель не поднялся, аккаунт остаётся без сети, а не выходит в интернет напрямую. Звонки Max идут мимо туннеля, с IP компьютера: звонки не работают через прокси ни в одном браузере.</p>
     </section>
 
     <div class="bc" id="broadcast">
@@ -86,7 +95,7 @@
       </section>
     </div>
 
-    <section class="card" style="--i:1">
+    <section class="card" style="--i:2">
       <h2 data-icon="moon">Спящий режим</h2>
       <label class="row sw"><span><b>Усыплять неактивные аккаунты</b><small>Экономит память: загружены только активный, последние и «Не усыплять». Спящие проверяются по очереди, счётчики обновляются. Для каждого аккаунта можно включить «Не усыплять».</small></span><input type="checkbox" data-k="sleep"><i></i></label>
       <div class="dep" data-dep="sleep">
@@ -100,7 +109,7 @@
       </div>
     </section>
 
-    <section class="card" style="--i:2">
+    <section class="card" style="--i:3">
       <h2 data-icon="shield">Файлы и память устройства</h2>
       <label class="row radio"><input type="radio" name="files" value="picker"><i></i><span><b>Только через окно выбора</b><small>Max видит только файл, который вы сами выбрали, перетащили или вставили. Папки, доступ к диску и файловой системе закрыты.</small></span></label>
       <label class="row radio"><input type="radio" name="files" value="off"><i></i><span><b>Полностью запретить</b><small>Кнопка «прикрепить» ничего не откроет, перетаскивание и вставка файлов игнорируются.</small></span></label>
@@ -108,7 +117,7 @@
       <button class="row link ripple" id="downloads"><span class="ic" data-icon="folder"></span>Открыть папку загрузок (Загрузки\Hivo Max)</button>
     </section>
 
-    <section class="card" style="--i:3" id="calls">
+    <section class="card" style="--i:4" id="calls">
       <h2 data-icon="phone">Звонки и микрофон</h2>
       <p class="hint">Звонки Max (голосовые и видео) работают прямо здесь, как в браузере на web.max.ru. Доступ к микрофону, камере и показу экрана у каждого аккаунта свой.</p>
       <div class="media-head" aria-hidden="true"><span>Микрофон</span><span>Камера</span><span>Показ экрана</span></div>
@@ -135,7 +144,7 @@
       </details>
     </section>
 
-    <section class="card" style="--i:4">
+    <section class="card" style="--i:5">
       <h2 data-icon="bell">Общие</h2>
       <label class="row sw"><span><b>Уведомления</b><small>Уведомления Max и сводки о новых сообщениях в спящих аккаунтах.</small></span><input type="checkbox" data-k="notifications"><i></i></label>
       <label class="row sel"><span><b>Масштаб страниц Max</b></span><select data-k="zoom" data-num>
@@ -143,7 +152,7 @@
       <label class="row sw"><span><b>Запускать вместе с Windows</b></span><input type="checkbox" data-k="autostart"><i></i></label>
     </section>
 
-    <section class="card" style="--i:5">
+    <section class="card" style="--i:6">
       <h2 data-icon="download">Обновления</h2>
       <div class="row"><span><b id="ver"></b><small id="updState">Проверяются автоматически раз в 6 часов.</small></span>
         <button class="btn ripple" id="install" aria-label="Установить обновление" aria-describedby="updState" hidden>Установить</button>
@@ -156,5 +165,6 @@
   <script src="icons.js"></script>
   <script src="settings.js"></script>
   <script src="broadcast.js"></script>
+  <script src="wg.js"></script>
 </body>
 </html>
