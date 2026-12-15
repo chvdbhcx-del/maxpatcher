@@ -2591,6 +2591,16 @@ fn bc_attach_data<R: Runtime>(
 }
 
 #[tauri::command(async)]
+fn bc_not_found_txt<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<String, String> {
+    from_ui(&webview)?;
+    let path = broadcast::not_found_txt(&app)?;
+    if let Some(dir) = path.parent() {
+        open_folder(dir);
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command(async)]
 fn bc_report<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<String, String> {
     from_ui(&webview)?;
     let path = broadcast::report(&app)?;
@@ -2808,6 +2818,7 @@ pub fn main() {
             bc_start,
             bc_stop,
             bc_report,
+            bc_not_found_txt,
             bc_attach_add,
             bc_attach_remove,
             bc_attach_variants,
