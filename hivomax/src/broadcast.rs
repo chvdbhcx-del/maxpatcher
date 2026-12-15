@@ -82,7 +82,7 @@ pub enum RStatus {
     Unknown,
 }
 
-#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq)]
 pub struct Recipient {
     pub phone: String,
     #[serde(default)]
@@ -1215,6 +1215,40 @@ fn release<R: Runtime>(app: &AppHandle<R>) {
     crate::reconcile(app);
 }
 
+/// Numbers Max did not find, one «+79991234567; Имя» per line (CRLF for Notepad): the lines
+/// the Telegram broadcast (Hivogram «Рассылка по базе») takes as its list.
+pub fn not_found_lines(recipients: &[Recipient]) -> String {
+    let mut out = String::new();
+    for r in recipients.iter().filter(|r| matches!(r.status, RStatus::NotFound)) {
+        let name = r
+            .name
+            .split(|c: char| matches!(c, ';' | '\r' | '\n' | '\t'))
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if name.is_empty() {
+            out.push_str(&format!("{}\r\n", r.phone));
+        } else {
+            out.push_str(&format!("{}; {}\r\n", r.phone, name));
+        }
+    }
+    out
+}
+
+/// «Нет в Max …txt» into Downloads\Hivo Max; returns its path.
+pub fn not_found_txt<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    let text = not_found_lines(&engine(app).book.lock().unwrap().campaign.recipients);
+    if text.is_empty() {
+        return Err("Нет номеров, которых не нашёл Max.".into());
+    }
+    let dir = crate::downloads_dir(app).ok_or("нет папки загрузок")?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(format!("Нет в Max {}.txt", stamp(now_secs())));
+    std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
 /// CSV report into Downloads\Hivo Max; returns its path.
 pub fn report<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     let dir = crate::downloads_dir(app).ok_or("нет папки загрузок")?;
@@ -1843,6 +1877,27 @@ pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn not_found_lines_for_telegram() {
+        let r = |phone: &str, name: &str, status: RStatus| Recipient {
+            phone: phone.into(),
+            name: name.into(),
+            status,
+            ..Default::default()
+        };
+        let list = [
+            r("+79990001122", "Анна", RStatus::NotFound),
+            r("+79990001123", "Пётр;\tИванов", RStatus::NotFound),
+            r("+79990001124", "", RStatus::NotFound),
+            r("+79990001125", "Олег", RStatus::Sent),
+            r("+79990001126", " ; ", RStatus::NotFound),
+        ];
+        assert_eq!(
+            super::not_found_lines(&list),
+            "+79990001122; Анна\r\n+79990001123; Пётр Иванов\r\n+79990001124\r\n+79990001126\r\n"
+        );
+    }
+
     use super::*;
 
     #[test]

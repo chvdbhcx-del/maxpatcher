@@ -267,6 +267,8 @@
     const count = (s) => c.recipients.filter((r) => r.status === s).length;
     const n = { pending: count('pending'), sent: count('sent'), not_found: count('not_found'), failed: count('failed'), unknown: count('unknown') };
     q('#bcCounts').innerHTML = `В списке ${c.recipients.length}: в очереди <b>${n.pending}</b>, отправлено <b>${n.sent}</b>, нет в Max <b>${n.not_found}</b>, не отправлено <b>${n.failed}</b>${n.unknown ? `, проверить вручную <b>${n.unknown}</b>` : ''}. Всего номеров, которым уже писали: ${bc.history}.`;
+    q('#bcNotFound').hidden = !n.not_found;
+    q('#bcNotFound').textContent = `Нет в Max → .txt (${n.not_found})`;
     const done = c.recipients.length - n.pending;
     q('#bcProgress').hidden = !c.recipients.length;
     q('#bcProgress i').style.width = c.recipients.length ? `${Math.round((done / c.recipients.length) * 100)}%` : '0';
@@ -404,6 +406,7 @@
     invoke('bc_start', { trial: false }).catch(fail);
   });
   q('#bcStop').addEventListener('click', () => invoke('bc_stop').catch(fail));
+  q('#bcNotFound').addEventListener('click', () => invoke('bc_not_found_txt').then((p) => toast('Сохранено: ' + p + '. Загрузите файл в рассылку Hivogram через «Из файла…».')).catch(fail));
   q('#bcReport').addEventListener('click', () => invoke('bc_report').then((p) => toast('Отчёт сохранён: ' + p)).catch(fail));
   q('#bcNew').addEventListener('click', () => {
     if (bc.campaign.recipients.length && !confirm('Очистить список и начать новую рассылку? Текст и аккаунты останутся, номера, которым уже писали, по-прежнему будут пропускаться.')) return;
