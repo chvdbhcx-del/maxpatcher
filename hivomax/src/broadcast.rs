@@ -723,7 +723,10 @@ fn outcome(res: &StepResult) -> Outcome {
         ),
         "logged_out" => Outcome::AccountOff("аккаунт не вошёл в Max".into()),
         "no_page" => Outcome::AccountOff("страница аккаунта не загрузилась".into()),
-        "no_search" => Outcome::AccountOff("не нашлась строка поиска Max".into()),
+        "no_search" => Outcome::AccountOff(format!(
+            "на странице Max не нашлось поле поиска чатов (страница не загрузилась, нет связи через прокси или Max изменил вид){}",
+            quote(&res.text)
+        )),
         "no_button" => Outcome::Failed("Max не предложил «Найти по номеру»".into()),
         "chat_not_opened" => Outcome::Failed(format!("чат не открылся{}", quote(&res.text))),
         "no_composer" => {
@@ -1635,10 +1638,8 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
                 format!("Пауза: следующее сообщение через {}", human(w)),
             ),
             None => {
-                stop(
-                    app,
-                    "Не осталось аккаунтов, которые могут отправлять (см. причины у аккаунтов).",
-                );
+                let why = no_senders_reason(app, &accounts);
+                stop(app, &why);
                 set_doing(app, String::new());
             }
         }
@@ -1854,6 +1855,36 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
         release(app);
     }
     notify(app);
+}
+
+/// Why no account can send, account by account, for the stop message.
+fn no_senders_reason<R: Runtime>(app: &AppHandle<R>, accounts: &[String]) -> String {
+    let names: Vec<(String, String)> = app
+        .state::<State>()
+        .store
+        .lock()
+        .unwrap()
+        .accounts
+        .iter()
+        .map(|a| (a.id.clone(), a.name.clone()))
+        .collect();
+    let rt = engine(app).rt.lock().unwrap();
+    let mut lines = Vec::new();
+    for id in accounts {
+        let Some((_, name)) = names.iter().find(|(i, _)| i == id) else {
+            continue;
+        };
+        if let Some(why) = rt.off.get(id) {
+            lines.push(format!("«{name}» — {why}"));
+        }
+    }
+    if lines.is_empty() {
+        return "Не осталось аккаунтов, которые могут отправлять: отмеченных аккаунтов больше нет в приложении. Отметьте аккаунт ниже.".into();
+    }
+    format!(
+        "Не осталось аккаунтов, которые могут отправлять. {}. Исправьте и нажмите «Продолжить рассылку»: номера, которым не отправлено, остались в очереди.",
+        lines.join("; ")
+    )
 }
 
 fn human(secs: u64) -> String {

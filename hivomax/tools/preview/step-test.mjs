@@ -10,7 +10,7 @@ const STEP = fs.readFileSync(path.join(here, '../../src/broadcast.js'), 'utf8');
 const GUARD = (() => { const g = fs.readFileSync(path.join(here, '../../src/guard.rs'), 'utf8'); return g.slice(g.indexOf('r#"(') + 3, g.indexOf(')();"#;') + 4); })()
   .replace('__FILES_OFF__', 'true').replace('__SCREEN_OFF__', 'false').replace('__MEDIA__', '{"mic":"ask","camera":"ask"}');
 const FAKE = `<!doctype html><meta charset=utf-8><title>Max</title><body>
-<input placeholder="Поиск"><div id=res></div><div id=chat hidden><div class=wrap><div class="attaches" hidden><div role=list aria-label="Вложения сообщения"></div></div>
+<input placeholder="Найти"><div id=res></div><div id=chat hidden><div class=wrap><div class="attaches" hidden><div role=list aria-label="Вложения сообщения"></div></div>
 <div contenteditable role=textbox></div><button aria-label="Отправить">↑</button></div></div><div id=sent></div>
 <script>
 const q = (s) => document.querySelector(s);

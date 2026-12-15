@@ -44,7 +44,17 @@
     const list = all('[contenteditable][role=textbox]').filter((el) => !el.closest('dialog'));
     return list[list.length - 1] || null;
   };
-  const searchInput = () => all('input').find((i) => /поиск|search/i.test(i.placeholder || i.getAttribute('aria-label') || ''));
+  // The chat search above the chat list. Max (2026-12) labels it «Найти»; earlier «Поиск».
+  // Inputs inside a dialog or a chat (search in the chat's history) do not count; the chat list
+  // is on the left, so the leftmost one wins.
+  const SEARCH = /^(найти|поиск|search)(\s|$)/i;
+  const leftSide = (el) => el.getBoundingClientRect().left < window.innerWidth / 2;
+  const searchInput = () => all('input').filter((i) => i.type !== 'tel' && !i.closest('dialog') && leftSide(i)
+    && (SEARCH.test(norm(i.placeholder)) || SEARCH.test(norm(i.getAttribute('aria-label')))))
+    .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0];
+  // A narrow Max shows a search button instead of the field.
+  const searchButton = () => all('button, [role=button]').find((b) => !b.closest('dialog, [role=menu]') && leftSide(b)
+    && /^(найти|поиск|search)$/i.test(norm(b.getAttribute('aria-label') || b.title || text(b))));
   const setInput = (el, value) => {
     el.focus();
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
@@ -200,8 +210,16 @@
         if (/Войти по QR|Войти по номеру телефона/.test(body)) return fin('logged_out');
         // Another tab (settings, calls) is open: go to the chat list.
         const chats = all('button, a, [role=tab]').find((b) => /^чаты$/i.test(norm(b.getAttribute('aria-label') || text(b))));
-        if (chats && !s.navTried) { s.navTried = true; chats.click(); }
-        return age > 15000 ? fin('no_search') : undefined;
+        if (chats && !s.navTried) { s.navTried = true; chats.click(); return; }
+        const btn = searchButton();
+        if (btn && (s.searchTried || 0) < 3 && age > 1000 * (s.searchTried || 0)) { s.searchTried = (s.searchTried || 0) + 1; btn.click(); return; }
+        if (age > 15000) {
+          // What the page showed instead: tells a page that did not load (proxy) from a changed Max.
+          const what = !document.body || !location.host.endsWith('max.ru') ? 'не страница Max: ' + location.href
+            : norm(document.title + ' · ' + document.body.innerText).slice(0, 160);
+          return fin('no_search', { text: what });
+        }
+        return;
       }
       const open = document.querySelector('dialog[open]');
       if (open && s.tries++ < 3) { escape(open); return; }
