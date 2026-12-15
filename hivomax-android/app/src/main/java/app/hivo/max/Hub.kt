@@ -96,7 +96,7 @@ class Hub(val app: HivoApp) {
         visible = v
         if (v) {
             store.active?.let { cancelNotification(it) }
-            if (SystemClock.elapsedRealtime() - lastCheck > 6 * 3600_000L) checkUpdates(false)
+            if (SystemClock.elapsedRealtime() - lastCheck > 3600_000L) checkUpdates(false)
         }
         reconcile()
     }
@@ -477,7 +477,7 @@ class Hub(val app: HivoApp) {
             }
         }
         main.removeCallbacks(periodicCheck)
-        main.postDelayed(periodicCheck, 6 * 3600_000L)
+        main.postDelayed(periodicCheck, 3600_000L)
     }
 
     private val periodicCheck = Runnable { checkUpdates(false) }

@@ -213,7 +213,7 @@ function renderSettings() {
 
 function renderUpdate() {
   $('#ver').textContent = `Hivo Max ${snap.version}${snap.build ? ` (сборка ${snap.build})` : ' (тестовая сборка)'}`;
-  $('#updState').textContent = snap.update_state || 'Проверяются автоматически раз в 6 часов.';
+  $('#updState').textContent = snap.update_state || 'Проверяются автоматически раз в час.';
   const install = $('#install');
   install.hidden = !snap.update;
   install.disabled = snap.update_busy;
