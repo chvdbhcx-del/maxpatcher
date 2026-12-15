@@ -1219,10 +1219,13 @@ fn release<R: Runtime>(app: &AppHandle<R>) {
 /// the Telegram broadcast (Hivogram «Рассылка по базе») takes as its list.
 pub fn not_found_lines(recipients: &[Recipient]) -> String {
     let mut out = String::new();
-    for r in recipients.iter().filter(|r| matches!(r.status, RStatus::NotFound)) {
+    for r in recipients
+        .iter()
+        .filter(|r| matches!(r.status, RStatus::NotFound))
+    {
         let name = r
             .name
-            .split(|c: char| matches!(c, ';' | '\r' | '\n' | '\t'))
+            .split([';', '\r', '\n', '\t'])
             .map(str::trim)
             .filter(|p| !p.is_empty())
             .collect::<Vec<_>>()
