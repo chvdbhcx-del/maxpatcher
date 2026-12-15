@@ -36,6 +36,9 @@ const ALL = {
   'd3-running-light': { s: 'bcpage', scheme: 'light', h: 2000 }, 'd4-running-dark': { s: 'bcpage', scheme: 'dark', h: 2000 },
   'd5-trialdone-light': { s: 'bcpage-bctrial', scheme: 'light' }, 'd6-paused-dark': { s: 'bcpage-bcpaused', scheme: 'dark', h: 2000 },
   'd7-variant2-light': { s: 'bcpage-bcdraft', scheme: 'light', el: '#bcPreview', click: 'pane:#bcNext' },
+  // **жирный**, __курсив__, ~~зачёркнутый~~ in the text
+  'bold-1-text-light': { s: 'bcpage-bcdraft-bcbold', scheme: 'light', el: 'section:has(#bcText) h2', h: 1100 },
+  'bold-2-text-dark': { s: 'bcpage-bcdraft-bcbold', scheme: 'dark', el: 'section:has(#bcText) h2', h: 1100 },
   // photos and documents in the broadcast
   'att-1-text-light': { s: 'bcpage-bcdraft-bcatt', scheme: 'light', el: 'section:has(#bcText) h2', h: 1000 },
   'att-2-text-dark': { s: 'bcpage-bcdraft-bcatt', scheme: 'dark', el: 'section:has(#bcText) h2', h: 1000 },

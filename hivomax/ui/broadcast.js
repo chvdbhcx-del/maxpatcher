@@ -32,12 +32,37 @@
 
   // Same rules as render() in broadcast.rs, for the preview only.
   function render(tpl, name) {
-    let out = tpl.replace(/\{([^{}|]*)(?:\|([^{}]*))?\}/g, (m, key, fb) => {
+    let out = tpl.replace(/(\*\*|__|~~)?\{([^{}|]*)(?:\|([^{}]*))?\}(\*\*|__|~~)?/g, (m, a, key, fb, b) => {
       if (!/^(имя|name)$/i.test(key.trim())) return m;
-      return name.trim() || (fb || '').trim();
+      const v = name.trim() || (fb || '').trim();
+      // «**{имя}**» with no name: the marks go too.
+      return !v && a && a === b ? '' : (a || '') + v + (b || '');
     });
     for (const [a, b] of [[' ,', ','], [', !', '!'], [', .', '.'], [',!', '!'], ['  ', ' ']]) while (out.includes(a)) out = out.split(a).join(b);
     return out.trim();
+  }
+  // Same rules as parse_marks() in broadcast.rs: **жирный**, __курсив__, ~~зачёркнутый~~ → safe HTML
+  // with <b>, <i>, <s>; a mark counts only when it closes on the same line with something inside.
+  function marked(text) {
+    const src = Array.from(text);
+    const TAG = { '*': 'b', _: 'i', '~': 's' };
+    const walk = (a, z) => {
+      let out = '';
+      for (let i = a; i < z; i++) {
+        const c = src[i];
+        if (TAG[c] && src[i + 1] === c && i + 1 < z) {
+          let j = i + 2, close = -1;
+          while (j + 1 < z && src[j] !== '\n') {
+            if (src[j] === c && src[j + 1] === c && src.slice(i + 2, j).some((ch) => /\S/.test(ch))) { close = j; break; }
+            j++;
+          }
+          if (close >= 0) { out += `<${TAG[c]}>${walk(i + 2, close)}</${TAG[c]}>`; i = close + 1; continue; }
+        }
+        out += esc(c);
+      }
+      return out;
+    };
+    return walk(0, src.length);
   }
   const variants = (t) => t.replace(/\r\n/g, '\n').split(/\n\s*-{3,}\s*(?:\n|$)/).map((v) => v.trim()).filter(Boolean);
 
@@ -189,7 +214,7 @@
     const mediaHtml = media.length ? `<div class="pics n${Math.min(media.length, 4)}">${media.slice(0, 4).map((a, i) => attFace(a, 'pf') .replace('</span>', i === 3 && media.length > 4 ? `<em>+${media.length - 4}</em></span>` : '</span>')).join('')}</div>` : '';
     const docsHtml = docs.map((a) => `<div class="pdoc">${attFace(a, 'df')}<span><b>${esc(a.name)}</b><small>${mb(a.size)}</small></span></div>`).join('');
     box.innerHTML = `<div class="bc-car-head"><small>Так увидит ${who}${vs.length > 1 ? '' : pickNote}</small>${vs.length > 1 ? `<span class="bc-car"><button class="round" id="bcPrev" aria-label="Предыдущий вариант">‹</button><small aria-live="polite">Вариант ${shownVariant + 1} из ${vs.length} · выбирается случайно${pickNote}</small><button class="round" id="bcNext" aria-label="Следующий вариант">›</button></span>` : ''}</div><div class="msg${media.length ? ' has-pics' : ''}">${mediaHtml}${docsHtml}<div class="txt"></div></div>`;
-    box.querySelector('.msg .txt').textContent = render(vs[shownVariant], name);
+    box.querySelector('.msg .txt').innerHTML = marked(render(vs[shownVariant], name));
     const flip = (d) => { shownVariant = (shownVariant + d + vs.length) % vs.length; renderPreview(); q(d > 0 ? '#bcNext' : '#bcPrev')?.focus(); };
     box.querySelector('#bcPrev')?.addEventListener('click', () => flip(-1));
     box.querySelector('#bcNext')?.addEventListener('click', () => flip(1));
