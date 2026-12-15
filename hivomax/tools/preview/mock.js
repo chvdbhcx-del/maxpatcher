@@ -79,12 +79,13 @@
     bc_attach_add: (buf, opts) => {
       const h = (opts && opts.headers) || {};
       const name = decodeURIComponent(h['x-name'] || 'file'), mime = decodeURIComponent(h['x-type'] || '') || 'application/octet-stream';
-      bcAtts().push({ id: 'f' + Math.random().toString(16).slice(2, 10), name, mime, size: buf.byteLength || buf.length || 0, variant: null });
+      bcAtts().push({ id: 'f' + Math.random().toString(16).slice(2, 10), name, mime, size: buf.byteLength || buf.length || 0, variants: [] });
     },
     bc_attach_remove: ({ id }) => { H().bcAtts = bcAtts().filter((a) => a.id !== id); },
-    bc_attach_variant: ({ id, variant }) => { const a = bcAtts().find((x) => x.id === id); if (a) a.variant = variant; },
+    bc_attach_variants: ({ ids, variants }) => { for (const a of bcAtts()) if (ids.includes(a.id)) a.variants = [...new Set(variants)].sort((x, y) => x - y); },
+    bc_configure: ({ limits }) => { if (limits) H().bcPhotos = limits.photos; },
     bc_attach_data: async ({ id }) => {
-      const pal = { p1: ['#ffb36b', '#ff6f91', '☀'], p2: ['#58c7f3', '#2f6fdb', '≈'], p3: ['#8be38b', '#1f9e74', '✿'], p4: ['#c9a2ff', '#6b4ee6', '★'] }[id] || ['#ffd36b', '#ff8a3d', '◆'];
+      const pal = { p1: ['#ffb36b', '#ff6f91', '☀'], p2: ['#58c7f3', '#2f6fdb', '≈'], p3: ['#8be38b', '#1f9e74', '✿'], p4: ['#c9a2ff', '#6b4ee6', '★'], p5: ['#ffd36b', '#ff8a3d', '◆'], p6: ['#7ce0d3', '#2a8c9e', '●'] }[id] || ['#ffd36b', '#ff8a3d', '◆'];
       const c = new OffscreenCanvas(480, 360), g = c.getContext('2d');
       const gr = g.createLinearGradient(0, 0, 480, 360); gr.addColorStop(0, pal[0]); gr.addColorStop(1, pal[1]);
       g.fillStyle = gr; g.fillRect(0, 0, 480, 360);
@@ -105,8 +106,8 @@
       }));
       const live = !empty && !draft && !paused && !trialDone;
       return {
-        campaign: { attachments: bcAtts(), variants: empty ? [] : ['{имя|Здравствуйте}, вы оставляли заявку у нас. Теперь мы отвечаем здесь: example.ru/chat', 'Добрый день, {имя}! Мы переехали — все новости и ответы теперь тут: example.ru/chat', '{имя|Добрый день}, это «Пример». Наш новый канал для заявок: example.ru/chat'], accounts: empty ? [] : ['a1', 'a2'],
-          limits: { pause_min_s: 2100, pause_max_s: 3600, per_hour: 2, per_day: 20, trial: 3, stop_errors: 3 }, recipients,
+        campaign: { attachments: bcAtts(), variants: empty ? [] : /bccompany/.test(sc) ? ['{имя|Здравствуйте}, это «Сад и дом». Вы оставляли заявку — отвечаем теперь здесь: sad.example.ru', 'Добрый день, {имя}! «Сад и дом» на связи: каталог и ответы тут: sad.example.ru', '{имя|Здравствуйте}, это «Пример Авто». Запись на сервис теперь здесь: auto.example.ru', 'Добрый день, {имя}! «Пример Авто»: все акции и запись тут: auto.example.ru'] : ['{имя|Здравствуйте}, вы оставляли заявку у нас. Теперь мы отвечаем здесь: example.ru/chat', 'Добрый день, {имя}! Мы переехали — все новости и ответы теперь тут: example.ru/chat', '{имя|Добрый день}, это «Пример». Наш новый канал для заявок: example.ru/chat'], accounts: empty ? [] : ['a1', 'a2'],
+          limits: { pause_min_s: 2100, pause_max_s: 3600, per_hour: 2, per_day: 20, trial: 3, stop_errors: 3, photos: H().bcPhotos ?? 1 }, recipients,
           phase: empty || draft ? 'draft' : paused ? 'paused' : trialDone ? 'trial_done' : 'running',
           stop_reason: paused ? 'Max пишет об ограничении: «Слишком много сообщений, попробуйте позже». Рассылка остановлена, чтобы аккаунт не заблокировали. Сделайте перерыв хотя бы на сутки и уменьшите лимиты.' : '', trial_left: 0, created_at: now - 3600 },
         history: st.filter((x) => x === 'sent').length, current: live ? '+79990001007' : null, doing: live ? 'Отправляется: +79990001007' : '',
@@ -118,13 +119,17 @@
   function bcAtts() {
     const h = H();
     if (!h.bcAtts) {
-      h.bcAtts = /bcatt/.test(h.scen) ? [
-        { id: 'p1', name: 'Новое-меню.jpg', mime: 'image/jpeg', size: 1_840_000, variant: null },
-        { id: 'p2', name: 'Зал.jpg', mime: 'image/jpeg', size: 2_310_000, variant: null },
-        { id: 'p3', name: 'Терраса.png', mime: 'image/png', size: 3_020_000, variant: null },
-        { id: 'd1', name: 'Прайс-лист декабрь.pdf', mime: 'application/pdf', size: 412_000, variant: null },
-        { id: 'p4', name: 'Акция.jpg', mime: 'image/jpeg', size: 980_000, variant: 1 },
-        { id: 'd2', name: 'Условия доставки.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 58_000, variant: 2 },
+      const co = (id, name, variants) => ({ id, name, mime: 'image/jpeg', size: 1_200_000 + id.charCodeAt(1) * 90_000, variants });
+      h.bcAtts = /bccompany/.test(h.scen) ? [
+        co('p1', 'Сад-1.jpg', [0, 1]), co('p2', 'Сад-2.jpg', [0, 1]), co('p3', 'Сад-3.jpg', [0, 1]),
+        co('p4', 'Авто-1.jpg', [2, 3]), co('p5', 'Авто-2.jpg', [2, 3]), co('p6', 'Авто-3.jpg', /bccompanyedit/.test(h.scen) ? [] : [2, 3]),
+      ] : /bcatt/.test(h.scen) ? [
+        { id: 'p1', name: 'Новое-меню.jpg', mime: 'image/jpeg', size: 1_840_000, variants: [] },
+        { id: 'p2', name: 'Зал.jpg', mime: 'image/jpeg', size: 2_310_000, variants: [] },
+        { id: 'p3', name: 'Терраса.png', mime: 'image/png', size: 3_020_000, variants: [] },
+        { id: 'd1', name: 'Прайс-лист декабрь.pdf', mime: 'application/pdf', size: 412_000, variants: [] },
+        { id: 'p4', name: 'Акция.jpg', mime: 'image/jpeg', size: 980_000, variants: [1] },
+        { id: 'd2', name: 'Условия доставки.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 58_000, variants: [2] },
       ] : [];
     }
     return h.bcAtts;
