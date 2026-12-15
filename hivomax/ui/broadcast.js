@@ -320,6 +320,68 @@
     if (text.includes('�')) text = new TextDecoder('windows-1251').decode(buf);
     addList(text);
   });
+  // Formatted text pasted from Word, Google Docs, Telegram or a browser:
+  // turn bold/italic/strike into the same ** __ ~~ marks the text uses.
+  function htmlToMarks(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const runs = []; // [text, b, i, s]
+    const BLOCK = /^(P|DIV|LI|H[1-6]|TR|BLOCKQUOTE|PRE|UL|OL|TABLE|SECTION|ARTICLE)$/;
+    const nl = () => { const l = runs[runs.length - 1]; if (l && !l[0].endsWith('\n')) runs.push(['\n', 0, 0, 0]); };
+    const walk = (n, b, i, s) => {
+      if (n.nodeType === 3) { const t = n.nodeValue.replace(/[\r\n]+/g, ' '); if (t) runs.push([t, b, i, s]); return; }
+      if (n.nodeType !== 1) return;
+      const tag = n.tagName;
+      if (/^(STYLE|SCRIPT|HEAD|TITLE|META)$/.test(tag)) return;
+      if (tag === 'BR') { runs.push(['\n', 0, 0, 0]); return; }
+      const st = n.style || {};
+      const w = st.fontWeight;
+      if (tag === 'B' || tag === 'STRONG' || /^H[1-6]$/.test(tag)) b = 1;
+      if (w) b = (w === 'bold' || w === 'bolder' || +w >= 600) ? 1 : 0;
+      if (tag === 'I' || tag === 'EM') i = 1;
+      if (st.fontStyle) i = st.fontStyle === 'italic' || st.fontStyle === 'oblique' ? 1 : 0;
+      if (tag === 'S' || tag === 'DEL' || tag === 'STRIKE') s = 1;
+      const deco = (st.textDecoration || '') + ' ' + (st.textDecorationLine || '');
+      if (deco.includes('line-through')) s = 1;
+      const block = BLOCK.test(tag);
+      if (block) nl();
+      for (const c of n.childNodes) walk(c, b, i, s);
+      if (block) nl();
+    };
+    walk(doc.body, 0, 0, 0);
+    // Join into lines, then mark each run inside its line, spaces kept outside.
+    let out = '';
+    let any = false;
+    for (const [t, b, i, s] of runs) {
+      const parts = t.split('\n');
+      parts.forEach((p, k) => {
+        if (k) out += '\n';
+        const m = /^(\s*)(.*?)(\s*)$/s.exec(p);
+        if (!m[2] || !(b || i || s)) { out += p; return; }
+        any = true;
+        const open = (b ? '**' : '') + (i ? '__' : '') + (s ? '~~' : '');
+        const close = (s ? '~~' : '') + (i ? '__' : '') + (b ? '**' : '');
+        out += m[1] + open + m[2] + close + m[3];
+      });
+    }
+    // Adjacent runs with the same style: "**a****b**" → "**ab**".
+    out = out.replace(/\*\*\*\*/g, '').replace(/____/g, '').replace(/~~~~/g, '');
+    out = out.replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
+    return any ? out : null;
+  }
+  q('#bcText').addEventListener('paste', (e) => {
+    const html = e.clipboardData?.getData('text/html');
+    if (!html || live()) return;
+    const text = htmlToMarks(html);
+    if (text == null) return; // nothing formatted: the usual paste
+    e.preventDefault();
+    // insertText keeps Ctrl+Z working and fires 'input'.
+    if (!document.execCommand('insertText', false, text)) {
+      const t = e.target, a = t.selectionStart, b = t.selectionEnd;
+      t.value = t.value.slice(0, a) + text + t.value.slice(b);
+      t.selectionStart = t.selectionEnd = a + text.length;
+      t.dispatchEvent(new Event('input'));
+    }
+  });
   q('#bcText').addEventListener('input', () => { editing = true; renderPreview(); renderAtts(); save(); });
   q('#bcAttFile').addEventListener('change', (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) addFiles(fs); });
   // Files dropped on the text card.
