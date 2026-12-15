@@ -2760,13 +2760,13 @@ pub fn main() {
                 sleep_tick(&h, false);
             });
 
-            // Cloud updates: 20 s after start, then every 6 hours.
+            // Cloud updates: 20 s after start, then every hour.
             let h = handle.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(20));
                 loop {
                     check_update(&h, false);
-                    std::thread::sleep(Duration::from_secs(6 * 3600));
+                    std::thread::sleep(Duration::from_secs(3600));
                 }
             });
             Ok(())
