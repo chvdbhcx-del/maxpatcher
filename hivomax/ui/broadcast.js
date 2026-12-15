@@ -26,7 +26,7 @@
   const fail = (e) => toast(String(e), { error: true });
   const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
   const mb = (bytes) => { if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} КБ`; return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} МБ`; };
-  const MAX_ATT = 10, MAX_FILE = 30 * 1024 * 1024, MAX_ALL = 60 * 1024 * 1024; // as in broadcast.rs
+  const MAX_ATT = 60, MAX_FILE = 30 * 1024 * 1024, MAX_ALL = 400 * 1024 * 1024, PER_MSG = 10; // as in broadcast.rs
   const isMedia = (a) => (/^image\//.test(a.mime) && !/svg|icon/.test(a.mime)) || /^video\//.test(a.mime);
   const ext = (name) => { const m = /\.([^.]{1,5})$/.exec(name); return m ? m[1].toUpperCase() : 'ФАЙЛ'; };
 
@@ -43,7 +43,7 @@
 
   function limits() {
     const n = (id) => Number(q(id).value) || 0;
-    return { pause_min_s: Math.round(n('#bcPmin') * 60), pause_max_s: Math.round(n('#bcPmax') * 60), per_hour: n('#bcHour'), per_day: n('#bcDay'), trial: n('#bcTrialN'), stop_errors: n('#bcErr') };
+    return { pause_min_s: Math.round(n('#bcPmin') * 60), pause_max_s: Math.round(n('#bcPmax') * 60), per_hour: n('#bcHour'), per_day: n('#bcDay'), trial: n('#bcTrialN'), stop_errors: n('#bcErr'), photos: Number(q('#bcPhotos').value) || 0 };
   }
   function chosen() {
     return [...document.querySelectorAll('#bcAccounts input:checked')].map((i) => i.value);
@@ -74,6 +74,30 @@
     return t;
   }
   const atts = () => bc?.campaign.attachments || [];
+  // Same rules as photo_pool / docs_for / photos_per_message in broadcast.rs.
+  const vsOf = (a) => a.variants || [];
+  const pool = (list, v) => { const own = list.filter((a) => isMedia(a) && vsOf(a).includes(v)); return own.length ? own : list.filter((a) => isMedia(a) && !vsOf(a).length); };
+  const docsOf = (list, v) => list.filter((a) => !isMedia(a) && (!vsOf(a).length || vsOf(a).includes(v)));
+  const perMsg = (n) => { const k = bc?.campaign.limits.photos ?? 1; return Math.min(k === 0 ? n : Math.min(k, n), PER_MSG); };
+  const nums = (vs) => vs.map((v) => v + 1).join(', ');
+  // «С текстами 1, 2: 1 случайное из 3 фото» for each group of variants with the same photos.
+  function poolsText(list, n) {
+    if (!list.some(isMedia) || !n) return '';
+    const groups = new Map();
+    for (let v = 0; v < n; v++) {
+      const p = pool(list, v);
+      const key = p.map((a) => a.id).join(',');
+      if (!groups.has(key)) groups.set(key, { vs: [], p });
+      groups.get(key).vs.push(v);
+    }
+    return [...groups.values()].map(({ vs, p }) => {
+      const who = n === 1 ? 'С текстом' : vs.length === n ? 'Со всеми текстами' : `${vs.length > 1 ? 'С текстами' : 'С текстом'} ${nums(vs)}`;
+      if (!p.length) return `${who}: без фото`;
+      const k = perMsg(p.length);
+      const what = k >= p.length ? (p.length === 1 ? 'это фото' : `все ${p.length} фото`) : `${k} ${plural(k, 'случайное', 'случайных', 'случайных')} из ${p.length} фото`;
+      return `${who}: ${what}`;
+    }).join('\n');
+  }
   const refresh = () => invoke('bc_get').then((v) => { bc = v; renderAll(); }).catch(() => {});
   function attFace(a, cls) {
     const t = thumb(a);
@@ -86,21 +110,41 @@
     const vs = variants(q('#bcText').value);
     const total = list.reduce((s, a) => s + a.size, 0);
     q('#bcAttSum').textContent = list.length
-      ? `${list.length} ${plural(list.length, 'вложение', 'вложения', 'вложений')} · ${mb(total)} · до ${MAX_ATT} файлов, файл до 30 МБ`
-      : 'необязательно · до 10 файлов, файл до 30 МБ';
+      ? `${list.length} ${plural(list.length, 'вложение', 'вложения', 'вложений')} · ${mb(total)} · файл до 30 МБ`
+      : 'необязательно · файл до 30 МБ';
     const focus = document.activeElement?.closest?.('#bcAtts') ? document.activeElement.dataset.f : null;
     box.innerHTML = list.map((a) => {
-      const opts = [`<option value="">со всеми вариантами</option>`];
-      const n = Math.max(vs.length, a.variant != null ? a.variant + 1 : 0);
-      for (let i = 0; i < n; i++) opts.push(`<option value="${i}"${a.variant === i ? ' selected' : ''}>только с вариантом ${i + 1}${i >= vs.length ? ' (его нет)' : ''}</option>`);
-      return `<div class="bc-att${a.variant != null && a.variant >= vs.length ? ' bad' : ''}" role="listitem">${attFace(a, 'face')}
-        <span class="meta"><b title="${esc(a.name)}">${esc(a.name)}</b><small>${isMedia(a) ? 'фото' : 'документ'} · ${mb(a.size)}</small>${vs.length > 1 || a.variant != null ? `<select data-f="v-${esc(a.id)}" data-id="${esc(a.id)}" aria-label="С каким вариантом отправлять «${esc(a.name)}»"${live() ? ' disabled' : ''}>${opts.join('')}</select>` : ''}</span>
-        <button class="round rm" data-f="rm-${esc(a.id)}" data-id="${esc(a.id)}" aria-label="Убрать «${esc(a.name)}»"${live() ? ' disabled' : ''}>${hvIcon('close')}</button></div>`;
+      const mine = vsOf(a);
+      const n = Math.max(vs.length, ...mine.map((v) => v + 1));
+      const off = live() ? ' disabled' : '';
+      // Chips: «Все» or the numbers of the texts this file goes with.
+      let chips = '';
+      if (n > 1 || mine.length) {
+        chips = `<span class="bc-chips" role="group" aria-label="С какими текстами отправлять «${esc(a.name)}»"><button class="chip${mine.length ? '' : ' on'}" data-f="all-${esc(a.id)}" data-id="${esc(a.id)}" data-v="all" aria-pressed="${!mine.length}" title="С любым текстом"${off}>Все</button>`;
+        for (let i = 0; i < n; i++) chips += `<button class="chip${mine.includes(i) ? ' on' : ''}${i >= vs.length ? ' gone' : ''}" data-f="v${i}-${esc(a.id)}" data-id="${esc(a.id)}" data-v="${i}" aria-pressed="${mine.includes(i)}" title="${i >= vs.length ? `Текста ${i + 1} больше нет` : `С текстом ${i + 1}`}"${off}>${i + 1}</button>`;
+        chips += '</span>';
+      }
+      const bad = mine.some((v) => v >= vs.length);
+      const kind = isMedia(a) ? 'фото' : 'документ';
+      const goes = !mine.length ? (n > 1 ? ' · с любым текстом' : '') : ` · ${mine.length > 1 ? 'с текстами' : 'с текстом'} ${nums(mine)}`;
+      return `<div class="bc-att${bad ? ' bad' : ''}" role="listitem">${attFace(a, 'face')}
+        <span class="meta"><b title="${esc(a.name)}">${esc(a.name)}</b><small>${kind} · ${mb(a.size)}${goes}</small>${chips}</span>
+        <button class="round rm" data-f="rm-${esc(a.id)}" data-id="${esc(a.id)}" aria-label="Убрать «${esc(a.name)}»"${off}>${hvIcon('close')}</button></div>`;
     }).join('');
     box.hidden = !list.length;
-    box.querySelectorAll('select').forEach((sel) => sel.addEventListener('change', () => {
-      invoke('bc_attach_variant', { id: sel.dataset.id, variant: sel.value === '' ? null : Number(sel.value) }).then(refresh, fail);
+    box.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => {
+      const a = list.find((x) => x.id === c.dataset.id);
+      if (!a) return;
+      let next = [];
+      if (c.dataset.v !== 'all') {
+        const v = Number(c.dataset.v);
+        next = vsOf(a).includes(v) ? vsOf(a).filter((x) => x !== v) : [...vsOf(a), v];
+      }
+      invoke('bc_attach_variants', { ids: [a.id], variants: next }).then(refresh, fail);
     }));
+    const hasPhotos = list.some(isMedia);
+    q('#bcPhotoRow').hidden = !hasPhotos;
+    q('#bcPools').textContent = poolsText(list, vs.length);
     box.querySelectorAll('.rm').forEach((b) => b.addEventListener('click', () => {
       const t = thumbs.get(b.dataset.id);
       invoke('bc_attach_remove', { id: b.dataset.id }).then(() => { if (t?.url) URL.revokeObjectURL(t.url); thumbs.delete(b.dataset.id); refresh(); }).catch(fail);
@@ -115,7 +159,7 @@
       if (have >= MAX_ATT) { fail(`Не больше ${MAX_ATT} вложений.`); break; }
       if (!f.size) { fail(`Файл «${f.name}» пустой.`); continue; }
       if (f.size > MAX_FILE) { fail(`Файл «${f.name}» больше 30 МБ.`); continue; }
-      if (total + f.size > MAX_ALL) { fail('Все вложения вместе — не больше 60 МБ.'); break; }
+      if (total + f.size > MAX_ALL) { fail('Все вложения вместе — не больше 400 МБ.'); break; }
       try {
         const buf = new Uint8Array(await f.arrayBuffer());
         await invoke('bc_attach_add', buf, { headers: { 'x-name': encodeURIComponent(f.name), 'x-type': encodeURIComponent(f.type || '') } });
@@ -137,11 +181,14 @@
     const name = first ? first.name : 'Анна';
     const who = first ? esc(first.phone) + (name ? ' (' + esc(name) + ')' : '') : 'человек по имени Анна';
     box.hidden = false;
-    const with_ = atts().filter((a) => a.variant == null || a.variant === shownVariant);
-    const media = with_.filter((a) => isMedia(a)), docs = with_.filter((a) => !isMedia(a));
+    // One possible message: the first photos of the variant's set (random when it is sent).
+    const all = atts();
+    const set = pool(all, shownVariant), k = perMsg(set.length);
+    const media = set.slice(0, k), docs = docsOf(all, shownVariant).slice(0, PER_MSG - k);
+    const pickNote = k && k < set.length ? ` · фото: ${k} ${plural(k, 'случайное', 'случайных', 'случайных')} из ${set.length}` : '';
     const mediaHtml = media.length ? `<div class="pics n${Math.min(media.length, 4)}">${media.slice(0, 4).map((a, i) => attFace(a, 'pf') .replace('</span>', i === 3 && media.length > 4 ? `<em>+${media.length - 4}</em></span>` : '</span>')).join('')}</div>` : '';
     const docsHtml = docs.map((a) => `<div class="pdoc">${attFace(a, 'df')}<span><b>${esc(a.name)}</b><small>${mb(a.size)}</small></span></div>`).join('');
-    box.innerHTML = `<div class="bc-car-head"><small>Так увидит ${who}</small>${vs.length > 1 ? `<span class="bc-car"><button class="round" id="bcPrev" aria-label="Предыдущий вариант">‹</button><small aria-live="polite">Вариант ${shownVariant + 1} из ${vs.length} · выбирается случайно</small><button class="round" id="bcNext" aria-label="Следующий вариант">›</button></span>` : ''}</div><div class="msg${media.length ? ' has-pics' : ''}">${mediaHtml}${docsHtml}<div class="txt"></div></div>`;
+    box.innerHTML = `<div class="bc-car-head"><small>Так увидит ${who}${vs.length > 1 ? '' : pickNote}</small>${vs.length > 1 ? `<span class="bc-car"><button class="round" id="bcPrev" aria-label="Предыдущий вариант">‹</button><small aria-live="polite">Вариант ${shownVariant + 1} из ${vs.length} · выбирается случайно${pickNote}</small><button class="round" id="bcNext" aria-label="Следующий вариант">›</button></span>` : ''}</div><div class="msg${media.length ? ' has-pics' : ''}">${mediaHtml}${docsHtml}<div class="txt"></div></div>`;
     box.querySelector('.msg .txt').textContent = render(vs[shownVariant], name);
     const flip = (d) => { shownVariant = (shownVariant + d + vs.length) % vs.length; renderPreview(); q(d > 0 ? '#bcNext' : '#bcPrev')?.focus(); };
     box.querySelector('#bcPrev')?.addEventListener('click', () => flip(-1));
@@ -209,13 +256,14 @@
     q('#bcTrial').textContent = `Пробная партия (${c.limits.trial})`;
     q('#bcRun').hidden = live() || c.phase === 'draft';
     q('#bcStop').hidden = !live();
-    for (const id of ['#bcList', '#bcText', '#bcAdd', '#bcFile', '#bcAttFile', '#bcNew', '#bcDropPending', '#bcPmin', '#bcPmax', '#bcHour', '#bcDay', '#bcTrialN', '#bcErr']) q(id).disabled = live();
+    for (const id of ['#bcList', '#bcText', '#bcAdd', '#bcFile', '#bcAttFile', '#bcNew', '#bcDropPending', '#bcPmin', '#bcPmax', '#bcHour', '#bcDay', '#bcTrialN', '#bcErr', '#bcPhotos']) q(id).disabled = live();
     q('.bc-file').setAttribute('aria-disabled', String(live()));
     if (!editing && document.activeElement !== q('#bcText')) q('#bcText').value = c.variants.join('\n---\n');
     const L = c.limits;
     const setNum = (id, v) => { if (document.activeElement !== q(id)) q(id).value = v; };
     setNum('#bcPmin', +(L.pause_min_s / 60).toFixed(1)); setNum('#bcPmax', +(L.pause_max_s / 60).toFixed(1)); setNum('#bcHour', L.per_hour);
     setNum('#bcDay', L.per_day); setNum('#bcTrialN', L.trial); setNum('#bcErr', L.stop_errors);
+    if (document.activeElement !== q('#bcPhotos')) q('#bcPhotos').value = String(L.photos ?? 1);
     renderAccounts();
     renderTable();
     renderAtts();
@@ -256,6 +304,7 @@
   textCard.addEventListener('dragleave', (e) => { if (!textCard.contains(e.relatedTarget)) textCard.classList.remove('drop'); });
   textCard.addEventListener('drop', (e) => { if (!hasFiles(e)) return; e.preventDefault(); textCard.classList.remove('drop'); if (!live()) addFiles([...e.dataTransfer.files]); });
   document.querySelectorAll('.bc-grid input').forEach((i) => i.addEventListener('change', save));
+  q('#bcPhotos').addEventListener('change', () => { bc.campaign.limits.photos = Number(q('#bcPhotos').value); renderAtts(); renderPreview(); save(); });
 
   q('#bcTrial').addEventListener('click', async () => {
     await invoke('bc_configure', { text: q('#bcText').value, accounts: chosen(), limits: limits() }).catch(fail);

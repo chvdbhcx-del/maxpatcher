@@ -43,6 +43,11 @@ const ALL = {
   'att-4-variant3-dark': { s: 'bcpage-bcdraft-bcatt', scheme: 'dark', el: 'section:has(#bcText) h2', h: 1000, click: 'pane:#bcNext', click2: 'pane:#bcNext' },
   'att-5-running-light': { s: 'bcpage-bcatt', scheme: 'light', h: 2000 },
   'att-6-small': { s: 'bcpage-bcdraft-bcatt', scheme: 'light', el: '.bc-att-head', w: 600, h: 440 },
+  // a set of photos per company (texts 1–2 and 3–4)
+  'pool-1-light': { s: 'bcpage-bcdraft-bccompany', scheme: 'light', el: 'section:has(#bcText) h2', h: 1100 },
+  'pool-2-company2-dark': { s: 'bcpage-bcdraft-bccompany', scheme: 'dark', el: 'section:has(#bcText) h2', h: 1100, click: 'pane:#bcNext', click2: 'pane:#bcNext' },
+  'pool-3-tap-chip-light': { s: 'bcpage-bcdraft-bccompanyedit', scheme: 'light', el: 'section:has(#bcText) h2', h: 1100, click: 'pane:.chip[data-id=p6][data-v="2"]' },
+  'pool-4-small': { s: 'bcpage-bcdraft-bccompany', scheme: 'light', el: '.bc-atts', w: 600, h: 440 },
   'att-7-empty-light': { s: 'bcpage-bcdraft', scheme: 'light', el: 'section:has(#bcText) h2', h: 900 },
   'rail-bc-click': { s: 'main', scheme: 'light', click: 'rail:#bcast' },
   'calls-light': { s: 'settings-calls', scheme: 'light', calls: true }, 'calls-dark': { s: 'settings-calls', scheme: 'dark', calls: true },

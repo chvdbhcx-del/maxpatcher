@@ -15,7 +15,10 @@
 //! an account.
 //!
 //! Photos and documents: the user picks them in the broadcast page (they are copied into the app's
-//! data folder, `broadcast-files`). For each message the chosen variant's files are handed to the
+//! data folder, `broadcast-files`). Each photo belongs to one text variant or to none (shared):
+//! for each person a variant is picked at random, then `Limits::photos` random photos from that
+//! variant's own set (the shared photos when it has none), plus every document of the variant and
+//! every shared document. For each message the chosen files are handed to the
 //! account page in pieces through eval and pasted into the message field the way a pasted file
 //! is: Max uploads them and shows them above the field; the message goes out once every upload is
 //! done. Images and videos go as media, everything else as files. The page never gets a handle to
@@ -51,11 +54,13 @@ const NOT_FOUND_STOP: u32 = 5;
 const MAX_RECIPIENTS: usize = 5000;
 const MAX_VARIANTS: usize = 10;
 const MAX_TEXT: usize = 4000;
-/// Photos and documents of a campaign.
-pub const MAX_ATTACHMENTS: usize = 10;
+/// Photos and documents of a campaign (sets of photos for several variants).
+pub const MAX_ATTACHMENTS: usize = 60;
 pub const MAX_FILE_BYTES: u64 = 30 * 1024 * 1024;
-/// All the files of a campaign together (one message can carry all of them).
-pub const MAX_FILES_BYTES: u64 = 60 * 1024 * 1024;
+/// All the files of a campaign together.
+pub const MAX_FILES_BYTES: u64 = 400 * 1024 * 1024;
+/// Files in one message.
+pub const MAX_PER_MESSAGE: usize = 10;
 /// Base64 characters per eval when handing files to the page.
 const CHUNK: usize = 512 * 1024;
 
@@ -85,6 +90,9 @@ pub struct Recipient {
     pub at: Option<u64>,
     #[serde(default)]
     pub variant: Option<usize>,
+    /// Names of the photos that went with the message.
+    #[serde(default)]
+    pub photos: Vec<String>,
     #[serde(default)]
     pub note: String,
 }
@@ -102,6 +110,8 @@ pub struct Limits {
     pub trial: u32,
     /// Errors in a row that take an account out of the campaign.
     pub stop_errors: u32,
+    /// Random photos from the variant's set per message; 0 = the whole set.
+    pub photos: u32,
 }
 
 impl Default for Limits {
@@ -114,6 +124,7 @@ impl Default for Limits {
             per_day: 20,
             trial: 3,
             stop_errors: 3,
+            photos: 1,
         }
     }
 }
@@ -139,6 +150,7 @@ impl Limits {
         self.per_day = self.per_day.clamp(1, 100);
         self.trial = self.trial.clamp(1, 20);
         self.stop_errors = self.stop_errors.clamp(1, 10);
+        self.photos = self.photos.min(MAX_PER_MESSAGE as u32);
         self
     }
 }
@@ -168,16 +180,80 @@ pub struct Attachment {
     pub name: String,
     pub mime: String,
     pub size: u64,
-    /// Only with this text variant (index); None = with every variant.
+    /// Only with these text variants (indexes, sorted); empty = shared, with every variant.
+    /// One set of photos can serve several variants (all the texts of one company).
+    pub variants: Vec<usize>,
+    /// 0.2.4–0.2.5: one variant or none. Read once and moved to `variants`.
+    #[serde(skip_serializing)]
     pub variant: Option<usize>,
 }
 
-/// The files that go with text variant `v`.
-pub fn attachments_for(all: &[Attachment], v: usize) -> Vec<Attachment> {
+impl Attachment {
+    /// Photos and videos go as media (and are picked at random from a set); the rest as files.
+    pub fn with(&self, v: usize) -> bool {
+        self.variants.contains(&v)
+    }
+    pub fn shared(&self) -> bool {
+        self.variants.is_empty()
+    }
+    pub fn is_media(&self) -> bool {
+        (self.mime.starts_with("image/")
+            && !self.mime.contains("svg")
+            && !self.mime.contains("icon"))
+            || self.mime.starts_with("video/")
+    }
+}
+
+/// The photos text variant `v` picks from: its own set, or the shared photos when it has none.
+/// Never mixed: a variant with its own photos does not get the shared ones.
+pub fn photo_pool(all: &[Attachment], v: usize) -> Vec<&Attachment> {
+    let own: Vec<_> = all.iter().filter(|a| a.is_media() && a.with(v)).collect();
+    if !own.is_empty() {
+        return own;
+    }
+    all.iter().filter(|a| a.is_media() && a.shared()).collect()
+}
+
+/// Documents of variant `v`: its own and the shared ones, all of them.
+pub fn docs_for(all: &[Attachment], v: usize) -> Vec<&Attachment> {
     all.iter()
-        .filter(|a| a.variant.is_none_or(|x| x == v))
-        .cloned()
+        .filter(|a| !a.is_media() && (a.shared() || a.with(v)))
         .collect()
+}
+
+/// Photos sent with variant `v` at most (`photos` = 0: the whole set).
+pub fn photos_per_message(pool: usize, photos: u32) -> usize {
+    let n = if photos == 0 {
+        pool
+    } else {
+        (photos as usize).min(pool)
+    };
+    n.min(MAX_PER_MESSAGE)
+}
+
+/// The files for one message with variant `v`: `photos` random photos of its set (photos sent
+/// with the previous message are avoided while others are left), then its documents.
+pub fn pick_files(
+    all: &[Attachment],
+    v: usize,
+    photos: u32,
+    last: &[String],
+    mut rnd: impl FnMut() -> u64,
+) -> Vec<Attachment> {
+    let pool = photo_pool(all, v);
+    let n = photos_per_message(pool.len(), photos);
+    let (mut fresh, mut used): (Vec<_>, Vec<_>) =
+        pool.into_iter().partition(|a| !last.contains(&a.id));
+    let mut out = Vec::new();
+    for bag in [&mut fresh, &mut used] {
+        while out.len() < n && !bag.is_empty() {
+            let i = (rnd() % bag.len() as u64) as usize;
+            out.push(bag.swap_remove(i).clone());
+        }
+    }
+    let room = MAX_PER_MESSAGE.saturating_sub(out.len());
+    out.extend(docs_for(all, v).into_iter().take(room).cloned());
+    out
 }
 
 /// A MIME type from the file name, for when the picker gives none.
@@ -294,6 +370,8 @@ struct Run {
     not_found_row: u32,
     /// Variant used for the previous message (the next one differs when there are several).
     last_variant: Option<usize>,
+    /// Photos sent with the previous message (the next one gets others when there are).
+    last_photos: Vec<String>,
     /// The account being used and the person being written to.
     current: Option<(String, String)>,
     /// What the engine does now, for the panel.
@@ -384,6 +462,7 @@ pub fn parse_list(
             account: None,
             at: None,
             variant: None,
+            photos: Vec::new(),
             note: String::new(),
         });
     }
@@ -624,6 +703,11 @@ pub fn load<R: Runtime>(app: &AppHandle<R>) {
         book.campaign.limits = Limits::default();
     }
     book.campaign.limits = book.campaign.limits.clone().clamp();
+    for a in &mut book.campaign.attachments {
+        if let Some(v) = a.variant.take() {
+            a.variants = clean_variants(vec![v]);
+        }
+    }
     // Sending never resumes by itself after a restart.
     if matches!(book.campaign.phase, Phase::Trial | Phase::Running) {
         book.campaign.phase = Phase::Paused;
@@ -790,7 +874,7 @@ pub fn attach_add<R: Runtime>(
     name: &str,
     mime: &str,
     data: &[u8],
-    variant: Option<usize>,
+    variants: Vec<usize>,
 ) -> Result<Attachment, String> {
     let name = crate::guard::safe_file_name(name);
     let size = data.len() as u64;
@@ -822,7 +906,8 @@ pub fn attach_add<R: Runtime>(
             mime: mime_of(&name, mime),
             name,
             size,
-            variant: variant.filter(|v| *v < MAX_VARIANTS),
+            variants: clean_variants(variants),
+            variant: None,
         };
         let path = file_path(app, &a.id).ok_or("bad id")?;
         if let Some(dir) = path.parent() {
@@ -851,16 +936,28 @@ pub fn attach_remove<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), Str
     Ok(())
 }
 
-pub fn attach_variant<R: Runtime>(
+/// Valid variant indexes, sorted, each once.
+pub fn clean_variants(mut v: Vec<usize>) -> Vec<usize> {
+    v.retain(|x| *x < MAX_VARIANTS);
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// Which text variants the files go with (several files at once: a company's set of photos).
+pub fn attach_variants<R: Runtime>(
     app: &AppHandle<R>,
-    id: &str,
-    variant: Option<usize>,
+    ids: &[String],
+    variants: Vec<usize>,
 ) -> Result<(), String> {
+    let variants = clean_variants(variants);
     {
         let mut book = engine(app).book.lock().unwrap();
         editable(app, book.campaign.phase)?;
-        if let Some(a) = book.campaign.attachments.iter_mut().find(|a| a.id == id) {
-            a.variant = variant.filter(|v| *v < MAX_VARIANTS);
+        for a in book.campaign.attachments.iter_mut() {
+            if ids.contains(&a.id) {
+                a.variants = variants.clone();
+            }
         }
         save(app, &book);
     }
@@ -942,14 +1039,26 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, trial: bool) -> Result<(), String> 
         if let Some(a) = c
             .attachments
             .iter()
-            .find(|a| a.variant.is_some_and(|v| v >= c.variants.len()))
+            .find(|a| a.variants.iter().any(|v| *v >= c.variants.len()))
         {
             return Err(format!(
-                "«{}» прикреплён к варианту {}, а вариантов текста {}: выберите для него другой вариант.",
+                "«{}» прикреплён к варианту {}, а вариантов текста {}: выберите для него другие варианты.",
                 a.name,
-                a.variant.unwrap_or(0) + 1,
+                a.variants.iter().max().unwrap_or(&0) + 1,
                 c.variants.len()
             ));
+        }
+        for v in 0..c.variants.len() {
+            let photos = photos_per_message(photo_pool(&c.attachments, v).len(), c.limits.photos);
+            let docs = docs_for(&c.attachments, v).len();
+            if photos + docs > MAX_PER_MESSAGE {
+                return Err(format!(
+                    "С вариантом {} уходит {} {} — больше {MAX_PER_MESSAGE} в одном сообщении: уменьшите число фото в сообщении или уберите документы.",
+                    v + 1,
+                    photos + docs,
+                    if photos + docs < 5 { "файла" } else { "файлов" },
+                ));
+            }
         }
         if !trial && c.phase == Phase::Draft {
             return Err(
@@ -1038,7 +1147,8 @@ pub fn report<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     let mut f = std::fs::File::create(&path).map_err(|e| e.to_string())?;
     let cell = |s: &str| format!("\"{}\"", csv_safe(s).replace('"', "\"\""));
     // BOM + «;» so Excel opens it in Russian Windows as is.
-    let mut out = String::from("\u{feff}Телефон;Имя;Статус;Аккаунт;Время;Вариант;Примечание\r\n");
+    let mut out =
+        String::from("\u{feff}Телефон;Имя;Статус;Аккаунт;Время;Вариант;Фото;Примечание\r\n");
     for r in &book.campaign.recipients {
         let status = match r.status {
             RStatus::Pending => "в очереди",
@@ -1053,13 +1163,14 @@ pub fn report<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
             .map(|a| names.get(a).cloned().unwrap_or_default())
             .unwrap_or_default();
         out.push_str(&format!(
-            "{};{};{};{};{};{};{}\r\n",
+            "{};{};{};{};{};{};{};{}\r\n",
             cell(&r.phone),
             cell(&r.name),
             cell(status),
             cell(&acc),
             cell(&r.at.map(stamp).unwrap_or_default()),
             r.variant.map(|v| (v + 1).to_string()).unwrap_or_default(),
+            cell(&r.photos.join(", ")),
             cell(&r.note)
         ));
     }
@@ -1413,11 +1524,27 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
 
-    let last = e.rt.lock().unwrap().last_variant;
+    let (last, last_photos) = {
+        let rt = e.rt.lock().unwrap();
+        (rt.last_variant, rt.last_photos.clone())
+    };
     let variant = pick_variant(variants.len(), last, rand_u64());
-    e.rt.lock().unwrap().last_variant = Some(variant);
     let text = render(&variants[variant], &name);
-    let files = attachments_for(&attachments, variant);
+    let files = pick_files(&attachments, variant, limits.photos, &last_photos, rand_u64);
+    let photos: Vec<String> = files
+        .iter()
+        .filter(|a| a.is_media())
+        .map(|a| a.name.clone())
+        .collect();
+    {
+        let mut rt = e.rt.lock().unwrap();
+        rt.last_variant = Some(variant);
+        rt.last_photos = files
+            .iter()
+            .filter(|a| a.is_media())
+            .map(|a| a.id.clone())
+            .collect();
+    }
     {
         // Marked before the page acts: if the app dies mid-send, this person is never written
         // to a second time (they show as «не ясно, проверить вручную»).
@@ -1427,6 +1554,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
         r.account = Some(account.clone());
         r.at = Some(now_secs());
         r.variant = Some(variant);
+        r.photos = photos.clone();
         r.note = "отправка была прервана".into();
         let phone = r.phone.clone();
         book.done_phones.insert(phone);
@@ -1456,6 +1584,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
         r.account = None;
         r.at = None;
         r.variant = None;
+        r.photos.clear();
         r.note.clear();
         save(app, &book);
         return;
@@ -1478,6 +1607,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
             account: None,
             at: None,
             variant: None,
+            photos: Vec::new(),
             note: String::new(),
         };
         let r = match book
@@ -1492,6 +1622,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
         r.account = Some(account.clone());
         r.at = Some(now_secs());
         r.variant = Some(variant);
+        r.photos = photos;
         let mut counted = false;
         let mut book_cooldown = false;
         match &out {
@@ -1544,6 +1675,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
                     r.account = None;
                     r.at = None;
                     r.variant = None;
+                    r.photos.clear();
                 }
                 r.note = why.clone();
                 rt.off.insert(account.clone(), why.clone());
@@ -1557,6 +1689,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
                 r.account = None;
                 r.at = None;
                 r.variant = None;
+                r.photos.clear();
                 r.note.clear();
                 rt.off.insert(account.clone(), why.clone());
             }
@@ -1784,18 +1917,84 @@ mod tests {
             name: "a".into(),
             mime: mime.into(),
             size: 1,
-            variant: v,
+            variants: v.into_iter().collect(),
+            variant: None,
         };
         let all = vec![a(None, "x"), a(Some(1), "y"), a(Some(0), "z")];
         let mimes = |v| {
-            attachments_for(&all, v)
+            docs_for(&all, v)
                 .into_iter()
-                .map(|x| x.mime)
+                .map(|x| x.mime.clone())
                 .collect::<Vec<_>>()
         };
         assert_eq!(mimes(0), ["x", "z"]);
         assert_eq!(mimes(1), ["x", "y"]);
         assert_eq!(mimes(2), ["x"]);
+    }
+
+    #[test]
+    fn photos_from_the_variants_own_set() {
+        let f = |id: &str, v: Option<usize>, mime: &str| Attachment {
+            id: id.into(),
+            name: id.into(),
+            mime: mime.into(),
+            size: 1,
+            variants: v.into_iter().collect(),
+            variant: None,
+        };
+        let all = vec![
+            f("s1", None, "image/jpeg"),
+            f("s2", None, "image/png"),
+            f("a1", Some(0), "image/jpeg"),
+            f("a2", Some(0), "video/mp4"),
+            f("a3", Some(0), "image/webp"),
+            f("b1", Some(1), "image/jpeg"),
+            f("doc", None, "application/pdf"),
+            f("docA", Some(0), "application/pdf"),
+        ];
+        let ids = |v: Vec<Attachment>| v.into_iter().map(|a| a.id).collect::<Vec<_>>();
+        // Own set only, never the shared photos or another variant's.
+        for i in 0..50u64 {
+            let mut r = i;
+            let got = ids(pick_files(&all, 0, 1, &[], || {
+                r = r.wrapping_mul(6364136223846793005).wrapping_add(1);
+                r >> 7
+            }));
+            assert_eq!(got.len(), 3, "{got:?}");
+            assert!(["a1", "a2", "a3"].contains(&got[0].as_str()));
+            assert_eq!(&got[1..], ["doc", "docA"]);
+        }
+        // No own photos: the shared ones.
+        let got = ids(pick_files(&all, 2, 1, &[], || 0));
+        assert!(["s1", "s2"].contains(&got[0].as_str()));
+        assert_eq!(got.len(), 2);
+        assert_eq!(ids(pick_files(&all, 1, 5, &[], || 3)), ["b1", "doc"]);
+        // 0 = the whole set.
+        let mut whole = ids(pick_files(&all, 0, 0, &[], || 1));
+        whole.truncate(3);
+        whole.sort();
+        assert_eq!(whole, ["a1", "a2", "a3"]);
+        // The previous message's photos are left out while there are others.
+        for k in 0..20u64 {
+            let got = ids(pick_files(&all, 0, 2, &["a1".into(), "a2".into()], || k));
+            assert!(got.contains(&"a3".to_string()), "{got:?}");
+        }
+        // One set for several variants (a company's texts), and old saved files.
+        let mut co = f("c1", None, "image/jpeg");
+        co.variants = vec![0, 1];
+        let both = vec![co, f("d1", Some(2), "image/jpeg")];
+        assert_eq!(ids(pick_files(&both, 1, 1, &[], || 0)), ["c1"]);
+        assert_eq!(ids(pick_files(&both, 2, 1, &[], || 0)), ["d1"]);
+        let old: Attachment = serde_json::from_str(
+            r#"{"id":"x","name":"x","mime":"image/png","size":1,"variant":2}"#,
+        )
+        .unwrap();
+        assert_eq!((old.variant, old.variants.len()), (Some(2), 0));
+        assert!(!serde_json::to_string(&old).unwrap().contains("\"variant\""));
+        assert_eq!(clean_variants(vec![3, 1, 3, 99]), [1, 3]);
+        assert_eq!(photos_per_message(3, 0), 3);
+        assert_eq!(photos_per_message(30, 0), MAX_PER_MESSAGE);
+        assert_eq!(photos_per_message(3, 5), 3);
     }
 
     #[test]

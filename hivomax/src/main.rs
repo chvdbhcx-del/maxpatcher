@@ -2551,8 +2551,11 @@ fn bc_attach_add<R: Runtime>(
             .map(|(_, v)| v.into_owned())
             .unwrap_or_default()
     };
-    let variant = header("x-variant").parse::<usize>().ok();
-    broadcast::attach_add(&app, &header("x-name"), &header("x-type"), data, variant)
+    let variants = header("x-variants")
+        .split(',')
+        .filter_map(|v| v.trim().parse::<usize>().ok())
+        .collect();
+    broadcast::attach_add(&app, &header("x-name"), &header("x-type"), data, variants)
 }
 
 #[tauri::command(async)]
@@ -2566,14 +2569,14 @@ fn bc_attach_remove<R: Runtime>(
 }
 
 #[tauri::command(async)]
-fn bc_attach_variant<R: Runtime>(
+fn bc_attach_variants<R: Runtime>(
     webview: Webview<R>,
     app: AppHandle<R>,
-    id: String,
-    variant: Option<usize>,
+    ids: Vec<String>,
+    variants: Vec<usize>,
 ) -> Result<(), String> {
     from_ui(&webview)?;
-    broadcast::attach_variant(&app, &id, variant)
+    broadcast::attach_variants(&app, &ids, variants)
 }
 
 /// The bytes of an attachment, for its preview in the broadcast page.
@@ -2807,7 +2810,7 @@ pub fn main() {
             bc_report,
             bc_attach_add,
             bc_attach_remove,
-            bc_attach_variant,
+            bc_attach_variants,
             bc_attach_data
         ])
         .run(tauri::generate_context!())
