@@ -16,10 +16,22 @@ const FAKE = `<!doctype html><meta charset=utf-8><title>Max</title><body>
 const q = (s) => document.querySelector(s);
 q('input').addEventListener('input', (e) => { q('#res').innerHTML = e.target.value ? '<button id=find>Найти по номеру</button>' : ''; const b = q('#find'); if (b) b.onclick = () => { location.hash = 'chat'; q('#chat').hidden = false; }; });
 const box = q('[contenteditable]'), list = q('[role=list]');
+// Formats like Max's field: pasted HTML keeps <strong>/<em>/<s>; Ctrl+B, Ctrl+I, Ctrl+Shift+X toggle
+// bold / italic / strikethrough for what is typed next. window.RICH / window.KEYS = false turn them off.
+const pasteHtml = (html) => {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const copy = (from, to) => { for (const n of from.childNodes) { if (n.nodeType === 3) to.append(n.data); else if (n.nodeType === 1) { const tag = { STRONG: 'strong', B: 'strong', EM: 'em', I: 'em', S: 's' }[n.tagName]; const el = tag ? document.createElement(tag) : null; if (el) to.append(el); copy(n, el || to); } } };
+  copy(doc.body, box);
+};
+box.addEventListener('keydown', (e) => {
+  if (window.KEYS === false || !(e.ctrlKey || e.metaKey)) return;
+  const cmd = e.code === 'KeyB' && !e.shiftKey ? 'bold' : e.code === 'KeyI' && !e.shiftKey ? 'italic' : e.code === 'KeyX' && e.shiftKey ? 'strikeThrough' : null;
+  if (cmd) { e.preventDefault(); document.execCommand(cmd); }
+});
 box.addEventListener('paste', (e) => {
   e.preventDefault();
   const files = [...e.clipboardData.files];
-  if (!files.length) { box.textContent += e.clipboardData.getData('text/plain'); return; }
+  if (!files.length) { const h = e.clipboardData.getData('text/html'); if (h && window.RICH !== false) pasteHtml(h); else box.textContent += e.clipboardData.getData('text/plain'); return; }
   q('.attaches').hidden = false;
   for (const f of files) {
     const it = document.createElement('div'); it.setAttribute('role', 'listitem'); it.className = 'attach';
@@ -29,12 +41,12 @@ box.addEventListener('paste', (e) => {
     setTimeout(() => { if (window.FAIL) it.querySelector('.progress').outerHTML = '<div class="error svelte-x" role=alert>Не удалось подготовить медиа.</div>'; else it.querySelector('.progress').remove(); }, 1500);
   }
 });
-q('[aria-label=Отправить]').onclick = () => { const n = list.children.length; window.SENT = { text: box.textContent, files: [...list.children].map((x) => x.firstChild.textContent) }; box.textContent = ''; list.innerHTML = ''; };
+q('[aria-label=Отправить]').onclick = () => { const n = list.children.length; const fmt = (sel) => { let t = ''; const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.parentElement.closest(sel)) t += n.data; return t.replace(/\\s+/g, ''); }; window.SENT = { text: box.textContent.replace(/\u00a0/g, ' '), bold: fmt('strong, b'), italic: fmt('em, i'), strike: fmt('s, strike'), files: [...list.children].map((x) => x.firstChild.textContent) }; box.textContent = ''; list.innerHTML = ''; };
 </script>`;
 const b64 = (buf) => Buffer.from(buf).toString('base64');
-async function run(page, { files = [], fail = false, strict = false }) {
+async function run(page, { files = [], fail = false, strict = false, text = 'Привет, это тест', marks, rich = true, keys = true }) {
   if (strict) await page.addInitScript(GUARD);
-  await page.goto('about:blank'); await page.setContent(FAKE); await page.evaluate((f) => { window.FAIL = f; }, fail);
+  await page.goto('about:blank'); await page.setContent(FAKE); await page.evaluate(([f, r, k]) => { window.FAIL = f; window.RICH = r; window.KEYS = k; }, [fail, rich, keys]);
   const nonce = Math.random().toString(16).slice(2);
   const CH = 512 * 1024; const meta = [];
   for (const [i, f] of files.entries()) {
@@ -43,7 +55,7 @@ async function run(page, { files = [], fail = false, strict = false }) {
     for (const [j, p] of parts.entries()) await page.evaluate(([n, k, p]) => { const P = window.__hvbParts || (window.__hvbParts = {}); (P[n] || (P[n] = {}))[k] = p; }, [nonce, i + ':' + j, p]);
     meta.push({ name: f.name, type: f.type, parts: parts.length });
   }
-  const job = { nonce, phone: '+79990001122', text: 'Привет, это тест', files: meta, uploadMs: 20000 };
+  const job = { nonce, phone: '+79990001122', text, marks, files: meta, uploadMs: 20000 };
   const script = STEP.replace('__JOB__', JSON.stringify(job));
   for (let i = 0; i < 60; i++) {
     await page.evaluate(script);
@@ -55,11 +67,16 @@ async function run(page, { files = [], fail = false, strict = false }) {
 }
 const browser = await chromium.launch();
 const big = Buffer.alloc(1_300_000, 7);
+const FMT = { text: '😀 Привет, Анна! Курсив и старое a b c', marks: [{ offset: 11, length: 4, kind: 'b' }, { offset: 17, length: 6, kind: 'i' }, { offset: 26, length: 6, kind: 's' }, { offset: 33, length: 5, kind: 'b' }, { offset: 35, length: 1, kind: 'i' }] };
 const cases = [
   ['только текст', {}, (r) => r.result.r === 'ok' && r.sent.text === 'Привет, это тест' && !r.sent.files.length],
   ['текст + фото + документ', { files: [{ name: 'фото.jpg', type: 'image/jpeg', data: Buffer.from('jpegdata') }, { name: 'прайс.pdf', type: 'application/pdf', data: big }] },
     (r) => r.result.r === 'ok' && r.sent.files.length === 2 && r.sent.files[1] === 'прайс.pdf ' + big.length],
   ['строгий режим файлов: файлы рассылки проходят', { strict: true, files: [{ name: 'фото.png', type: 'image/png', data: Buffer.from('png') }] }, (r) => r.guarded && r.result.r === 'ok' && r.sent.files.length === 1],
+  // As broadcast.rs passes «😀 Привет, **Анна**! __Курсив__ и ~~старое~~ **a __b__ c**»: plain text + marks (UTF-16).
+  ...[['жирный, курсив, зачёркнутый: вставкой', {}], ['…горячими клавишами, если вставка их не взяла', { rich: false }]].map(([name, o]) => [name,
+    { ...o, ...FMT }, (r) => r.result.r === 'ok' && !r.result.fmt && r.sent.text === FMT.text && r.sent.bold === 'Аннаabc' && r.sent.italic === 'Курсивb' && r.sent.strike === 'старое']),
+  ['выделение не применилось: уходит без него', { ...FMT, rich: false, keys: false }, (r) => r.result.r === 'ok' && r.result.fmt === 'lost' && r.sent.text === FMT.text && !r.sent.bold],
   ['Max не принял файл', { files: [{ name: 'a.jpg', type: 'image/jpeg', data: Buffer.from('x') }], fail: true }, (r) => r.result.r === 'attach_failed' && !r.sent && r.left === 0],
 ];
 let bad = 0;

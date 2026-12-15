@@ -8,6 +8,11 @@
 // Photos and documents: Hivo Max puts their bytes into window.__hvbParts beforehand (base64
 // pieces); they are pasted into the field the way a pasted file is, Max uploads them and shows
 // them above the field, and the message is sent once every upload is done.
+// Bold, italic, strikethrough: broadcast.rs takes the user's **…**, __…__, ~~…~~ out of the text
+// and passes where they were (job.marks, UTF-16 offsets). The text is pasted as rich text (HTML
+// with <strong>/<em>/<s>), which Max's field (Lexical) turns into its own formatting; if that does
+// not take, it is typed piece by piece with Max's own hotkeys in between (Ctrl+B, Ctrl+I,
+// Ctrl+Shift+X). Max sends formatted text as message elements STRONG / EMPHASIZED / STRIKETHROUGH.
 // The result goes back through the page title: the Max page has no IPC (see main.rs).
 (() => {
   const job = __JOB__;
@@ -45,6 +50,8 @@
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  // Max's field (Lexical) ignores execCommand('delete') on a selection it has not seen yet; it
+  // takes the same delete as an input event.
   const clearComposer = (c) => {
     c.focus();
     const r = document.createRange();
@@ -52,7 +59,9 @@
     const sel = window.getSelection();
     sel.removeAllRanges();
     sel.addRange(r);
-    document.execCommand('delete');
+    const ev = new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true });
+    c.dispatchEvent(ev);
+    if (!ev.defaultPrevented) document.execCommand('delete');
   };
   const files = job.files || [];
   // The attachments shown above the message field (Max: «Вложения сообщения»).
@@ -90,6 +99,82 @@
       out.push(new File(chunks, files[i].name, { type: files[i].type || 'application/octet-stream', lastModified: Date.now() }));
     }
     return out;
+  };
+  // The text in runs of one format: [[piece, 'b'|'i'|'s'|'bi'|…|''], …].
+  const marks = job.marks || [];
+  const runs = () => {
+    const f = Array.from({ length: job.text.length }, () => '');
+    for (const m of marks) for (let k = m.offset; k < m.offset + m.length && k < f.length; k++) if (!f[k].includes(m.kind)) f[k] += m.kind;
+    const out = [];
+    for (let k = 0; k < job.text.length; k++) {
+      const key = ['b', 'i', 's'].filter((x) => f[k].includes(x)).join('');
+      const last = out[out.length - 1];
+      if (last && last[1] === key) last[0] += job.text[k]; else out.push([job.text[k], key]);
+    }
+    return out;
+  };
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // white-space: pre-wrap keeps spaces and line breaks the way Lexical's own copy does.
+  const richHtml = () => '<span style="white-space: pre-wrap;">' + runs().map(([t, k]) => {
+    let h = esc(t);
+    if (k.includes('s')) h = '<s>' + h + '</s>';
+    if (k.includes('i')) h = '<em>' + h + '</em>';
+    if (k.includes('b')) h = '<strong>' + h + '</strong>';
+    return h;
+  }).join('') + '</span>';
+  // Which formats a piece of the field shows (Max draws them as <strong>, <em>, a struck class).
+  const fmtOf = (node, c) => {
+    let k = '';
+    for (let el = node.parentElement; el && el !== c.parentElement; el = el.parentElement) {
+      const st = getComputedStyle(el);
+      const cls = typeof el.className === 'string' ? el.className : '';
+      if (!k.includes('b') && (Number(st.fontWeight) >= 600 || /^(B|STRONG)$/.test(el.tagName) || /\bbold\b/i.test(cls))) k += 'b';
+      if (!k.includes('i') && (/italic|oblique/.test(st.fontStyle) || /^(I|EM)$/.test(el.tagName) || /\bitalic\b/i.test(cls))) k += 'i';
+      if (!k.includes('s') && (/line-through/.test(st.textDecorationLine || st.textDecoration || '') || /^(S|DEL|STRIKE)$/.test(el.tagName) || /strike/i.test(cls))) k += 's';
+      if (el === c) break;
+    }
+    return k;
+  };
+  // The field shows exactly the wanted bold / italic / struck pieces.
+  const fmtOk = (c) => {
+    if (!marks.length) return true;
+    const want = { b: '', i: '', s: '' }, got = { b: '', i: '', s: '' };
+    for (const [t, k] of runs()) for (const x of k) want[x] += t;
+    const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) for (const x of fmtOf(n, c)) got[x] += n.data;
+    const sq = (t) => t.replace(/\s+/g, '');
+    return ['b', 'i', 's'].every((x) => sq(want[x]) === sq(got[x]));
+  };
+  const pasteText = (c) => {
+    c.focus();
+    const dt = new DataTransfer();
+    dt.setData('text/plain', job.text);
+    if (marks.length) dt.setData('text/html', richHtml());
+    c.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  };
+  // Typed the way a person does: a piece, the format hotkey, the next piece…
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || '');
+  const KEYS = { b: { key: 'b', code: 'KeyB', keyCode: 66 }, i: { key: 'i', code: 'KeyI', keyCode: 73 }, s: { key: 'X', code: 'KeyX', keyCode: 88, shiftKey: true } };
+  const hotkey = (c, x) => c.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ bubbles: true, cancelable: true, ctrlKey: !mac, metaKey: mac }, KEYS[x])));
+  const typeText = (c) => {
+    c.focus();
+    if (!marks.length) { document.execCommand('insertText', false, job.text); return; }
+    // A line break as an input event: never an Enter key, which would send the message.
+    const lineBreak = () => {
+      const ev = new InputEvent('beforeinput', { inputType: 'insertLineBreak', bubbles: true, cancelable: true });
+      c.dispatchEvent(ev);
+      if (!ev.defaultPrevented) document.execCommand('insertLineBreak');
+    };
+    let cur = '';
+    for (const [t, k] of runs()) {
+      for (const x of 'bis') if (cur.includes(x) !== k.includes(x)) hotkey(c, x);
+      cur = k;
+      t.split('\n').forEach((line, n) => {
+        if (n) lineBreak();
+        if (line) document.execCommand('insertText', false, line);
+      });
+    }
+    for (const x of cur) hotkey(c, x);
   };
   const escape = (el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
 
@@ -158,22 +243,28 @@
       if (location.href !== s.chatHref) return fin('interrupted');
       // Someone's unsent text in this chat: do not wipe it.
       if (text(c) || attachItems(c).length) return fin('draft_present');
-      c.focus();
-      const dt = new DataTransfer();
-      dt.setData('text/plain', job.text);
-      c.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      pasteText(c);
       return go('verify');
     }
     case 'verify': {
       const c = composer();
       if (!c) return fin('no_composer');
       if (location.href !== s.chatHref) return fin('interrupted');
-      if (text(c) === norm(job.text)) return go(files.length ? 'attach' : 'send');
-      if (age > 1500 && !s.typed) {
+      const same = text(c) === norm(job.text);
+      if (same && fmtOk(c)) return go(files.length ? 'attach' : 'send');
+      // The text is right but not the formats: type it once more with the hotkeys; if even that
+      // does not take, it goes without them (the marks are gone from the text anyway).
+      if (same && (s.typed || age < 600)) {
+        if (!s.typed) return;
+        if (age < 600) return;
+        s.fmtLost = true;
+        return go(files.length ? 'attach' : 'send');
+      }
+      if ((same || age > 1500) && !s.typed) {
         s.typed = true;
+        s.t = Date.now();
         if (text(c)) clearComposer(c);
-        c.focus();
-        document.execCommand('insertText', false, job.text);
+        typeText(c);
         return;
       }
       if (age > 5000) {
@@ -257,7 +348,7 @@
     }
     case 'settle':
       // A short look for Max's «слишком часто» / restriction notices after the send.
-      return age > 2500 ? fin('ok', { how: s.how }) : undefined;
+      return age > 2500 ? fin('ok', s.fmtLost ? { how: s.how, fmt: 'lost' } : { how: s.how }) : undefined;
     default:
       return fin('error');
   }

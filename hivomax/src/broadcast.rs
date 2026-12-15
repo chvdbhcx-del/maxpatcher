@@ -14,6 +14,11 @@
 //! kept across campaigns). The sending stops by itself on errors and on any sign that Max limits
 //! an account.
 //!
+//! Formatting: the user writes **жирный**, __курсив__, ~~зачёркнутый~~; parse_marks() takes the
+//! marks out and the page makes those pieces bold / italic / struck through in Max's field (pasted
+//! as rich text, or typed with Max's own Ctrl+B / Ctrl+I / Ctrl+Shift+X). Web Max sends the field's
+//! formats as message elements STRONG / EMPHASIZED / STRIKETHROUGH, so the person sees them.
+//!
 //! Photos and documents: the user picks them in the broadcast page (they are copied into the app's
 //! data folder, `broadcast-files`). Each photo belongs to one text variant or to none (shared):
 //! for each person a variant is picked at random, then `Limits::photos` random photos from that
@@ -509,11 +514,24 @@ pub fn render(template: &str, name: &str) -> String {
         let (key, fallback) = inner.split_once('|').unwrap_or((inner, ""));
         if matches!(key.trim().to_lowercase().as_str(), "имя" | "name") {
             let name = name.trim();
-            out.push_str(if name.is_empty() {
+            let value = if name.is_empty() {
                 fallback.trim()
             } else {
                 name
-            });
+            };
+            rest = &after[end + 1..];
+            // «**{имя}**» with no name: drop the marks too, or the person gets «****».
+            if value.is_empty() {
+                if let Some(m) = ["**", "__", "~~"]
+                    .into_iter()
+                    .find(|m| out.ends_with(m) && rest.starts_with(m))
+                {
+                    out.truncate(out.len() - m.len());
+                    rest = &rest[m.len()..];
+                }
+            }
+            out.push_str(value);
+            continue;
         } else {
             out.push('{');
             out.push_str(inner);
@@ -540,6 +558,71 @@ fn tidy(s: String) -> String {
         }
     }
     s.trim().to_string()
+}
+
+/// A piece of the text to show bold, italic or struck through. Offsets and lengths count UTF-16
+/// code units (as JavaScript strings and Max message elements do).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Mark {
+    pub offset: usize,
+    pub length: usize,
+    /// "b" bold, "i" italic, "s" strikethrough.
+    pub kind: &'static str,
+}
+
+/// The user's simple marks: **жирный**, __курсив__, ~~зачёркнутый~~ → the text without the marks
+/// and where each format goes. A mark counts only when it opens and closes on the same line with
+/// something other than spaces inside; anything else (a lone `*`, `2*3*4`, `file_name`, `**`)
+/// stays as written.
+pub fn parse_marks(text: &str) -> (String, Vec<Mark>) {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut pos = 0;
+    let mut marks = Vec::new();
+    marks_into(&chars, &mut out, &mut pos, &mut marks);
+    marks.sort_by_key(|m| (m.offset, std::cmp::Reverse(m.length)));
+    (out, marks)
+}
+
+fn marks_into(src: &[char], out: &mut String, pos: &mut usize, marks: &mut Vec<Mark>) {
+    let mut i = 0;
+    while i < src.len() {
+        let c = src[i];
+        if matches!(c, '*' | '_' | '~') && src.get(i + 1) == Some(&c) {
+            // The nearest closing pair on this line with something inside.
+            let mut j = i + 2;
+            let mut close = None;
+            while j + 1 < src.len() && src[j] != '\n' {
+                if src[j] == c
+                    && src[j + 1] == c
+                    && src[i + 2..j].iter().any(|ch| !ch.is_whitespace())
+                {
+                    close = Some(j);
+                    break;
+                }
+                j += 1;
+            }
+            if let Some(j) = close {
+                let start = *pos;
+                marks_into(&src[i + 2..j], out, pos, marks);
+                let kind = match c {
+                    '*' => "b",
+                    '_' => "i",
+                    _ => "s",
+                };
+                marks.push(Mark {
+                    offset: start,
+                    length: *pos - start,
+                    kind,
+                });
+                i = j + 2;
+                continue;
+            }
+        }
+        out.push(c);
+        *pos += c.len_utf16();
+        i += 1;
+    }
 }
 
 /// Seconds to wait before this account may send again under the hourly and daily limits
@@ -596,6 +679,9 @@ struct StepResult {
     text: String,
     #[serde(default)]
     phase: String,
+    /// "lost": sent, but Max's field did not take the bold / italic.
+    #[serde(default)]
+    fmt: String,
 }
 
 /// What a page result means for the person and the account.
@@ -1243,8 +1329,11 @@ fn step_script(nonce: &str, phone: &str, text: &str, files: &[PageFile]) -> Stri
     let total: usize = files.iter().map(|f| f.parts).sum();
     // Uploads to Max: a generous minute plus time for every piece.
     let upload_ms = 60_000 + total as u64 * 4_000;
+    // The marks never reach the person: the page puts the plain text in and makes the marked
+    // pieces bold / italic / struck through the way Max's own message field does.
+    let (text, marks) = parse_marks(text);
     let job = serde_json::json!({
-        "nonce": nonce, "phone": phone, "text": text, "files": files, "uploadMs": upload_ms,
+        "nonce": nonce, "phone": phone, "text": text, "marks": marks, "files": files, "uploadMs": upload_ms,
     });
     STEP_JS.replace("__JOB__", &job.to_string())
 }
@@ -1629,6 +1718,9 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
             Outcome::Sent => {
                 r.status = RStatus::Sent;
                 r.note.clear();
+                if res.fmt == "lost" {
+                    r.note = "ушло без выделения: Max не принял жирный/курсив".into();
+                }
                 counted = true;
                 rt.errors.insert(account.clone(), 0);
                 rt.not_found_row = 0;
@@ -1864,6 +1956,7 @@ mod tests {
             r: r.into(),
             text: "Слишком много сообщений".into(),
             phase: phase.into(),
+            ..Default::default()
         };
         assert_eq!(outcome(&r("ok", "settle")), Outcome::Sent);
         assert!(matches!(
@@ -1880,6 +1973,77 @@ mod tests {
             outcome(&r("logged_out", "start")),
             Outcome::AccountOff(_)
         ));
+    }
+
+    fn m(offset: usize, length: usize, kind: &'static str) -> Mark {
+        Mark {
+            offset,
+            length,
+            kind,
+        }
+    }
+
+    #[test]
+    fn marks_become_formats() {
+        assert_eq!(
+            parse_marks("Привет, **Анна**!"),
+            ("Привет, Анна!".into(), vec![m(8, 4, "b")])
+        );
+        assert_eq!(
+            parse_marks("__курсив__ и ~~старое~~"),
+            ("курсив и старое".into(), vec![m(0, 6, "i"), m(9, 6, "s")])
+        );
+        // Nested.
+        assert_eq!(
+            parse_marks("a **b __c__ d** e"),
+            ("a b c d e".into(), vec![m(2, 5, "b"), m(4, 1, "i")])
+        );
+        // Left as written.
+        for t in [
+            "2*3*4",
+            "file_name_x",
+            "**",
+            "** a",
+            "**  **",
+            "a ** b",
+            "~~~~",
+            "**не\nзакрыто**",
+            "* один *",
+            "https://x.ru/a__b",
+            "`код` [ссылка] ||спойлер||",
+        ] {
+            assert_eq!(parse_marks(t), (t.to_string(), vec![]), "{t}");
+        }
+        // Several lines: each mark on its own line.
+        assert_eq!(
+            parse_marks("**раз**\n**два**"),
+            ("раз\nдва".into(), vec![m(0, 3, "b"), m(4, 3, "b")])
+        );
+        // Offsets in UTF-16 code units: an emoji before the mark counts twice.
+        assert_eq!(
+            parse_marks("😀 **жирный**"),
+            ("😀 жирный".into(), vec![m(3, 6, "b")])
+        );
+        assert_eq!(parse_marks("**😀**"), ("😀".into(), vec![m(0, 2, "b")]));
+        // A name goes inside the marks; a missing one takes the marks with it.
+        assert_eq!(
+            parse_marks(&render("Здравствуйте, **{имя}**!", "Анна")),
+            ("Здравствуйте, Анна!".into(), vec![m(14, 4, "b")])
+        );
+        assert_eq!(render("Здравствуйте, **{имя}**!", ""), "Здравствуйте!");
+        assert_eq!(render("**{имя|Друг}**, привет", ""), "**Друг**, привет");
+    }
+
+    #[test]
+    fn script_gets_plain_text_and_marks() {
+        let s = step_script("abc", "+79990000001", "Привет, **Анна**!", &[]);
+        assert!(s.contains(r#""text":"Привет, Анна!""#));
+        assert!(
+            s.contains(r#""marks":[{"kind":"b","length":4,"offset":8}]"#)
+                || s.contains(r#""marks":[{"offset":8,"length":4,"kind":"b"}]"#),
+            "{}",
+            &s[..400]
+        );
     }
 
     #[test]
