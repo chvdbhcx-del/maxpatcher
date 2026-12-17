@@ -9,6 +9,44 @@ const COLORS = ['#007AFF', '#F7891F', '#22B07D', '#E53935', '#8E44AD', '#00A3BF'
 let snap = null;
 let paletteFor = null;
 
+// ---- the «ИИ-ответы» module (hivomax/ui/autoreply.js, shared with the desktop) talks Tauri-style:
+// invoke(cmd, args) → Promise, listen(event, fn). Here both go through HivoNative: call('ai', {id, cmd, args})
+// and the app answers with hvAiResult(id, ok, value); hvAi(view) pushes the module's state.
+window.hvDevice = 'телефоне';
+const aiWaiting = new Map();
+let aiReq = 0;
+const aiListeners = {};
+window.listen = (ev, fn) => { (aiListeners[ev] = aiListeners[ev] || []).push(fn); return Promise.resolve(() => {}); };
+const emitAi = (ev, payload) => (aiListeners[ev] || []).forEach((fn) => { try { fn({ payload }); } catch (e) { console.error(e); } });
+window.invoke = (cmd, args = {}) => {
+  if (cmd === 'state_get') return Promise.resolve(aiState());
+  if (cmd === 'ai_open') { call('ai_open'); return Promise.resolve(); }
+  return new Promise((resolve, reject) => {
+    const id = ++aiReq;
+    aiWaiting.set(id, { resolve, reject });
+    call('ai', { id, cmd, args });
+  });
+};
+window.hvAiResult = (id, ok, value) => {
+  const w = aiWaiting.get(id);
+  if (!w) return;
+  aiWaiting.delete(id);
+  if (ok) w.resolve(value); else w.reject(value);
+};
+window.hvAi = (view) => emitAi('autoreply', view);
+// the module page: «ai» when opened from its button in the account strip, '' for the settings
+let mode = '';
+const aiState = () => Object.assign({}, snap || { accounts: [] }, { panel_open: true, panel_ai: mode === 'ai' });
+function setMode(m) {
+  // the module starts on «Настройки» every time it is opened (autoreply.js sees closed → open)
+  emitAi('state', Object.assign(aiState(), { panel_open: false }));
+  mode = m;
+  document.body.classList.toggle('only-ai', m === 'ai');
+  $('.head h1').textContent = m === 'ai' ? 'ИИ-ответы' : 'Настройки';
+  document.title = (m === 'ai' ? 'ИИ-ответы' : 'Настройки') + ' — Hivo Max';
+  emitAi('state', aiState());
+}
+
 document.querySelectorAll('[data-icon]').forEach((el) => {
   const svg = hvIcon(el.dataset.icon);
   if (el.tagName === 'H2') el.insertAdjacentHTML('afterbegin', svg); else el.innerHTML = svg;
@@ -252,9 +290,11 @@ $('#appSettings').addEventListener('click', () => call('app_settings'));
 $('#permMic button').addEventListener('click', () => call('request_permission', { kind: 'mic' }));
 $('#permCam button').addEventListener('click', () => call('request_permission', { kind: 'camera' }));
 
-window.hvState = (s) => { snap = s; render(); };
+window.hvState = (s) => { snap = s; render(); emitAi('state', aiState()); };
 window.hvOpened = (section) => {
   paletteFor = null;
+  setMode(section === 'ai' ? 'ai' : '');
+  if (section === 'ai') section = '';
   page.classList.remove('enter');
   void page.offsetWidth;
   page.classList.add('enter');

@@ -25,6 +25,7 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(activity))
         .build()
     private var ready = false
+    private var gone = false
     private var pendingSection: String? = null
 
     init {
@@ -61,6 +62,7 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
     fun push() {
         if (!ready) return
         view.evaluateJavascript("window.hvState && hvState(${hub.stateJson()})", null)
+        view.evaluateJavascript("window.hvAi && hvAi(${hub.ai.view()})", null)
     }
 
     fun opened(section: String?) {
@@ -73,6 +75,8 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
     }
 
     fun destroy() {
+        ready = false
+        gone = true
         view.removeJavascriptInterface("HivoNative")
         (view.parent as? android.view.ViewGroup)?.removeView(view)
         view.destroy()
@@ -98,6 +102,20 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
             "demo_set" -> {
                 activity.closeSettings()
                 hub.setDemo(a.optBoolean("on"))
+            }
+            "ai_open" -> activity.openSettings("ai")
+            // the «ИИ-ответы» module (hivomax/ui/autoreply.js): invoke(cmd, args) → hvAiResult(id, ok, value)
+            "ai" -> {
+                val req = a.optInt("id")
+                hub.ai.command(a.optString("cmd"), a.optJSONObject("args") ?: JSONObject()) { ok, v ->
+                    if (gone) return@command
+                    val value = when (v) {
+                        null -> "null"
+                        is String -> JSONObject.quote(v)
+                        else -> v.toString()
+                    }
+                    view.evaluateJavascript("window.hvAiResult && hvAiResult($req, $ok, $value)", null)
+                }
             }
             "check_sleeping_now" -> hub.checkSleeping(2)
             "update_check" -> hub.checkUpdates(true)

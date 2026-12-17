@@ -15,6 +15,11 @@ on:
       - hivomax-android/**
       - hivomax/ui/hivo.css
       - hivomax/ui/icons.js
+      - hivomax/ui/motion.js
+      - hivomax/ui/autoreply.js
+      - hivomax/ui/autoreply.css
+      - hivomax/src/autoreply.js
+      - hivomax/src/broadcast.js
       - .github/workflows/hivomax-android.yml
   # hivomax.yml: the APK for the common release
   workflow_call:

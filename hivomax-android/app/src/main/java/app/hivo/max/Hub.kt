@@ -43,6 +43,8 @@ class Hub(val app: HivoApp) {
     val pages = LinkedHashMap<String, Page>()
     val media = Media(this)
     val downloads = Downloads(this)
+    /** «ИИ-ответы» (AiEngine): its accounts stay awake, its reports in page titles are not titles. */
+    val ai = AiEngine(this)
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private val listeners = mutableListOf<() -> Unit>()
@@ -55,6 +57,8 @@ class Hub(val app: HivoApp) {
     var visible = false
         private set
     var panelOpen = false
+    /** The open panel is the «ИИ-ответы» module (from its button in the strip), not the settings. */
+    var panelAi = false
 
     // updates
     var update: Updater.Update? = null
@@ -227,7 +231,7 @@ class Hub(val app: HivoApp) {
             id = a.id, name = a.name, color = a.color, unread = a.unread,
             selected = a.id == store.active && !panelOpen,
             asleep = p == null || p.asleep,
-            keep = a.keepAwake && store.settings.sleep,
+            keep = (a.keepAwake || ai.wantsAwake(a.id)) && store.settings.sleep,
         )
     }
 
@@ -268,6 +272,8 @@ class Hub(val app: HivoApp) {
         store.accounts.filter { it.id != active }.sortedByDescending { it.lastUsed }
             .take(s.keepRecent).forEach { set.add(it.id) }
         store.accounts.filter { now - it.lastUsed < s.sleepAfterMin * 60_000L }.forEach { set.add(it.id) }
+        // the bot answers only in a loaded page
+        store.accounts.filter { ai.wantsAwake(it.id) }.forEach { set.add(it.id) }
         return set
     }
 
@@ -330,6 +336,8 @@ class Hub(val app: HivoApp) {
 
     fun onTitle(p: Page, title: String?) {
         if (title.isNullOrBlank() || title.startsWith("about:") || title.startsWith("http")) return
+        // a report of the «ИИ-ответы» page script, not Max's title
+        if (title.startsWith(AiEngine.TITLE_MARK)) return
         val a = p.account
         val n = Rules.parseUnread(title)
         val prev = a.unread
