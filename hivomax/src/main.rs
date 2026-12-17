@@ -2375,14 +2375,14 @@ fn pool_add<R: Runtime>(
     from_ui(&webview)?;
     let mut exits = Vec::new();
     let mut errors = Vec::new();
+    // a file or pasted text: WireGuard configs or a list of proxies, whichever it is
     for f in files.iter().take(500) {
-        match pool::exit_from_conf(&f.name, &f.text) {
-            Ok(e) => exits.push(e),
-            Err(e) => errors.push(e),
-        }
+        let (ex, bad) = pool::exits_from_text(&f.name, &f.text);
+        exits.extend(ex);
+        errors.extend(bad);
     }
     if let Some(list) = list {
-        let (ex, bad) = pool::exits_from_list(&list);
+        let (ex, bad) = pool::exits_from_text("", &list);
         exits.extend(ex);
         errors.extend(bad);
     }

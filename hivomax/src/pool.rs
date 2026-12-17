@@ -449,6 +449,58 @@ pub fn exits_from_list(text: &str) -> (Vec<Exit>, Vec<String>) {
     (exits, bad)
 }
 
+/// Whatever was given, as a file or pasted: one or more WireGuard configs (each starts with
+/// `[Interface]`), or else a list of proxies. `name`: the file's name ("" when pasted).
+pub fn exits_from_text(name: &str, text: &str) -> (Vec<Exit>, Vec<String>) {
+    let starts: Vec<usize> = text
+        .match_indices('[')
+        .map(|(i, _)| i)
+        .filter(|&i| {
+            (i == 0 || text[..i].ends_with('\n'))
+                && text[i..].to_ascii_lowercase().starts_with("[interface]")
+        })
+        .collect();
+    if starts.is_empty() {
+        let (ex, bad) = exits_from_list(text);
+        let bad = if name.is_empty() {
+            bad
+        } else {
+            bad.into_iter().map(|b| format!("{name}, {b}")).collect()
+        };
+        return (ex, bad);
+    }
+    let mut exits = Vec::new();
+    let mut bad = Vec::new();
+    let many = starts.len() > 1;
+    for (n, &a) in starts.iter().enumerate() {
+        let b = starts.get(n + 1).copied().unwrap_or(text.len());
+        let label = match (name.is_empty(), many) {
+            (false, false) => name.to_string(),
+            (false, true) => format!("{} #{}", name.trim_end_matches(".conf"), n + 1),
+            (true, _) => format!("конфиг {}", n + 1),
+        };
+        match exit_from_conf(&label, &text[a..b]) {
+            Ok(mut e) => {
+                // pasted: the server's name says more than «конфиг 1»
+                if name.is_empty() {
+                    if let Net::Wg { conf } = &e.net {
+                        if let Ok(c) = wg::parse(conf) {
+                            e.name = c
+                                .endpoint
+                                .rsplit_once(':')
+                                .map(|(h, _)| h.to_string())
+                                .unwrap_or(c.endpoint);
+                        }
+                    }
+                }
+                exits.push(e)
+            }
+            Err(e) => bad.push(e),
+        }
+    }
+    (exits, bad)
+}
+
 /// What ipinfo.io says about the IP a request came from.
 pub fn read_seen(json: &str, now: u64) -> Option<Seen> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
@@ -622,6 +674,30 @@ mod tests {
         assert!(p.next_change("a").is_none() && !p.due("a", u64::MAX));
         assert_eq!(p.remove("e1"), vec!["a".to_string()]);
         assert!(p.net_of("a").is_none());
+    }
+
+    #[test]
+    fn files_or_text_either_way() {
+        let one = "[Interface]\nPrivateKey = 0Lk2b7WAz1s2Qd0tNpO0jY2yYwzqk9fZ8hS3m6Hq0WI=\nAddress = 10.14.0.2/16\n\n[Peer]\nPublicKey = o07k/2dsaQkLLSR0dCI/FUd3FLik/F/HBBcOGUkNQGo=\nEndpoint = nl-ams.prod.surfshark.com:51820\n";
+        // two configs pasted one after another
+        let (ex, bad) = exits_from_text("", &format!("{one}\n{}", one.replace("nl-ams", "de-fra")));
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(ex.len(), 2);
+        assert_eq!(
+            (ex[0].name.as_str(), ex[0].country.as_str()),
+            ("nl-ams.prod.surfshark.com", "nl")
+        );
+        assert_eq!(ex[1].country, "de");
+        // a .txt file with proxies
+        let (ex, bad) = exits_from_text("proxies.txt", "1.2.3.4:1080:u:p DE\nbad\n");
+        assert_eq!((ex.len(), ex[0].country.as_str()), (1, "de"));
+        assert_eq!(bad, vec!["proxies.txt, строка 2: Укажите прокси как хост:порт, например socks5://1.2.3.4:1080".to_string()]);
+        // a .conf file
+        let (ex, _) = exits_from_text("pl-waw.conf", one);
+        assert_eq!(
+            (ex[0].name.as_str(), ex[0].country.as_str()),
+            ("pl-waw", "pl")
+        );
     }
 
     #[test]

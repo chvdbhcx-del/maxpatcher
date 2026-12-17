@@ -51,15 +51,16 @@
       <p class="hint">Загрузите много выходов (конфиги WireGuard от Surfshark или другого VPN, либо список прокси): каждый аккаунт из пула получит свой выход, ни с кем не общий, и сам сменит его на другой через заданное число дней. Смена не прерывает рассылку и звонок и не случается, пока вы в этом аккаунте: она подождёт. Страница аккаунта перезагрузится, вход в Max сохранится.</p>
       <div class="pool-sum" id="poolSum" role="status"></div>
       <div class="pool-btns">
-        <label class="btn ripple pool-file">Добавить конфиги WireGuard…<input type="file" id="poolFiles" accept=".conf,.txt,text/plain" multiple hidden></label>
-        <button class="btn ghost ripple" id="poolPasteBtn" aria-expanded="false">Вставить список прокси</button>
+        <label class="btn ripple pool-file">Добавить файлы…<input type="file" id="poolFiles" accept=".conf,.txt,text/plain" multiple hidden></label>
+        <button class="btn ghost ripple" id="poolPasteBtn" aria-expanded="false">Вставить текстом</button>
         <span class="net-sp"></span>
         <button class="btn ghost ripple" id="poolCheckAll">Проверить IP</button>
       </div>
       <div class="pool-paste" id="poolPaste" hidden>
-        <textarea id="poolList" rows="6" spellcheck="false" autocomplete="off" aria-label="Список прокси" placeholder="По одному в строке, страна через пробел по желанию:&#10;socks5://логин:пароль@1.2.3.4:1080 DE&#10;5.6.7.8:8000:логин:пароль NL&#10;http://9.9.9.9:3128"></textarea>
+        <textarea id="poolList" rows="6" spellcheck="false" autocomplete="off" aria-label="Список прокси или конфиги WireGuard" placeholder="Прокси по одному в строке, страна через пробел по желанию:&#10;socks5://логин:пароль@1.2.3.4:1080 DE&#10;5.6.7.8:8000:логин:пароль NL&#10;&#10;или текст одного или нескольких конфигов WireGuard ([Interface] … [Peer] …)"></textarea>
         <div class="net-line"><button class="btn ripple" id="poolListAdd">Добавить в пул</button><span class="net-sp"></span><button class="btn ghost ripple" id="poolListCancel">Отмена</button></div>
       </div>
+      <p class="hint">Файлы: конфиги WireGuard .conf (можно выбрать сразу много) или .txt со списком прокси. Текстом: то же самое, просто вставьте.</p>
       <p class="net-hint" id="poolMsg" aria-live="polite"></p>
       <label class="row sel"><span><b>Менять выход</b><small id="poolNextHint">У каждого аккаунта в своё время, с разбросом до 6 часов, чтобы не все сразу.</small></span><select id="poolDays">
         <option value="1">каждый день</option><option value="3">раз в 3 дня</option><option value="7">раз в неделю</option><option value="14">раз в 2 недели</option><option value="30">раз в месяц</option><option value="0">только вручную</option></select></label>
@@ -78,7 +79,7 @@
           <li>Войдите на сайт Surfshark → <b>VPN</b> → <b>Manual setup</b> (ручная настройка) → <b>Desktop or mobile</b> → <b>WireGuard</b>.</li>
           <li>Выберите «I don't have a key pair» и нажмите <b>Generate a new key pair</b>. Один ключ подходит ко всем серверам.</li>
           <li>Нажмите <b>Choose location</b> и скачайте файл .conf для каждого нужного сервера. Чем больше серверов в одной стране, тем больше разных IP для смены.</li>
-          <li>Нажмите здесь «Добавить конфиги WireGuard…» и выберите все скачанные файлы сразу. Страна берётся из имени сервера (de-fra = Германия).</li>
+          <li>Нажмите здесь «Добавить файлы…» и выберите все скачанные файлы сразу. Страна берётся из имени сервера (de-fra = Германия).</li>
         </ol>
         <p class="hint">У Surfshark нет программного способа выдавать конфиги, поэтому файлы скачиваются вручную один раз; дальше Hivo Max меняет их между аккаунтами сам. Подойдут и конфиги других VPN (Mullvad, Proton, свой сервер), и обычные прокси. Адреса VPN-сервисов часто общие для многих людей; домашние или мобильные прокси Max принимает спокойнее.</p>
       </details>

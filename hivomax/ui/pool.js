@@ -39,7 +39,7 @@
   function paintSum(p) {
     const box = $('#poolSum');
     if (!p.exits.length) {
-      box.innerHTML = '<span>Пул пуст. Добавьте конфиги WireGuard или список прокси.</span>';
+      box.innerHTML = '<span>Пул пуст. Добавьте конфиги WireGuard или список прокси — файлами или текстом.</span>';
       return;
     }
     const taken = p.exits.filter((e) => e.taken_by).length;
@@ -249,7 +249,7 @@
   paste.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); showPaste(false); } });
   $('#poolListAdd').addEventListener('click', async () => {
     const text = $('#poolList').value;
-    if (!text.trim()) { $('#poolList').focus(); return msg('Вставьте прокси, по одному в строке.', 'bad'); }
+    if (!text.trim()) { $('#poolList').focus(); return msg('Вставьте прокси (по одному в строке) или текст конфига WireGuard.', 'bad'); }
     const r = await add([], text);
     if (r && r.added) { $('#poolList').value = ''; showPaste(false); }
   });
