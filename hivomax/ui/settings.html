@@ -138,15 +138,20 @@
         <section class="card" style="--i:1">
           <h2 data-icon="power">Сервис ИИ</h2>
           <div class="ai-pad">
-            <div class="net-kinds" role="radiogroup" aria-label="Сервис ИИ" id="aiKinds">
-              <label class="net-kind"><input type="radio" name="aiProv" value="gemini"><span>Gemini</span></label>
-              <label class="net-kind"><input type="radio" name="aiProv" value="openai"><span>OpenAI-совместимый</span></label>
-              <label class="net-kind"><input type="radio" name="aiProv" value="anthropic"><span>Anthropic (Claude)</span></label>
+            <div class="ai-two" id="aiKinds">
+              <div class="ai-field"><label for="aiKey">Ключ API</label><input type="password" class="net-field ai-plain" id="aiKey" spellcheck="false" autocomplete="off" aria-describedby="aiDet">
+                <small class="ai-det" id="aiDet" aria-live="polite"></small></div>
+              <div class="ai-field"><label for="aiProv">Сервис</label><select id="aiProv"></select></div>
             </div>
-            <label class="ai-field" id="aiBaseRow"><span>Адрес сервера</span><input type="text" class="net-field" id="aiBase" spellcheck="false" autocomplete="off" placeholder="https://api.openai.com/v1"></label>
-            <div class="ai-two">
-              <label class="ai-field"><span>Ключ API</span><input type="password" class="net-field ai-plain" id="aiKey" spellcheck="false" autocomplete="off"></label>
-              <label class="ai-field"><span>Модель</span><input type="text" class="net-field" id="aiModel" spellcheck="false" autocomplete="off"></label>
+            <label class="ai-field" id="aiBaseRow"><span>Адрес сервера</span><input type="text" class="net-field" id="aiBase" spellcheck="false" autocomplete="off"></label>
+            <div class="ai-field">
+              <label for="aiModel" id="aiModelLbl">Модель</label>
+              <div class="ai-combo">
+                <input type="text" class="net-field" id="aiModel" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="aiModels" spellcheck="false" autocomplete="off" aria-describedby="aiModelsNote">
+                <button class="ai-combo-btn" id="aiModelBtn" type="button" tabindex="-1" aria-label="Список моделей"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+                <div class="ai-menu" id="aiModels" role="listbox" aria-labelledby="aiModelLbl" hidden></div>
+              </div>
+              <div class="ai-mline"><span class="ai-mnote" id="aiModelsNote" aria-live="polite"></span><button class="ai-link" id="aiReload" type="button">Обновить список</button></div>
             </div>
             <div class="net-line">
               <button class="btn ghost ripple" id="aiTest">Проверить</button>

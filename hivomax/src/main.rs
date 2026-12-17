@@ -2626,6 +2626,26 @@ fn ai_journal_clear<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Resul
     Ok(())
 }
 
+/// The service a pasted key belongs to (by its look, no request).
+#[tauri::command]
+fn ai_detect<R: Runtime>(webview: Webview<R>, key: String) -> Result<autoreply::Detected, String> {
+    from_ui(&webview)?;
+    Ok(autoreply::detect(&key))
+}
+
+/// The models the key may use. `key`: None = the saved one; `provider`: None = by the key.
+#[tauri::command(async)]
+fn ai_models<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    provider: Option<ai::Provider>,
+    base_url: String,
+    key: Option<String>,
+) -> Result<autoreply::ModelsView, String> {
+    from_ui(&webview)?;
+    autoreply::models(&app, provider, &base_url, key)
+}
+
 #[tauri::command(async)]
 fn ai_test<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<String, String> {
     from_ui(&webview)?;
@@ -2991,7 +3011,9 @@ pub fn main() {
             ai_pause,
             ai_chat,
             ai_journal_clear,
-            ai_test
+            ai_test,
+            ai_detect,
+            ai_models
         ])
         .run(tauri::generate_context!())
         .expect("error while running Hivo Max");

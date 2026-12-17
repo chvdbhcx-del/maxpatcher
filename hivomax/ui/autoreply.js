@@ -4,7 +4,8 @@
 (() => {
   let v = null;      // autoreply::View
   let snapA = null;  // the app snapshot (accounts: names, colours)
-  const MODELS = { gemini: 'gemini-flash-latest', openai: '', anthropic: 'claude-opus-5-5' };
+  const prov = (id) => (v && v.providers.find((p) => p.id === id)) || { id, title: id, keyless: false, own_base: false, base: '', default_model: '', key_hint: '' };
+  const keyless = (id) => prov(id).keyless;
   const RESULT = {
     sent: ['ответил', 'ok'], handoff: ['передал человеку', 'hand'], operator: ['вы ответили сами', 'hand'],
     error: ['ошибка, пауза', 'bad'], limit: ['лимит', 'bad'], skip: ['не отправлено', 'mute'],
@@ -24,7 +25,7 @@
   function config() {
     const c = { ...v.config };
     c.enabled = $('#aiOn').checked;
-    c.provider = (document.querySelector('input[name=aiProv]:checked') || {}).value || 'gemini';
+    c.provider = $('#aiProv').value || c.provider;
     c.base_url = $('#aiBase').value.trim();
     c.model = $('#aiModel').value.trim();
     c.persona = $('#aiPersona').value;
@@ -49,24 +50,224 @@
       await invoke('ai_account', { id: snapA.accounts[0].id, on: true });
     }
     await save();
-    if (on) toast(v.has_key || v.config.provider === 'openai' ? 'Автоответчик включён' : 'Автоответчик включён, но нет ключа API — бот пока молчит');
+    if (on) toast(v.has_key || keyless(v.config.provider) ? 'Автоответчик включён' : 'Автоответчик включён, но нет ключа API — бот пока молчит');
   });
-  document.querySelectorAll('input[name=aiProv]').forEach((r) => r.addEventListener('change', () => {
-    // another service: its own default model, and the saved key is not sent to it
-    $('#aiModel').value = MODELS[r.value] || '';
-    save();
-  }));
-  for (const id of ['#aiBase', '#aiModel', '#aiPersona', '#aiKnow', '#aiHandoff', '#aiPause', '#aiLimit']) $(id).addEventListener('change', () => save());
+  for (const id of ['#aiPersona', '#aiKnow', '#aiHandoff', '#aiPause', '#aiLimit']) $(id).addEventListener('change', () => save());
+
+  // ---------- service, key, models ----------
+  // list: the models the key may use (ai::Model[]) for `listFor` (provider + address)
+  let list = null; let listFor = ''; let listBusy = false; let listReq = 0; let tried = '';
+  let det = null;        // what the pasted key looks like: { provider, sure }
+  let note = null;       // [text, class] under the model field
+  const forKey = (p, base) => `${p}|${prov(p).own_base ? base : ''}`;
+  const title = (p) => prov(p).title;
+
+  function paintDet() {
+    const el = $('#aiDet');
+    const p = $('#aiProv').value;
+    if (det && det.provider) {
+      if (det.provider === p || (det.alt && det.alt.includes(p))) el.innerHTML = `Определено: <b>${esc(title(p))}</b>`;
+      else el.innerHTML = `Выбрано вручную · по ключу похоже на ${esc(title(det.provider))}`;
+    } else if (det) el.textContent = 'Сервис не определён по ключу — выберите его в списке';
+    else el.textContent = '';
+    el.hidden = !el.textContent;
+  }
+  function paintNote() {
+    const el = $('#aiModelsNote');
+    if (listBusy) { el.className = 'ai-mnote'; el.textContent = 'Запрашиваем список моделей…'; return; }
+    const [text, cls] = note || ['', ''];
+    el.className = 'ai-mnote ' + cls;
+    el.textContent = text;
+  }
+  const countNote = () => list && list.length
+    ? `Доступно моделей: ${list.length}${list.some((m) => m.free) ? `, бесплатных: ${list.filter((m) => m.free).length}` : ''}`
+    : '';
+
+  // asks the service which models the key (typed, or the saved one) may use; `typed`: a key not
+  // saved yet; `check`: the saved model must be in the list, else the recommended one is taken
+  async function loadModels({ typed, auto, check } = {}) {
+    const p = $('#aiProv').value;
+    const base = $('#aiBase').value.trim();
+    if (!typed && !v.has_key && !keyless(p)) { list = null; listFor = ''; note = null; paintNote(); paintMenu(); return null; }
+    if (p === 'custom' && !base) { list = null; note = ['Укажите адрес сервера — список моделей придёт с него', '']; paintNote(); return null; }
+    const req = ++listReq;
+    listBusy = true; paintNote();
+    let r = null; let err = null;
+    try { r = await invoke('ai_models', { provider: auto ? null : p, baseUrl: base, key: typed || null }); } catch (e) { err = String(e); }
+    if (req !== listReq) return null; // the service or the key changed meanwhile
+    listBusy = false;
+    if (err) {
+      list = null; listFor = '';
+      note = [`Список моделей не получен: ${err}`, 'bad'];
+      paintNote(); paintMenu();
+      return null;
+    }
+    list = r.models; listFor = forKey(r.provider, base);
+    if (r.provider !== $('#aiProv').value) $('#aiProv').value = r.provider;
+    if (det && det.provider) { det.provider = r.provider; det.alt = null; }
+    note = [countNote() || 'Сервис не вернул ни одной модели — впишите название сами', ''];
+    if (check && list.length) {
+      const cur = $('#aiModel').value.trim();
+      if (cur && !list.some((m) => m.id === cur) && r.recommended) {
+        $('#aiModel').value = r.recommended;
+        note = [`Модель «${cur}» больше недоступна — выбрана «${r.recommended}»`, 'warn'];
+        await save();
+      } else if (!cur && r.recommended) {
+        $('#aiModel').value = r.recommended;
+        await save();
+      }
+    }
+    paintNote(); paintMenu(); paintDet();
+    return r;
+  }
+
+  // a pasted key: which service, which models, then it is saved
+  let keyTimer = 0; let keyBusy = false;
+  async function onKey() {
+    clearTimeout(keyTimer);
+    const k = $('#aiKey').value.trim();
+    if (!k || keyBusy) return;
+    keyBusy = true;
+    try {
+      det = await invoke('ai_detect', { key: k });
+      if (det.provider) {
+        if (det.provider !== $('#aiProv').value) { $('#aiProv').value = det.provider; $('#aiModel').value = ''; }
+        det.alt = det.sure ? null : ['openai', 'deepseek'];
+      }
+      paintDet(); paintBase();
+      const r = await loadModels({ typed: k, auto: !det.sure && !!det.provider });
+      if (r && $('#aiKey').value.trim() === k) {
+        const cur = $('#aiModel').value.trim();
+        if (r.recommended && (!cur || !r.models.some((m) => m.id === cur))) {
+          $('#aiModel').value = r.recommended;
+          if (cur && r.provider === v.config.provider) { note = [`Модель «${cur}» больше недоступна — выбрана «${r.recommended}»`, 'warn']; paintNote(); }
+        }
+        tried = forKey(r.provider, $('#aiBase').value.trim());
+        if (await save(k)) { $('#aiKey').value = ''; toast(`Ключ ${title(r.provider)} сохранён на этом компьютере`); }
+        paintDet();
+      }
+    } catch (e) { toast(String(e), { error: true }); }
+    keyBusy = false;
+  }
+  $('#aiKey').addEventListener('input', () => {
+    clearTimeout(keyTimer);
+    if ($('#aiKey').value.trim().length >= 8) keyTimer = setTimeout(onKey, 500);
+  });
   $('#aiKey').addEventListener('change', async () => {
     const k = $('#aiKey').value.trim();
     if (!k) return;
-    if (await save(k)) { $('#aiKey').value = ''; toast('Ключ API сохранён на этом компьютере'); }
+    await onKey();
+    // no list (the service did not answer): the key is saved anyway, «Проверить» tells the rest
+    if ($('#aiKey').value.trim() === k && !keyBusy) { if (await save(k)) { $('#aiKey').value = ''; toast('Ключ API сохранён на этом компьютере'); } }
   });
+
+  function paintBase() {
+    const p = prov($('#aiProv').value);
+    $('#aiBaseRow').hidden = !p.own_base;
+    $('#aiBase').placeholder = p.base || 'https://сервер/v1';
+    $('#aiKey').placeholder = v.has_key && v.config.provider === p.id ? 'Сохранён · новый заменит его' : p.key_hint;
+  }
+  $('#aiProv').addEventListener('change', async () => {
+    // another service by hand: its own default model; the saved key goes along only if it may be
+    // that service's as well (ai_set decides)
+    const p = $('#aiProv').value;
+    $('#aiModel').value = prov(p).default_model;
+    if (!prov(p).own_base) $('#aiBase').value = '';
+    list = null; note = null;
+    paintBase(); paintDet(); paintMenu();
+    await save();
+    loadModels({ check: true });
+  });
+  $('#aiBase').addEventListener('change', async () => { await save(); loadModels({ check: true }); });
+  $('#aiReload').addEventListener('click', () => {
+    const k = $('#aiKey').value.trim();
+    if (k) onKey(); else loadModels({ check: true });
+  });
+
+  // ---------- the model field: a list to pick from, or any name typed ----------
+  const menu = $('#aiModels');
+  let active = -1;
+  let opts = [];
+  const isOpen = () => !menu.hidden;
+  function paintMenu() {
+    $('#aiModelBtn').hidden = !(list && list.length);
+    if (!isOpen()) return;
+    const q = $('#aiModel').value.trim().toLowerCase();
+    const cur = v.config.model;
+    const all = list || [];
+    // the whole list while the field shows the chosen model; typed text filters it
+    const filtering = q && q !== cur.toLowerCase();
+    const shown = filtering ? all.filter((m) => m.id.toLowerCase().includes(q)) : all;
+    opts = shown.map((m) => ({ id: m.id, rec: m.recommended, free: m.free }));
+    const typed = $('#aiModel').value.trim();
+    if (typed && !all.some((m) => m.id === typed)) opts.push({ id: typed, own: true });
+    if (active >= opts.length) active = opts.length - 1;
+    menu.innerHTML = opts.length ? opts.map((o, i) => `<div class="ai-opt${i === active ? ' on' : ''}" role="option" id="aiOpt${i}" data-i="${i}" aria-selected="${o.id === cur}">`
+      + `<span class="ai-ck" aria-hidden="true">${o.id === cur ? '<svg class="icon" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</span>`
+      + `<span class="ai-oid">${o.own ? `Использовать «${esc(o.id)}»` : esc(o.id)}</span>`
+      + (o.rec ? '<em class="ai-chip rec">рекомендуем</em>' : '') + (o.free ? '<em class="ai-chip">бесплатно</em>' : '') + '</div>').join('')
+      : '<div class="ai-opt none">Нет таких моделей — впишите название полностью</div>';
+    $('#aiModel').setAttribute('aria-activedescendant', active >= 0 ? 'aiOpt' + active : '');
+    const a = menu.querySelector('.ai-opt.on');
+    if (a) a.scrollIntoView({ block: 'nearest' });
+  }
+  function openMenu() {
+    if (!list || !list.length || isOpen()) return;
+    menu.hidden = false;
+    $('#aiModel').setAttribute('aria-expanded', 'true');
+    active = Math.max(0, (list || []).findIndex((m) => m.id === v.config.model));
+    paintMenu();
+    menu.scrollTop = 0;
+    const a = menu.querySelector('.ai-opt.on');
+    if (a) a.scrollIntoView({ block: 'nearest' });
+  }
+  function closeMenu() {
+    menu.hidden = true; active = -1;
+    $('#aiModel').setAttribute('aria-expanded', 'false');
+    $('#aiModel').removeAttribute('aria-activedescendant');
+  }
+  async function pick(id) {
+    closeMenu();
+    $('#aiModel').value = id;
+    if (id !== v.config.model) {
+      if (note && note[1] === 'warn') note = [countNote(), ''];
+      await save(); paintNote();
+    }
+  }
+  $('#aiModel').addEventListener('focus', openMenu);
+  $('#aiModel').addEventListener('click', openMenu);
+  $('#aiModel').addEventListener('input', () => { if (!isOpen()) openMenu(); active = 0; paintMenu(); });
+  $('#aiModel').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!isOpen()) { openMenu(); return; }
+      const d = e.key === 'ArrowDown' ? 1 : -1;
+      active = Math.max(0, Math.min(opts.length - 1, active + d));
+      paintMenu();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (isOpen() && opts[active]) pick(opts[active].id); else pick($('#aiModel').value.trim());
+    } else if (e.key === 'Escape' && isOpen()) {
+      e.preventDefault(); e.stopPropagation();
+      $('#aiModel').value = v.config.model; closeMenu();
+    }
+  });
+  $('#aiModel').addEventListener('blur', () => setTimeout(() => {
+    if (document.activeElement === $('#aiModel')) return;
+    closeMenu();
+    const t = $('#aiModel').value.trim();
+    if (t && t !== v.config.model) pick(t); else if (!t) $('#aiModel').value = v.config.model;
+  }, 120));
+  menu.addEventListener('mousedown', (e) => e.preventDefault()); // keep the focus in the field
+  menu.addEventListener('click', (e) => { const o = e.target.closest('.ai-opt[data-i]'); if (o) pick(opts[Number(o.dataset.i)].id); });
+  $('#aiModelBtn').addEventListener('mousedown', (e) => e.preventDefault());
+  $('#aiModelBtn').addEventListener('click', () => { if (isOpen()) closeMenu(); else { $('#aiModel').focus(); openMenu(); } });
+
   $('#aiTest').addEventListener('click', async () => {
     const b = $('#aiTest');
     if (b.getAttribute('aria-busy') === 'true') return;
     // a key typed but not yet saved goes first
-    if ($('#aiKey').value.trim()) { if (!(await save($('#aiKey').value.trim()))) return; $('#aiKey').value = ''; }
+    if ($('#aiKey').value.trim()) { await onKey(); if ($('#aiKey').value.trim()) { if (!(await save($('#aiKey').value.trim()))) return; $('#aiKey').value = ''; } }
     b.setAttribute('aria-busy', 'true'); b.setAttribute('aria-disabled', 'true'); b.textContent = 'Проверяем…';
     const out = $('#aiTestOut'); out.className = 'net-hint ai-test'; out.textContent = '';
     try { out.textContent = await invoke('ai_test'); out.classList.add('good'); } catch (e) { out.textContent = String(e); out.classList.add('bad'); }
@@ -132,7 +333,7 @@
     if (!v.config.enabled) return ['выключен', 'off'];
     if (!a.on) return ['не отвечает в этом аккаунте', 'off'];
     if (a.paused) return [`на паузе: ${a.paused}`, 'bad'];
-    if (!v.has_key && v.config.provider !== 'openai') return ['нет ключа API', 'bad'];
+    if (!v.has_key && !keyless(v.config.provider)) return ['нет ключа API', 'bad'];
     const x = acc(a.id);
     if (x && x.asleep && !x.checking) return ['просыпается…', 'wait'];
     return [a.status || 'включён · не засыпает', /ждёт|загружается|готовит|отправляет/.test(a.status) ? 'wait' : /не |изменил/.test(a.status) ? 'bad' : 'ok'];
@@ -181,21 +382,26 @@
     const focused = document.activeElement;
     const set = (sel, val) => { const el = $(sel); if (el !== focused) el.value = val; };
     $('#aiOn').checked = c.enabled;
-    document.querySelectorAll('input[name=aiProv]').forEach((r) => { r.checked = r.value === c.provider; });
-    $('#aiBaseRow').hidden = c.provider !== 'openai';
+    const sel = $('#aiProv');
+    if (!sel.options.length) sel.innerHTML = v.providers.map((p) => `<option value="${p.id}">${esc(p.title)}</option>`).join('');
+    if (sel !== focused) sel.value = c.provider;
     set('#aiBase', c.base_url);
-    set('#aiModel', c.model);
-    $('#aiModel').placeholder = c.provider === 'openai' ? 'например, gpt-4o-mini или qwen2.5' : MODELS[c.provider];
+    if (!isOpen()) set('#aiModel', c.model);
+    $('#aiModel').placeholder = list && list.length ? 'выберите или впишите название' : prov(c.provider).default_model || 'название модели';
+    paintBase();
+    paintDet();
+    // the list for this service and address: once when the page shows it, and after a change
+    const want = forKey(c.provider, c.base_url);
+    if (want !== tried && !listBusy && (v.has_key || keyless(c.provider)) && !$('#aiKey').value.trim()) { tried = want; loadModels({ check: true }); }
     set('#aiPersona', c.persona);
     set('#aiKnow', c.knowledge);
     set('#aiHandoff', c.handoff_text);
     set('#aiPause', String(c.pause_s));
     set('#aiLimit', String(c.daily_limit));
-    $('#aiKey').placeholder = v.has_key ? 'Сохранён · новый заменит его' : c.provider === 'gemini' ? 'AIza… (aistudio.google.com)' : c.provider === 'anthropic' ? 'sk-ant-…' : 'не нужен для локального сервера';
     document.querySelectorAll('.ai-dep').forEach((el) => el.classList.toggle('off', !c.enabled));
     const n = v.accounts.filter((a) => a.on).length;
     $('#aiMainNote').textContent = !c.enabled ? 'Выключен: никто не получает ответов от ИИ.'
-      : !v.has_key && c.provider !== 'openai' ? 'Включён, но нет ключа API: бот молчит.'
+      : !v.has_key && !keyless(c.provider) ? 'Включён, но нет ключа API: бот молчит.'
         : n ? `Включён в аккаунтах: ${n}.` : 'Включён, но ни один аккаунт не выбран.';
     const paused = v.accounts.filter((a) => a.on && a.paused).length;
     $('#aiGoNote').textContent = $('#aiMainNote').textContent.replace(/[.:]$/, '') + (c.enabled && paused ? ` · на паузе: ${paused}` : '');

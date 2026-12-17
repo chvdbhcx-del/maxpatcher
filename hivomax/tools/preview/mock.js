@@ -1,5 +1,25 @@
 // Mock of the Tauri IPC for UI previews (tools/preview). Injected into every frame; state lives in
 // the top frame so the rail and the right pane see the same snapshot, like in the real app.
+// the AI services and model lists of the preview (ai::catalog, ai_models)
+var AI_PROVIDERS = [
+  ['openai', 'OpenAI', 'sk-proj-… (platform.openai.com)', ''], ['anthropic', 'Anthropic Claude', 'sk-ant-… (console.anthropic.com)', 'claude-opus-5-5'],
+  ['gemini', 'Google Gemini', 'AIza… (aistudio.google.com)', 'gemini-flash-latest'], ['openrouter', 'OpenRouter', 'sk-or-… (openrouter.ai/keys)', ''],
+  ['groq', 'Groq', 'gsk_… (console.groq.com)', 'llama-3.3-70b-versatile'], ['xai', 'xAI Grok', 'xai-… (console.x.ai)', ''],
+  ['deepseek', 'DeepSeek', 'sk-… (platform.deepseek.com)', 'deepseek-chat'], ['mistral', 'Mistral', 'console.mistral.ai → API Keys', 'mistral-small-latest'],
+  ['together', 'Together AI', 'api.together.ai → API Keys', ''], ['perplexity', 'Perplexity', 'pplx-… (perplexity.ai/settings/api)', 'sonar'],
+  ['ollama', 'Ollama (на этом компьютере)', 'не нужен', ''], ['custom', 'Свой (OpenAI-совместимый)', 'если сервер просит', ''],
+].map(([id, title, key_hint, default_model]) => ({ id, title, key_hint, default_model, keyless: id === 'ollama' || id === 'custom', own_base: id === 'ollama' || id === 'custom',
+  base: { ollama: 'http://localhost:11434/v1', custom: '' }[id] ?? 'https://api.example/v1' }));
+var mods = (rec, ids, free = []) => ({ recommended: rec, models: [rec, ...ids].map((id) => ({ id, recommended: id === rec, free: free.includes(id) || id.endsWith(':free') })) });
+var AI_MODELS = {
+  openrouter: mods('deepseek/deepseek-chat-v3.1:free', ['z-ai/glm-4.5-air:free', 'qwen/qwen3-coder:free', 'openai/gpt-5-mini', 'openai/gpt-5', 'mistralai/mistral-small-3.2-24b-instruct:free',
+    'meta-llama/llama-3.3-70b-instruct:free', 'google/gemini-3.5-flash', 'google/gemma-3-27b-it:free', 'anthropic/claude-sonnet-5-5', 'anthropic/claude-opus-5-5', 'x-ai/grok-4-fast']),
+  gemini: mods('gemini-3.5-flash', ['gemini-flash-latest', 'gemini-3.5-pro', 'gemini-3-flash', 'gemini-3-pro', 'gemma-3-27b-it']),
+  openai: mods('gpt-5.1-mini', ['gpt-5.1', 'gpt-5-mini', 'gpt-5', 'o4-mini', 'gpt-4.1-mini']),
+  deepseek: mods('deepseek-chat', ['deepseek-reasoner']),
+  anthropic: mods('claude-opus-5-5', ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5', 'claude-sonnet-5']),
+};
+
 (() => {
   const top = window.top;
   if (window === top) {
@@ -128,7 +148,18 @@
     ai_pause: ({ id, paused }) => { const r = H().ai.accounts.find((x) => x.id === id); r.paused = paused ? 'поставлено вами' : null; aiSync(); },
     ai_chat: ({ key, action }) => { const a = H().ai; const c = [...a.chats, ...a.answering].find((x) => x.key === key); a.chats = a.chats.filter((x) => x.key !== key); a.answering = a.answering.filter((x) => x.key !== key); if (c && action === 'stop') a.chats.push({ ...c, stopped: 'остановлено вами' }); if (c && action === 'resume' && c.replied_at) a.answering.unshift({ ...c, stopped: null, paused_until: 0, reason: '' }); aiSync(); },
     ai_journal_clear: () => { H().ai.journal = []; aiSync(); },
-    ai_test: () => new Promise((ok, no) => setTimeout(() => (/aifail/.test(H().scen) ? no('HTTP 401: ключ API не подошёл или нет доступа (API key not valid. Please pass a valid API key.)') : ok('Работает: ответ за 1,8 с. «Здравствуйте! Я виртуальный ассистент магазина «Сад и дом». Чем могу помочь?»')), 500)),
+    // the same prefixes as ai::detect
+    ai_detect: ({ key }) => {
+      const k = key.trim();
+      const m = [['sk-ant-', 'anthropic'], ['sk-or-', 'openrouter'], ['sk-proj-', 'openai'], ['gsk_', 'groq'], ['xai-', 'xai'], ['pplx-', 'perplexity'], ['AIza', 'gemini'], ['AQ.', 'gemini']].find(([p]) => k.startsWith(p));
+      if (m) return { provider: m[1], sure: true };
+      return k.startsWith('sk-') ? { provider: 'openai', sure: false } : { provider: null, sure: false };
+    },
+    ai_models: ({ provider, key }) => new Promise((ok) => setTimeout(() => {
+      const p = provider || (key && key.startsWith('sk-') ? 'deepseek' : 'gemini');
+      ok({ provider: p, ...AI_MODELS[p] || { models: [{ id: 'model-1', free: false, recommended: true }], recommended: 'model-1' } });
+    }, 250)),
+    ai_test: () => new Promise((ok, no) => setTimeout(() => (/aifail/.test(H().scen) ? no('HTTP 401: ключ API не подошёл или нет доступа (API key not valid. Please pass a valid API key.)') : ok('Работает: ' + H().ai.config.model + ', ответ за 1,8 с. «Здравствуйте! Я виртуальный ассистент магазина «Сад и дом». Чем могу помочь?»')), 500)),
     update_install: () => (H().fail ? Promise.reject('не удалось проверить подпись пакета обновления (ошибка сети: соединение сброшено)') : new Promise(() => {})), // download in progress: never resolves in the preview
   };
   // the auto-reply's view (autoreply::View) and the rail marks it drives
@@ -172,12 +203,12 @@ function aiDemo(scen, now) {
   const t = (min) => now - min * 60;
   return {
     config: {
-      enabled: on, provider: 'gemini', base_url: '', model: 'gemini-flash-latest',
+      enabled: on, provider: 'gemini', base_url: '', model: /aiold/.test(scen) ? 'gemini-2.5-flash' : /aipaste/.test(scen) ? '' : 'gemini-flash-latest',
       persona: on ? 'Ты Анна, помощник магазина «Сад и дом». Отвечай дружелюбно и на «вы», коротко. Предлагай оформить заказ на сайте sad.example.ru.' : '',
       knowledge: on ? 'Часы работы: пн–сб 9:00–20:00, вс — выходной.\nДоставка по городу — 300 ₽, бесплатно от 5000 ₽. Самовывоз: ул. Садовая, 12.\nОплата: картой при получении или на сайте.\nСаженцы приходят в апреле, предзаказ открыт.' : '',
       handoff_text: 'Сейчас подключу специалиста, он ответит вам в этом чате.', pause_s: 2, daily_limit: 100, accounts: on ? ['a1', 'a3'] : [],
     },
-    has_key: on, idle_min: 2, operator_pause_min: 60,
+    has_key: on && !/aipaste/.test(scen), idle_min: 2, operator_pause_min: 60, providers: AI_PROVIDERS,
     accounts: ids.map((id) => ({ id, on: on && (id === 'a1' || id === 'a3'), paused: on && id === 'a3' ? 'Ошибка ИИ: HTTP 429: слишком много запросов или закончилась квота' : null, status: status[id] || '', sent_day: { a1: 23, a3: 41 }[id] || 0 })),
     chats: on ? [
       { account: 'a1', key: 'k1', name: 'Олег Р.', stopped: 'передан человеку: просит вернуть деньги за заказ', paused_until: 0, reason: '', replied_at: t(11) },

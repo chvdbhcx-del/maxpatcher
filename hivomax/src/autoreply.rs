@@ -59,7 +59,7 @@ const KNOWLEDGE_MAX: usize = 60_000;
 pub struct Config {
     pub enabled: bool,
     pub provider: Provider,
-    /// OpenAI-compatible only.
+    /// Ollama and «свой» only; empty = the service's own address.
     pub base_url: String,
     pub model: String,
     /// Who the bot is and how it speaks.
@@ -98,6 +98,11 @@ fn cut(s: &str, max: usize) -> String {
 }
 
 impl Config {
+    /// Settings from 0.3.0: «openai» with a server address of its own is that server's service.
+    pub fn migrate(&mut self) {
+        self.provider = ai::migrate(self.provider, &self.base_url);
+    }
+
     /// Checks and trims what the settings page sent.
     pub fn clean(mut self) -> Result<Self, String> {
         self.model = cut(&self.model, 120);
@@ -107,12 +112,14 @@ impl Config {
         if self.handoff_text.is_empty() {
             self.handoff_text = ai::HANDOFF_TEXT.into();
         }
+        self.migrate();
         self.base_url = self.base_url.trim().to_string();
-        if self.provider == Provider::Openai && !self.base_url.is_empty() {
-            self.base_url = ai::check_base_url(&self.base_url)?.to_string();
-        }
-        if self.provider != Provider::Openai {
+        if !self.provider.own_base() || self.base_url.trim_end_matches('/') == self.provider.base()
+        {
             self.base_url.clear();
+        }
+        if !self.base_url.is_empty() {
+            self.base_url = ai::check_base_url(&self.base_url)?.to_string();
         }
         if !PAUSES.contains(&self.pause_s) {
             self.pause_s = 2;
@@ -373,9 +380,10 @@ pub fn load<R: Runtime>(app: &AppHandle<R>) {
     let path = book_path(app);
     let read =
         |p: &PathBuf| -> Option<Book> { serde_json::from_slice(&std::fs::read(p).ok()?).ok() };
-    let book = read(&path)
+    let mut book = read(&path)
         .or_else(|| read(&path.with_extension("json.bak")))
         .unwrap_or_default();
+    book.config.migrate();
     *engine(app).book.lock().unwrap() = book;
 }
 
@@ -417,7 +425,7 @@ fn journal(book: &mut Book, account: &str, chat: &str, text: &str, result: &str,
 }
 
 fn has_key(book: &Book) -> bool {
-    book.key.as_ref().is_some_and(|k| !k.is_empty()) || book.config.provider == Provider::Openai
+    book.key.as_ref().is_some_and(|k| !k.is_empty()) || book.config.provider.keyless()
 }
 
 /// The bot is on for this account and may run (not paused).
@@ -554,6 +562,8 @@ pub struct View {
     journal: Vec<Entry>,
     idle_min: u64,
     operator_pause_min: u64,
+    /// The services the menu offers.
+    providers: Vec<ai::ProviderInfo>,
 }
 
 pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
@@ -609,6 +619,7 @@ pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
         journal: book.journal.iter().rev().take(80).cloned().collect(),
         idle_min: IDLE_MS / 60_000,
         operator_pause_min: OPERATOR_PAUSE_SECS / 60,
+        providers: ai::catalog(),
     }
 }
 
@@ -634,7 +645,7 @@ pub fn set<R: Runtime>(
     {
         let mut book = engine(app).book.lock().unwrap();
         let accounts = book.config.accounts.clone();
-        if book.config.provider != config.provider && key.is_none() {
+        if key.is_none() && !key_fits(book.key.as_deref(), book.config.provider, config.provider) {
             book.key = None;
         }
         match key.map(|k| k.trim().to_string()) {
@@ -651,6 +662,12 @@ pub fn set<R: Runtime>(
     }
     changed(app);
     Ok(view(app))
+}
+
+/// The saved key goes to `to` only if it is the service it was given for, or one the key may belong
+/// to as well (a plain `sk-` key: OpenAI or DeepSeek).
+pub fn key_fits(key: Option<&str>, from: Provider, to: Provider) -> bool {
+    from == to || key.is_some_and(|k| ai::detect(k).contains(&to))
 }
 
 pub fn set_account<R: Runtime>(app: &AppHandle<R>, id: &str, on: bool) {
@@ -797,10 +814,12 @@ pub fn test<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
             t: String::new(),
         }],
         port,
-    )?;
+    )
+    .map_err(ai::explain)?;
     let secs = started.elapsed().as_secs_f32();
     let mut out = format!(
-        "Работает: ответ за {} с. «{}»",
+        "Работает: {}, ответ за {} с. «{}»",
+        cfg.model,
         format!("{secs:.1}").replace('.', ","),
         r.reply.chars().take(200).collect::<String>()
     );
@@ -808,6 +827,87 @@ pub fn test<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
         out.push_str(" (ИИ передал бы этот диалог человеку)");
     }
     Ok(out)
+}
+
+/// What a pasted key looks like: the likeliest service and whether there is no doubt.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Detected {
+    pub provider: Option<Provider>,
+    pub sure: bool,
+}
+
+pub fn detect(key: &str) -> Detected {
+    let c = ai::detect(key);
+    Detected {
+        provider: c.first().copied(),
+        sure: c.len() == 1,
+    }
+}
+
+#[derive(Serialize, Debug)]
+pub struct ModelsView {
+    /// The service that answered (for a plain `sk-` key: OpenAI or DeepSeek).
+    pub provider: Provider,
+    pub models: Vec<ai::Model>,
+    pub recommended: String,
+}
+
+/// «Обновить список» and a pasted key: the models the key may use. `provider` None = by the key;
+/// `key` None = the saved one, which goes only to the service it was saved for (or one the key may
+/// belong to as well) and, for an own server, to the saved address.
+pub fn models<R: Runtime>(
+    app: &AppHandle<R>,
+    provider: Option<Provider>,
+    base_url: &str,
+    key: Option<String>,
+) -> Result<ModelsView, String> {
+    let (saved, saved_for, saved_base) = {
+        let book = engine(app).book.lock().unwrap();
+        (
+            book.key.clone().unwrap_or_default(),
+            book.config.provider,
+            book.config.base_url.clone(),
+        )
+    };
+    let typed = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
+    let candidates = match provider {
+        Some(p) => vec![p],
+        None => ai::detect(typed.as_deref().unwrap_or(&saved)),
+    };
+    if candidates.is_empty() {
+        return Err("Не удалось определить сервис по ключу — выберите его в списке".into());
+    }
+    let port = socks_for(app, None)?;
+    let mut first_err = None;
+    for p in candidates {
+        let key = match &typed {
+            Some(k) => k.clone(),
+            None if key_fits(Some(&saved), saved_for, p)
+                && (!p.own_base() || base_url.trim() == saved_base.trim()) =>
+            {
+                saved.clone()
+            }
+            None => String::new(),
+        };
+        match ai::list_models(p, base_url, &key, port) {
+            Ok(models) => {
+                let recommended = models
+                    .iter()
+                    .find(|m| m.recommended)
+                    .map(|m| m.id.clone())
+                    .unwrap_or_default();
+                return Ok(ModelsView {
+                    provider: p,
+                    models,
+                    recommended,
+                });
+            }
+            Err(e) => {
+                first_err.get_or_insert(e);
+            }
+        }
+    }
+    Err(ai::explain(first_err.unwrap_or_default()))
 }
 
 // ---------- the worker ----------
@@ -1493,6 +1593,49 @@ mod tests {
             ..Default::default()
         };
         assert!(bad.clean().is_err());
+        // 0.3.0 «openai» with an address → that service; a known service keeps no address
+        let c = Config {
+            provider: Provider::Openai,
+            base_url: "https://openrouter.ai/api/v1".into(),
+            ..Default::default()
+        }
+        .clean()
+        .unwrap();
+        assert_eq!(
+            (c.provider, c.base_url.as_str()),
+            (Provider::Openrouter, "")
+        );
+        let c = Config {
+            provider: Provider::Openai,
+            base_url: "https://llm.example/v1".into(),
+            ..Default::default()
+        }
+        .clean()
+        .unwrap();
+        assert_eq!(c.provider, Provider::Custom);
+        assert_eq!(c.base_url, "https://llm.example/v1");
+        let c = Config {
+            provider: Provider::Ollama,
+            base_url: "http://localhost:11434/v1/".into(),
+            ..Default::default()
+        }
+        .clean()
+        .unwrap();
+        assert!(c.base_url.is_empty(), "Ollama's own address is not stored");
+        // the saved key goes to another service only if it may be that service's
+        let sk = Some("sk-0123456789abcdef0123456789abcdef");
+        assert!(key_fits(sk, Provider::Openai, Provider::Deepseek));
+        assert!(!key_fits(sk, Provider::Openai, Provider::Anthropic));
+        assert!(!key_fits(None, Provider::Openai, Provider::Groq));
+        assert!(key_fits(None, Provider::Groq, Provider::Groq));
+        assert_eq!(
+            detect("sk-or-v1-abcdef0123"),
+            Detected {
+                provider: Some(Provider::Openrouter),
+                sure: true
+            }
+        );
+        assert!(!detect("sk-AbCdEf0123456789XyZwVu01").sure);
         let d = Config::default();
         assert!(!d.enabled, "off until the user switches it on");
         assert_eq!((d.pause_s, d.daily_limit), (2, 100));

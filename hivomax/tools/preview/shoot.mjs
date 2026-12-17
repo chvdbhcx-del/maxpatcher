@@ -78,6 +78,11 @@ const ALL = {
   'ai-test-light': { s: 'aipage', scheme: 'light', el: '#aiKinds', click: 'pane:#aiTest', wait: 900, dpr: 2 },
   'ai-small': { s: 'aipage', scheme: 'light', w: 600, h: 600, dpr: 2 },
   'ai-small-chats': { s: 'aipage', scheme: 'dark', w: 600, h: 600, click: 'pane:#aiTabChats', dpr: 2 },
+  // the key tells the service, the model list comes from the service (0.3.x: «все ИИ»)
+  'ai-5-key-openrouter-light': { s: 'aipage-aipaste', scheme: 'light', el: 'section.card:has(#aiKinds)', type: ['pane:#aiKey', 'sk-or-v1-8d2f4a1c9b7e6d5f3a2b1c0d9e8f7a6b'], typeWait: 1400, click2: 'pane:#aiModel', wait: 600, dpr: 2 },
+  'ai-6-key-openrouter-dark': { s: 'aipage-aipaste', scheme: 'dark', el: 'section.card:has(#aiKinds)', type: ['pane:#aiKey', 'sk-or-v1-8d2f4a1c9b7e6d5f3a2b1c0d9e8f7a6b'], typeWait: 1400, click2: 'pane:#aiModel', wait: 600, dpr: 2 },
+  'ai-7-model-retired-light': { s: 'aipage-aiold', scheme: 'light', el: 'section.card:has(#aiKinds)', wait: 700, dpr: 2 },
+  'ai-7b-model-retired-dark': { s: 'aipage-aiold', scheme: 'dark', el: 'section.card:has(#aiKinds)', wait: 700, dpr: 2 },
   'ai-settings-link': { s: 'settings-ai', scheme: 'light', el: '#aiLink', h: 700, dpr: 2 },
   'ask-mic-light': { s: 'main-ask-mic', scheme: 'light' }, 'ask-mic-dark': { s: 'main-ask-mic', scheme: 'dark' },
   'ask-blocked': { s: 'main-ask-blocked', scheme: 'light' }, 'ask-system': { s: 'main-ask-system', scheme: 'light' }, 'ask-busy': { s: 'main-ask-busy', scheme: 'light' }, 'ask-busy-dark': { s: 'main-ask-busy', scheme: 'dark' }, 'ask-system-dark': { s: 'main-ask-system', scheme: 'dark' }, 'ask-small': { s: 'main-ask-mic', scheme: 'dark', w: 600, h: 440 },
@@ -99,7 +104,7 @@ for (const name of pick) {
   if (c.rail) { await page.frameLocator('#rail').locator('body').evaluate((b) => { b.tabIndex = -1; b.focus(); }); for (const k of c.rail) { await page.keyboard.press(k); await page.waitForTimeout(60); } await page.waitForTimeout(200); }
   if (c.click) { const [fr, sel] = c.click.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); await page.mouse.move(0, 0); }
   if (c.then) { const [fr, sel] = c.then.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); }
-  if (c.type) { const [fr, sel] = c.type[0].split(':'); await page.frameLocator('#' + fr).locator(sel).fill(c.type[1]); await page.waitForTimeout(150); }
+  if (c.type) { const [fr, sel] = c.type[0].split(':'); await page.frameLocator('#' + fr).locator(sel).fill(c.type[1]); await page.waitForTimeout(c.typeWait || 150); }
   if (c.then2) { const [fr, sel] = c.then2.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); }
   if (c.click2) { const [fr, sel] = c.click2.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); await page.mouse.move(0, 0); }
   if (c.menu) { await page.evaluate(([action, id]) => window.__HV.emit('menu', { action, id }), c.menu); await page.waitForTimeout(900); }
