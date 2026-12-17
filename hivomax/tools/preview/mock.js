@@ -26,6 +26,12 @@
       accounts[3].net = accounts[3].net_now = wg('203.0.113.9:51820');
       accounts[4].net = accounts[4].net_now = D;
     }
+    // the AI auto-reply: on in «Работа» and «Магазин» (paused after an AI error), off elsewhere
+    if (/\bai\b|-ai/.test(scen) && !/aioff/.test(scen)) {
+      accounts[0].ai = { paused: false, note: 'следит за новыми сообщениями' };
+      accounts[2].ai = { paused: true, note: 'на паузе: Ошибка ИИ: HTTP 429: слишком много запросов или закончилась квота' };
+      accounts[2].asleep = false; accounts[2].checked_at = 0;
+    }
     if (/one\b/.test(scen)) accounts = [accounts[0]];
     if (scen === 'empty') accounts = [];
     if (/longname/.test(scen)) accounts[0].name = 'Очень длинное название аккаунта для теста';
@@ -47,6 +53,7 @@
         : /ask-busy/.test(scen) ? [{ id: 5, account: 'a1', name: 'Работа', color: '#e5574d', device: 'mic', blocked: false, system: true, busy: true }]
         : /ask-system/.test(scen) ? [{ id: 4, account: 'a1', name: 'Работа', color: '#e5574d', device: 'mic', blocked: false, system: true }] : [],
       fail: /fail/.test(scen),
+      ai: aiDemo(scen, now),
       emit(ev, payload) { for (const l of this.listeners) if (l.ev === ev) try { l.cb({ payload }); } catch (e) { console.error(e); } },
       push() { this.emit('state', structuredClone(this.state)); if (this.onchange) this.onchange(this.state); },
     };
@@ -114,8 +121,25 @@
         accounts: empty ? [] : [{ id: 'a1', sent_hour: draft ? 0 : 3, sent_day: draft ? 0 : 3, off: null, next_in: 0, cooldown: 0 }, { id: 'a2', sent_hour: draft ? 0 : 2, sent_day: draft ? 0 : 2, off: paused ? 'Max пишет об ограничении' : null, next_in: live ? 96 : 0, cooldown: paused ? 86000 : 0 }],
       };
     },
+    ai_get: () => structuredClone(H().ai),
+    ai_set: ({ config, key }) => { const a = H().ai; a.config = { ...config, accounts: a.config.accounts }; if (key) a.has_key = true; if (key === '') a.has_key = false; aiSync(); return structuredClone(a); },
+    ai_account: ({ id, on }) => { const a = H().ai; a.config.accounts = on ? [...new Set([...a.config.accounts, id])] : a.config.accounts.filter((x) => x !== id); aiSync(); },
+    ai_pause: ({ id, paused }) => { const r = H().ai.accounts.find((x) => x.id === id); r.paused = paused ? 'поставлено вами' : null; aiSync(); },
+    ai_chat: ({ key }) => { H().ai.chats = H().ai.chats.filter((c) => c.key !== key); aiSync(); },
+    ai_journal_clear: () => { H().ai.journal = []; aiSync(); },
+    ai_test: () => new Promise((ok, no) => setTimeout(() => (/aifail/.test(H().scen) ? no('HTTP 401: ключ API не подошёл или нет доступа (API key not valid. Please pass a valid API key.)') : ok('Работает: ответ за 1,8 с. «Здравствуйте! Я виртуальный ассистент магазина «Сад и дом». Чем могу помочь?»')), 500)),
     update_install: () => (H().fail ? Promise.reject('не удалось проверить подпись пакета обновления (ошибка сети: соединение сброшено)') : new Promise(() => {})), // download in progress: never resolves in the preview
   };
+  // the auto-reply's view (autoreply::View) and the rail marks it drives
+  function aiSync() {
+    const h = H(); const a = h.ai;
+    for (const r of a.accounts) r.on = a.config.accounts.includes(r.id);
+    for (const acc of h.state.accounts) {
+      const r = a.accounts.find((x) => x.id === acc.id);
+      acc.ai = a.config.enabled && r && r.on ? { paused: !!r.paused, note: r.paused ? 'на паузе: ' + r.paused : r.status || 'включён' } : undefined;
+    }
+    setTimeout(() => h.emit('autoreply', structuredClone(a)), 0);
+  }
   function bcAtts() {
     const h = H();
     if (!h.bcAtts) {
@@ -139,3 +163,32 @@
     event: { listen: async (ev, cb) => { H().listeners.push({ ev, cb }); return () => {}; }, emit: async (ev, p) => { H().emit(ev, p); } },
   };
 })();
+
+function aiDemo(scen, now) {
+  const on = /\bai\b|-ai/.test(scen) && !/aioff/.test(scen);
+  const ids = ['a1', 'a2', 'a3', 'a4', 'a5'];
+  const status = { a1: 'следит за новыми сообщениями', a3: '' };
+  const t = (min) => now - min * 60;
+  return {
+    config: {
+      enabled: on, provider: 'gemini', base_url: '', model: 'gemini-flash-latest',
+      persona: on ? 'Ты Анна, помощник магазина «Сад и дом». Отвечай дружелюбно и на «вы», коротко. Предлагай оформить заказ на сайте sad.example.ru.' : '',
+      knowledge: on ? 'Часы работы: пн–сб 9:00–20:00, вс — выходной.\nДоставка по городу — 300 ₽, бесплатно от 5000 ₽. Самовывоз: ул. Садовая, 12.\nОплата: картой при получении или на сайте.\nСаженцы приходят в апреле, предзаказ открыт.' : '',
+      handoff_text: 'Сейчас подключу специалиста, он ответит вам в этом чате.', pause_s: 2, daily_limit: 100, accounts: on ? ['a1', 'a3'] : [],
+    },
+    has_key: on, idle_min: 2, operator_pause_min: 60,
+    accounts: ids.map((id) => ({ id, on: on && (id === 'a1' || id === 'a3'), paused: on && id === 'a3' ? 'Ошибка ИИ: HTTP 429: слишком много запросов или закончилась квота' : null, status: status[id] || '', sent_day: { a1: 23, a3: 41 }[id] || 0 })),
+    chats: on ? [
+      { account: 'a1', key: 'k1', name: 'Олег Р.', stopped: 'передан человеку: просит вернуть деньги за заказ', paused_until: 0, reason: '' },
+      { account: 'a1', key: 'k2', name: 'Марина Л.', stopped: null, paused_until: t(-42), reason: 'вы написали в чат сами' },
+    ] : [],
+    journal: on ? [
+      { at: t(3), account: 'a1', chat: 'Ирина Соколова', text: 'Здравствуйте! Доставка по городу — 300 ₽, а от 5000 ₽ бесплатно. Оформить заказ можно на sad.example.ru', result: 'sent', note: '' },
+      { at: t(11), account: 'a1', chat: 'Олег Р.', text: 'Сейчас подключу специалиста, он ответит вам в этом чате.', result: 'handoff', note: 'Передано человеку: просит вернуть деньги за заказ. Бот больше не отвечает в этом чате, пока вы его не вернёте.' },
+      { at: t(18), account: 'a1', chat: 'Марина Л.', text: '', result: 'operator', note: 'Вы ответили в этом чате сами — бот молчит здесь 60 мин' },
+      { at: t(26), account: 'a3', chat: 'Денис К.', text: '', result: 'error', note: 'Ошибка ИИ: HTTP 429: слишком много запросов или закончилась квота. Аккаунт на паузе — нажмите «Продолжить», когда проверите.' },
+      { at: t(34), account: 'a3', chat: 'Пётр Волков', text: 'Да, я виртуальный ассистент магазина. Если хотите, позову живого специалиста.', result: 'sent', note: '' },
+      { at: t(52), account: 'a1', chat: 'Анна', text: 'Мы работаем с понедельника по субботу, с 9:00 до 20:00. В воскресенье выходной.', result: 'sent', note: '' },
+    ] : [],
+  };
+}

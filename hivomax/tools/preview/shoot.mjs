@@ -64,6 +64,15 @@ const ALL = {
   'add-light': { s: 'settings-net', scheme: 'light', click: 'pane:#add', then: 'pane:#addForm .net-kind >> nth=2', type: ['pane:#addForm .net-field', 'socks5://login:pass@45.10.22.7:1080'] },
   'add-dark': { s: 'settings-net', scheme: 'dark', click: 'pane:#add', then: 'pane:#addForm .net-kind >> nth=3' },
   'add-from-rail': { s: 'main', scheme: 'light', click: 'rail:#add', wait: 900 },
+  // ИИ-автоответчик (deviceScaleFactor 2)
+  'ai-1-settings-light': { s: 'settings-ai', scheme: 'light', el: '#ai', h: 1640, dpr: 2 },
+  'ai-2-settings-dark': { s: 'settings-ai', scheme: 'dark', el: '#ai', h: 1640, dpr: 2 },
+  'ai-3-journal-light': { s: 'settings-ai', scheme: 'light', el: '#aiLog', h: 1000, dpr: 2 },
+  'ai-4-journal-dark': { s: 'settings-ai', scheme: 'dark', el: '#aiLog', h: 1000, dpr: 2 },
+  'ai-5-rail-light': { s: 'main-ai', scheme: 'light', dpr: 2 }, 'ai-6-rail-dark': { s: 'main-ai', scheme: 'dark', dpr: 2 },
+  'ai-7-off-light': { s: 'settings-aioff', scheme: 'light', el: '#ai', h: 900, dpr: 2 },
+  'ai-8-test-light': { s: 'settings-ai', scheme: 'light', el: '#aiKinds', click: 'pane:#aiTest', wait: 900, dpr: 2 },
+  'ai-9-small': { s: 'settings-ai', scheme: 'light', el: '#ai', w: 600, h: 900, dpr: 2 },
   'ask-mic-light': { s: 'main-ask-mic', scheme: 'light' }, 'ask-mic-dark': { s: 'main-ask-mic', scheme: 'dark' },
   'ask-blocked': { s: 'main-ask-blocked', scheme: 'light' }, 'ask-system': { s: 'main-ask-system', scheme: 'light' }, 'ask-busy': { s: 'main-ask-busy', scheme: 'light' }, 'ask-busy-dark': { s: 'main-ask-busy', scheme: 'dark' }, 'ask-system-dark': { s: 'main-ask-system', scheme: 'dark' }, 'ask-small': { s: 'main-ask-mic', scheme: 'dark', w: 600, h: 440 },
 };
@@ -73,7 +82,7 @@ const srv = await serve(); const port = srv.address().port;
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 for (const name of pick) {
   const c = ALL[name];
-  const ctx = await browser.newContext({ viewport: { width: c.w || 1280, height: c.h || 820 }, colorScheme: c.scheme, deviceScaleFactor: 1, reducedMotion: 'reduce', locale: 'ru-RU' });
+  const ctx = await browser.newContext({ viewport: { width: c.w || 1280, height: c.h || 820 }, colorScheme: c.scheme, deviceScaleFactor: c.dpr || 1, reducedMotion: 'reduce', locale: 'ru-RU' });
   const page = await ctx.newPage();
   page.on('dialog', (d) => d.accept()); const errs = []; page.on('pageerror', (e) => errs.push(String(e))); page.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
   await page.goto(`http://127.0.0.1:${port}/?s=${c.s}`); await page.waitForTimeout(700);

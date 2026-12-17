@@ -1378,6 +1378,71 @@ fn step_script(nonce: &str, phone: &str, text: &str, files: &[PageFile]) -> Stri
     STEP_JS.replace("__JOB__", &job.to_string())
 }
 
+/// The step for the auto-reply (autoreply.rs): the text goes into the chat that is open now, as
+/// typed (no **marks** parsing: an AI reply is plain text).
+fn here_script(nonce: &str, text: &str) -> String {
+    let job = serde_json::json!({
+        "nonce": nonce, "here": true, "phone": "", "text": text, "marks": [], "files": [], "uploadMs": 60000,
+    });
+    STEP_JS.replace("__JOB__", &job.to_string())
+}
+
+/// What the page reported for an auto-reply send: `r` as in `outcome`, the notice text, and whether
+/// the text showed up as our last message.
+pub struct HereResult {
+    pub r: String,
+    pub text: String,
+    pub appeared: bool,
+}
+
+/// Sends `text` into the chat open in the account's page (the auto-reply); blocks up to 40 s.
+pub fn send_here<R: Runtime>(app: &AppHandle<R>, account: &str, text: &str) -> HereResult {
+    #[derive(Deserialize, Default)]
+    #[serde(default)]
+    struct Here {
+        r: String,
+        text: String,
+        appeared: bool,
+    }
+    let nonce = format!("{:016x}", rand_u64());
+    let script = here_script(&nonce, text);
+    let started = Instant::now();
+    let res = loop {
+        if let Some(json) = engine(app).results.lock().unwrap().remove(&nonce) {
+            break serde_json::from_str::<Here>(&json).unwrap_or(Here {
+                r: "error".into(),
+                ..Default::default()
+            });
+        }
+        if started.elapsed() > Duration::from_secs(40) {
+            break Here {
+                r: "timeout".into(),
+                ..Default::default()
+            };
+        }
+        match app.get_webview(&label_of(account)) {
+            Some(w) => {
+                let _ = w.eval(&script);
+            }
+            None => {
+                break Here {
+                    r: "no_page".into(),
+                    ..Default::default()
+                }
+            }
+        }
+        std::thread::sleep(STEP_EVERY);
+    };
+    if let Some(w) = app.get_webview(&label_of(account)) {
+        let _ = w.eval(CLEANUP_JS);
+    }
+    HereResult {
+        r: res.r,
+        text: res.text,
+        appeared: res.appeared,
+    }
+}
+
 /// Scripts that hand the files to the page, one base64 piece each.
 fn part_scripts(nonce: &str, data: &[Vec<u8>]) -> (Vec<PageFile>, Vec<String>) {
     let mut scripts = Vec::new();
@@ -1650,6 +1715,14 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
         set_doing(app, "Загружается аккаунт для отправки…".into());
         return;
     }
+    // The auto-reply is answering in this account's page right now: wait for it.
+    if !crate::page_claim(app, &account, "broadcast") {
+        set_doing(
+            app,
+            "Ждём: в этом аккаунте сейчас отвечает автоответчик".into(),
+        );
+        return;
+    }
 
     let (last, last_photos) = {
         let rt = e.rt.lock().unwrap();
@@ -1695,6 +1768,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
     notify(app);
 
     let res = run_job(app, &account, &phone, &text, &files);
+    crate::page_release(app, &account);
     if res.r == "cancelled" {
         e.rt.lock().unwrap().current = None;
         let mut book = e.book.lock().unwrap();
@@ -2133,6 +2207,14 @@ mod tests {
             "{}",
             &s[..400]
         );
+    }
+
+    #[test]
+    fn here_script_types_plain_text() {
+        let s = here_script("n1", "Цена **300** ₽");
+        assert!(s.contains(r#""here":true"#));
+        assert!(s.contains("Цена **300** ₽"), "an AI reply goes as it is");
+        assert!(s.contains(r#""marks":[]"#));
     }
 
     #[test]

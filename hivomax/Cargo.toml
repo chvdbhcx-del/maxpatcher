@@ -17,7 +17,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
 # Cloud updates (src/update.rs), as in Hivogram: rustls HTTPS, minisign-signed checksums.
-ureq = { version = "2", default-features = false, features = ["tls", "json"] }
+ureq = { version = "2", default-features = false, features = ["tls", "json", "socks-proxy"] }
 minisign-verify = "0.2"
 sha2 = "0.10"
 getrandom = "0.2"

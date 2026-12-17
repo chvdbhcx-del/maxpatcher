@@ -11,3 +11,6 @@ Tauri (`mock.js`) и демо-данными. Нужен для скриншот
 (`ui/demo.html`) живая: можно писать сообщения, слать стикеры, открыть меню сообщения правым кликом,
 удалить, переключить чат — `ui/motion.js` анимирует её так же, как web.max.ru.
 Шрифт Segoe UI в Linux отсутствует, вместо него — запасной из стека `--font`.
+
+Скрипты автоответчика (`src/autoreply.js` + `src/broadcast.js` в режиме `here`) на демо-странице:
+`NODE_PATH=$(npm root -g) node hivomax/tools/preview/autoreply-test.mjs [папка для скриншота] [light|dark]`.

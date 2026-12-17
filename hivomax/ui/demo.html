@@ -36,7 +36,8 @@
   .sticker { font-size:64px; line-height:1; padding:4px; }
   .chat:hover:not(.on) { background:color-mix(in srgb, var(--sel) 60%, transparent); }
   footer { display:flex; align-items:center; gap:8px; padding:6px 8px 6px 16px; }
-  footer input { flex:1; border:0; outline:0; background:none; color:var(--fg); font:inherit; padding:6px 0; }
+  footer #input { flex:1; border:0; outline:0; background:none; color:var(--fg); font:inherit; padding:6px 0; white-space:pre-wrap; }
+  footer #input:empty::before { content:attr(aria-label); color:var(--mut); }
   footer button { border:0; background:none; font-size:20px; width:34px; height:34px; border-radius:50%; cursor:pointer; color:var(--mut); }
   footer button:hover { background:var(--sel); }
   .actionsMenu { position:fixed; z-index:10; min-width:190px; padding:6px; border-radius:14px; background:var(--side); box-shadow:0 8px 30px rgba(0,0,0,.22); }
@@ -63,7 +64,7 @@
 <main>
   <header id="head"></header>
   <div class="msgs" id="msgs"></div>
-  <footer><input id="input" placeholder="Сообщение" aria-label="Сообщение"><button id="emoji" title="Эмодзи и стикеры" aria-label="Эмодзи и стикеры">🙂</button><button id="send" title="Отправить" aria-label="Отправить">➤</button></footer>
+  <footer><div id="input" contenteditable="true" role="textbox" aria-label="Сообщение"></div><button id="emoji" title="Эмодзи и стикеры" aria-label="Эмодзи и стикеры">🙂</button><button id="send" title="Отправить" aria-label="Отправить">➤</button></footer>
 </main>
 <div class="demo">демо-данные</div>
 <script>window.__hvMotionDemo = true;</script>

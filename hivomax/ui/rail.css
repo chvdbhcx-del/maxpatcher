@@ -105,6 +105,10 @@ body { background: var(--rail-bg); color: var(--rail-fg); user-select: none; ove
 .mark .icon { width: 0.7rem; height: 0.7rem; stroke-width: 2.4; }
 .mark.pin { left: -0.3rem; right: auto; background: var(--rail-accent); }
 .mark.pin .icon { fill: currentColor; stroke-width: 1; }
+/* the AI auto-reply (in place of the bolt: such an account stays awake anyway) */
+.mark.ai { left: -0.3rem; right: auto; background: var(--rail-accent); transition: background var(--duration-state); }
+.mark.ai .icon { width: 0.75rem; height: 0.75rem; stroke-width: 2.2; }
+.mark.ai.paused { background: var(--rail-mark); }
 
 .add .f-icon { width: 2.5rem; border: 1.5px dashed var(--rail-fg3); border-radius: 50%; transition: border-color var(--duration-state), color var(--duration-state), transform 120ms; }
 .add:hover .f-icon { border-color: var(--rail-fg); }
