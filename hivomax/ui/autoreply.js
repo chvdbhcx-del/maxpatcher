@@ -19,6 +19,10 @@
     const today = new Date().toDateString() === d.toDateString();
     return today ? hm(sec) : `${hm(sec)}<small>${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '')}</small>`;
   };
+  // «на этом компьютере» / «на этом телефоне» (Hivo Max for Android sets window.hvDevice)
+  const DEVICE = window.hvDevice || 'компьютере';
+  // settings only some apps show (Android: the operator pause and «skip muted chats»)
+  const opt = (sel) => document.querySelector(sel);
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   // ---------- saving ----------
@@ -33,6 +37,8 @@
     c.handoff_text = $('#aiHandoff').value;
     c.pause_s = Number($('#aiPause').value);
     c.daily_limit = Math.max(1, Math.min(1000, Number($('#aiLimit').value) || 100));
+    if (opt('#aiOpPause')) c.operator_pause_min = Number(opt('#aiOpPause').value);
+    if (opt('#aiSkipMuted')) c.skip_muted = opt('#aiSkipMuted').checked;
     return c;
   }
   async function save(key) {
@@ -52,7 +58,7 @@
     await save();
     if (on) toast(v.has_key || keyless(v.config.provider) ? 'Автоответчик включён' : 'Автоответчик включён, но нет ключа API — бот пока молчит');
   });
-  for (const id of ['#aiPersona', '#aiKnow', '#aiHandoff', '#aiPause', '#aiLimit']) $(id).addEventListener('change', () => save());
+  for (const id of ['#aiPersona', '#aiKnow', '#aiHandoff', '#aiPause', '#aiLimit', '#aiOpPause', '#aiSkipMuted']) if (opt(id)) opt(id).addEventListener('change', () => save());
 
   // ---------- service, key, models ----------
   // list: the models the key may use (ai::Model[]) for `listFor` (provider + address)
@@ -145,7 +151,7 @@
       paintDet(); paintBase();
       if ($('#aiKey').value.trim() === k && await save(k)) {
         $('#aiKey').value = '';
-        toast(`Ключ ${title($('#aiProv').value)} сохранён на этом компьютере`);
+        toast(`Ключ ${title($('#aiProv').value)} сохранён на этом ${DEVICE}`);
         tried = forKey($('#aiProv').value, $('#aiBase').value.trim());
         // a plain sk- key: the service that takes it (DeepSeek or OpenAI) becomes the saved one
         await loadModels({ auto: !det.sure && !!det.provider, check: true });
@@ -397,6 +403,8 @@
     set('#aiHandoff', c.handoff_text);
     set('#aiPause', String(c.pause_s));
     set('#aiLimit', String(c.daily_limit));
+    if (opt('#aiOpPause') && c.operator_pause_min !== undefined) set('#aiOpPause', String(c.operator_pause_min));
+    if (opt('#aiSkipMuted') && c.skip_muted !== undefined) opt('#aiSkipMuted').checked = !!c.skip_muted;
     document.querySelectorAll('.ai-dep').forEach((el) => el.classList.toggle('off', !c.enabled));
     const n = v.accounts.filter((a) => a.on).length;
     $('#aiMainNote').textContent = !c.enabled ? 'Выключен: никто не получает ответов от ИИ.'
@@ -404,7 +412,7 @@
         : n ? `Включён в аккаунтах: ${n}.` : 'Включён, но ни один аккаунт не выбран.';
     const paused = v.accounts.filter((a) => a.on && a.paused).length;
     $('#aiGoNote').textContent = $('#aiMainNote').textContent.replace(/[.:]$/, '') + (c.enabled && paused ? ` · на паузе: ${paused}` : '');
-    $('#aiRules').textContent = `Всегда: отвечает только на новые входящие в личных чатах; если вы сами написали в чат — молчит там ${v.operator_pause_min} мин; ответ ИИ ждёт не дольше 45 с; при ошибке ИИ или предупреждении Max об ограничении ничего не отправляет и ставит аккаунт на паузу. Ключ хранится только на этом компьютере.`;
+    $('#aiRules').textContent = `Всегда: отвечает только на новые входящие в личных чатах; если вы сами написали в чат — молчит там ${v.operator_pause_min} мин; ответ ИИ ждёт не дольше 45 с; при ошибке ИИ или предупреждении Max об ограничении ничего не отправляет и ставит аккаунт на паузу. Ключ хранится только на этом ${DEVICE}.`;
   }
 
   // the bot's last reply in a chat, from the journal (for «Бот отвечает»)

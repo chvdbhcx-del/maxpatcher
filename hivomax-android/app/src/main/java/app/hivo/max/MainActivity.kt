@@ -30,6 +30,7 @@ class MainActivity : Activity(), AccountBar.Listener {
     private lateinit var column: LinearLayout
     private lateinit var content: FrameLayout
     private lateinit var bar: AccountBar
+    private lateinit var aiBar: AiBar
     private lateinit var hint: TextView
     private var panel: SettingsPanel? = null
     private var fullscreen: View? = null
@@ -52,6 +53,9 @@ class MainActivity : Activity(), AccountBar.Listener {
         column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content = FrameLayout(this)
         bar = AccountBar(this, this)
+        aiBar = AiBar(this) { b -> hub.ai.barAction(b) }
+        aiBar.visibility = View.GONE
+        column.addView(aiBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (44 * dp).toInt()))
         column.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (60 * dp).toInt()))
         root.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -169,7 +173,9 @@ class MainActivity : Activity(), AccountBar.Listener {
             // the open account's page stays under the settings panel, so closing the panel reveals it
             val show = p.account.id == active
             val was = w.isVisible
-            w.visibility = if (show) View.VISIBLE else View.GONE
+            // a page «ИИ-ответы» works in keeps its size (laid out, not drawn): the page script measures Max's layout
+            val hidden = if (hub.ai.wantsAwake(p.account.id)) View.INVISIBLE else View.GONE
+            w.visibility = if (show) View.VISIBLE else hidden
             if (show && !was) {
                 // switching accounts: the page fades in
                 w.alpha = 0f
@@ -182,7 +188,8 @@ class MainActivity : Activity(), AccountBar.Listener {
 
     private fun render() {
         if (isDestroyed) return
-        bar.render(hub.tiles(), hub.panelOpen, hub.update != null)
+        bar.render(hub.tiles(), hub.panelOpen, hub.update != null, hub.ai.mark(), hub.panelOpen && hub.panelAi)
+        aiBar.render(if (hub.panelOpen || fullscreen != null) null else hub.ai.bar(hub.store.active))
         showPages()
         panel?.push()
     }
@@ -205,7 +212,12 @@ class MainActivity : Activity(), AccountBar.Listener {
     }
 
     override fun onSettings() {
-        if (hub.panelOpen) closeSettings() else openSettings()
+        // from the «ИИ-ответы» page the gear goes to the settings
+        if (hub.panelOpen && !hub.panelAi) closeSettings() else openSettings()
+    }
+
+    override fun onAi() {
+        if (hub.panelOpen && hub.panelAi) closeSettings() else openSettings("ai")
     }
 
     override fun onMenu(id: String, anchor: View) {
@@ -254,6 +266,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         }
         val wasOpen = hub.panelOpen
         hub.panelOpen = true
+        hub.panelAi = section == "ai"
         p.view.animate().cancel()
         p.view.visibility = View.VISIBLE
         p.view.bringToFront()

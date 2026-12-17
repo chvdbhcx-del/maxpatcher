@@ -3,13 +3,17 @@
 // The main screen (demo page + the account strip) needs the strip drawn by the real app code first:
 //   cd hivomax-android && ./gradlew :app:testDebugUnitTest --tests '*RenderTest*' -Phivo.shots=<strip dir>
 // Names and counters are made up (demo data), as for the desktop screenshots.
+// The «ИИ-ответы» module: NODE_PATH=$(npm root -g) node hivomax-android/tools/preview/shoot.cjs <out dir> --ai
+// (the account strip and the chat bar there are drawn in HTML after AccountBar.kt / AiBar.kt; the bridge is fake).
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '../..');
-const out = path.resolve(process.argv[2] || 'shots');
-const barDir = process.argv[3] ? path.resolve(process.argv[3]) : null;
+const out = path.resolve(process.argv.slice(2).filter((a) => a !== '--ai')[0] || 'shots');
+const aiOnly = process.argv.includes('--ai');
+const args = process.argv.slice(2).filter((a) => a !== '--ai');
+const barDir = args[1] ? path.resolve(args[1]) : null;
 fs.mkdirSync(out, { recursive: true });
 
 const ui = path.join(root, 'app/src/main/assets/ui');
@@ -22,9 +26,14 @@ const files = {
   'bar-light.png': barDir && path.join(barDir, 'bar-light.png'),
   'bar-dark.png': barDir && path.join(barDir, 'bar-dark.png'),
   'main.html': 'MAIN',
+  'chat.html': 'CHAT',
   'hivo.css': path.join(shared, 'hivo.css'),
   'icons.js': path.join(shared, 'icons.js'),
+  'autoreply.css': path.join(shared, 'autoreply.css'),
+  'autoreply.js': path.join(shared, 'autoreply.js'),
+  'ai.css': path.join(ui, 'ai.css'),
 };
+const ai = require('./ai-demo.cjs');
 
 const demo = (over = {}) => Object.assign({
   accounts: [
@@ -44,7 +53,7 @@ const MAIN = (scheme, id) => `<!doctype html><meta name="viewport" content="widt
 <style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;border:0;width:100%;height:calc(100% - 60px)}img{display:block;width:100%;height:60px}</style>
 <iframe src="demo.html#${id}"></iframe><img src="bar-${scheme}.png">`;
 
-const scenarios = [
+const scenarios = aiOnly ? ai.scenarios(demo) : [
   ...(barDir ? [
     { name: 'main-light', scheme: 'light', main: 'd000000000000001' },
     { name: 'main-dark', scheme: 'dark', main: 'd000000000000001' },
@@ -66,18 +75,28 @@ const scenarios = [
       const f = files[name];
       if (!f) return r.fulfill({ status: 404, body: '' });
       if (f === 'MAIN') return r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: MAIN(s.scheme, s.main) });
+      if (f === 'CHAT') return r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: ai.chatScreen(s.chat) });
       if (name.endsWith('.png')) return r.fulfill({ status: 200, contentType: 'image/png', body: fs.readFileSync(f) });
       const type = name.endsWith('.css') ? 'text/css' : name.endsWith('.js') ? 'text/javascript' : 'text/html';
       r.fulfill({ status: 200, contentType: type + '; charset=utf-8', body: fs.readFileSync(f) });
     });
-    await page.addInitScript((state) => {
-      window.HivoNative = { state: () => JSON.stringify(state), call: (c, a) => console.log('call', c, a) };
-    }, s.state);
-    await page.goto(`https://appassets.local/${s.main ? 'main' : 'settings'}.html`);
+    await page.addInitScript(({ state, view, models, test }) => {
+      // the app's answers to the «ИИ-ответы» module (SettingsPanel.kt → AiEngine), made up
+      const answer = (cmd) => ({ ai_get: view, ai_set: view, ai_models: models, ai_test: test, ai_detect: { provider: 'openrouter', sure: true } })[cmd];
+      window.HivoNative = {
+        state: () => JSON.stringify(state),
+        call: (c, a) => {
+          const x = JSON.parse(a);
+          if (c === 'ai') setTimeout(() => window.hvAiResult(x.id, true, answer(x.cmd)), 10);
+        },
+      };
+    }, { state: s.state, view: s.ai || null, models: s.models || null, test: s.test || '' });
+    await page.goto(`https://appassets.local/${s.main ? 'main' : s.chat ? 'chat' : 'settings'}.html`);
     await page.waitForTimeout(300);
     if (s.section) await page.evaluate((x) => hvOpened(x), s.section);
     if (s.click) await page.click(s.click);
-    await page.waitForTimeout(500);
+    if (s.run) await page.evaluate(s.run);
+    await page.waitForTimeout(s.wait || 500);
     await page.screenshot({ path: path.join(out, s.name + '.png') });
     await ctx.close();
   }

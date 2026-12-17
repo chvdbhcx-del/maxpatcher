@@ -6,10 +6,17 @@
 <title>Настройки — Hivo Max</title>
 <link rel="stylesheet" href="hivo.css">
 <link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="autoreply.css">
+<link rel="stylesheet" href="ai.css">
 </head>
 <body>
   <header class="head">
     <h1>Настройки</h1>
+    <nav class="ai-tabs" id="aiTabs" role="tablist" aria-label="ИИ-ответы">
+      <button class="ai-tab" role="tab" id="aiTabSettings" aria-controls="aiPaneSettings" aria-selected="true">Настройки</button>
+      <button class="ai-tab" role="tab" id="aiTabChats" aria-controls="aiPaneChats" aria-selected="false" tabindex="-1">Чаты<i id="aiChatsN" hidden></i></button>
+      <button class="ai-tab" role="tab" id="aiTabJournal" aria-controls="aiPaneJournal" aria-selected="false" tabindex="-1">Журнал</button>
+    </nav>
     <button class="round ripple" id="close" aria-label="Закрыть настройки"></button>
   </header>
   <main class="page" id="page">
@@ -21,7 +28,95 @@
       <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база): вход сохраняется после перезапуска телефона. Долгое нажатие на аккаунт в нижней полосе — меню.</p>
     </section>
 
-    <section class="card" style="--i:1">
+    <section class="card" style="--i:1" id="aiLink">
+      <button class="row ai-go ripple" id="aiGo"><span class="ai-go-ic" data-icon="bot"></span><span><b>ИИ-ответы</b><small id="aiGoNote">Выключен</small></span><span class="ai-go-open">Открыть</span></button>
+    </section>
+
+    <!-- The «ИИ-ответы» module (shared with the desktop: hivomax/ui/autoreply.js + autoreply.css), shown alone
+         when opened from its button in the account strip. -->
+    <div class="aim" id="aimod">
+      <div class="ai-pane" id="aiPaneSettings" role="tabpanel" aria-labelledby="aiTabSettings">
+        <section class="card" style="--i:0">
+          <p class="hint ai-lead">Отвечает людям, которые сами написали вам в личный чат Max, — по вашей базе знаний, через выбранный сервис ИИ. Группы и каналы не трогает, первым никому не пишет. На вопрос «вы бот?» честно отвечает, что он ИИ-ассистент. Если не знает ответа или человек просит живого специалиста — один раз пишет текст передачи и замолкает в этом чате.</p>
+          <label class="row sw"><span><b>Включить ИИ-ответы</b><small id="aiMainNote">Выключен: никто не получает ответов от ИИ.</small></span><input type="checkbox" id="aiOn"><i></i></label>
+          <div class="ai-dep" id="aiDep">
+            <h3 class="net-sub">Аккаунты</h3>
+            <div id="aiAccounts"></div>
+            <p class="hint" id="aiAccHint"></p>
+          </div>
+        </section>
+
+        <section class="card" style="--i:1">
+          <h2 data-icon="power">Сервис ИИ</h2>
+          <div class="ai-pad">
+            <div class="ai-two" id="aiKinds">
+              <div class="ai-field"><label for="aiKey">Ключ API</label><input type="password" class="net-field ai-plain" id="aiKey" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="aiDet">
+                <small class="ai-det" id="aiDet" aria-live="polite"></small></div>
+              <div class="ai-field"><label for="aiProv">Сервис</label><select id="aiProv"></select></div>
+            </div>
+            <label class="ai-field" id="aiBaseRow"><span>Адрес сервера</span><input type="url" class="net-field" id="aiBase" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+            <div class="ai-field">
+              <label for="aiModel" id="aiModelLbl">Модель</label>
+              <div class="ai-combo">
+                <input type="text" class="net-field" id="aiModel" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="aiModels" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="aiModelsNote">
+                <button class="ai-combo-btn" id="aiModelBtn" type="button" tabindex="-1" aria-label="Список моделей"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+                <div class="ai-menu" id="aiModels" role="listbox" aria-labelledby="aiModelLbl" hidden></div>
+              </div>
+              <div class="ai-mline"><span class="ai-mnote" id="aiModelsNote" aria-live="polite"></span><button class="ai-link" id="aiReload" type="button">Обновить список</button></div>
+            </div>
+            <div class="net-line">
+              <button class="btn ghost ripple" id="aiTest">Проверить</button>
+              <span class="net-hint ai-test" id="aiTestOut" aria-live="polite"></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" style="--i:2">
+          <h2 data-icon="doc">Что и как отвечать</h2>
+          <div class="ai-pad">
+            <label class="ai-field"><span>Персона и инструкции</span><textarea id="aiPersona" rows="3" placeholder="Ты Анна, помощник магазина «Сад и дом». Отвечай дружелюбно, на «вы». Предлагай оформить заказ на сайте."></textarea></label>
+            <label class="ai-field"><span>База знаний</span><textarea id="aiKnow" rows="6" placeholder="Часы работы: пн–сб 9:00–20:00.&#10;Доставка по городу — 300 ₽, бесплатно от 5000 ₽.&#10;Адрес: ул. Садовая, 12."></textarea></label>
+            <label class="ai-field"><span>Текст при передаче человеку</span><input type="text" class="net-field ai-plain" id="aiHandoff" maxlength="500"></label>
+          </div>
+        </section>
+
+        <section class="card" style="--i:3">
+          <h2 data-icon="shield">Пауза и лимит</h2>
+          <label class="row sel"><span><b>Пауза перед ответом</b><small>Ждёт, не допишет ли человек ещё сообщение.</small></span><select id="aiPause">
+            <option value="0">сразу</option><option value="1">1 с</option><option value="2">2 с</option><option value="4">4 с</option><option value="8">8 с</option></select></label>
+          <label class="row sel"><span><b>Ответов в сутки на аккаунт</b><small>Дальше бот молчит до следующих суток.</small></span><input type="number" class="ai-num" id="aiLimit" min="1" max="1000" inputmode="numeric"></label>
+          <label class="row sel"><span><b>Пауза после вашего ответа</b><small>Вы сами написали в чат — бот молчит там.</small></span><select id="aiOpPause">
+            <option value="15">15 мин</option><option value="30">30 мин</option><option value="60">1 ч</option><option value="120">2 ч</option><option value="240">4 ч</option></select></label>
+          <label class="row sw"><span><b>Не отвечать в чатах без звука</b><small>Чаты, где вы выключили уведомления. Архив бот не открывает.</small></span><input type="checkbox" id="aiSkipMuted"><i></i></label>
+          <p class="hint" id="aiRules"></p>
+        </section>
+      </div>
+
+      <div class="ai-pane" id="aiPaneChats" role="tabpanel" aria-labelledby="aiTabChats" hidden>
+        <section class="card" style="--i:0">
+          <h2 data-icon="pause">Бот молчит</h2>
+          <p class="hint">Чаты, переданные человеку, остановленные вами и на паузе после вашего ответа. Бот снова отвечает в чате, когда вы его вернёте или пауза закончится.</p>
+          <div id="aiChats" role="list" aria-label="Чаты, где бот молчит"></div>
+          <p class="empty" id="aiChatsNone">Таких чатов нет.</p>
+        </section>
+        <section class="card" style="--i:1">
+          <h2 data-icon="bot">Бот отвечает</h2>
+          <p class="hint">Чаты, где бот отвечал за последние сутки. «Не отвечать» — бот замолкает в этом чате, пока вы его не вернёте.</p>
+          <div id="aiAnswering" role="list" aria-label="Чаты, где отвечает бот"></div>
+          <p class="empty" id="aiAnsweringNone">За сутки бот никому не отвечал.</p>
+        </section>
+      </div>
+
+      <div class="ai-pane" id="aiPaneJournal" role="tabpanel" aria-labelledby="aiTabJournal" hidden>
+        <section class="card" style="--i:0">
+          <div id="aiJournal" role="list" aria-label="Действия ИИ-ответов"></div>
+          <p class="empty" id="aiJournalNone">Пока пусто: здесь появятся ответы бота, передачи человеку и паузы.</p>
+          <button class="row link ripple" id="aiClear" hidden><span class="ic" data-icon="trash"></span>Очистить журнал</button>
+        </section>
+      </div>
+    </div>
+
+    <section class="card" style="--i:2">
       <h2 data-icon="moon">Спящий режим</h2>
       <label class="row sw"><span><b>Усыплять неактивные аккаунты</b><small>Экономит память и батарею: загружены только открытый, последние и «Не усыплять». Спящие по очереди проверяются, счётчики обновляются.</small></span><input type="checkbox" data-k="sleep"><i></i></label>
       <div class="dep" data-dep="sleep">
@@ -35,7 +130,7 @@
       </div>
     </section>
 
-    <section class="card" style="--i:2">
+    <section class="card" style="--i:3">
       <h2 data-icon="shield">Файлы и память телефона</h2>
       <p class="hint top">У Hivo Max нет разрешений на память, фото и файлы телефона. Max не может сам читать галерею или папки.</p>
       <label class="row radio"><input type="radio" name="files" value="picker"><i></i><span><b>Только выбранные мной</b><small>Кнопка «прикрепить» открывает системное окно выбора. Max получает только файлы, которые вы в нём отметили.</small></span></label>
@@ -43,7 +138,7 @@
       <p class="hint">Скачанные из Max файлы сохраняются только в «Загрузки/Hivo Max». При смене режима страницы Max перезагрузятся.</p>
     </section>
 
-    <section class="card" style="--i:3" id="calls">
+    <section class="card" style="--i:4" id="calls">
       <h2 data-icon="phone">Звонки и микрофон</h2>
       <p class="hint top">Звонки Max (голосовые и видео) и голосовые сообщения работают прямо в приложении. Доступ к микрофону и камере у каждого аккаунта свой.</p>
       <div id="media"></div>
@@ -60,7 +155,7 @@
       </details>
     </section>
 
-    <section class="card" style="--i:4">
+    <section class="card" style="--i:5">
       <h2 data-icon="bell">Общие</h2>
       <label class="row sw"><span><b>Уведомления о новых сообщениях</b><small id="notifState">Когда в аккаунте прибавляются непрочитанные.</small></span><input type="checkbox" data-k="notifications"><i></i></label>
       <label class="row sw"><span><b>Работать в фоне</b><small>Аккаунты остаются на связи, когда приложение закрыто. В шторке будет тихое уведомление «Hivo Max на связи».</small></span><input type="checkbox" data-k="background"><i></i></label>
@@ -69,14 +164,14 @@
         <option value="85">85%</option><option value="90">90%</option><option value="100">100%</option><option value="110">110%</option><option value="125">125%</option><option value="150">150%</option></select></label>
     </section>
 
-    <section class="card" style="--i:5" id="updates">
+    <section class="card" style="--i:6" id="updates">
       <h2 data-icon="download">Обновления</h2>
       <div class="row upd"><span><b id="ver"></b><small id="updState">Проверяются автоматически раз в час.</small></span>
         <button class="btn ripple" id="install" hidden>Установить</button>
         <button class="btn ghost ripple" id="check">Проверить</button></div>
       <p class="hint" id="installHint" hidden>Для установки обновлений Android попросит разрешить Hivo Max «Установку неизвестных приложений». Обновления подписаны ключом Hivo Max и проверяются перед установкой.</p>
     </section>
-    <section class="card" style="--i:6">
+    <section class="card" style="--i:7">
       <h2 data-icon="info">Демо-режим</h2>
       <label class="row sw"><span><b>Показать демо</b><small>Выдуманные аккаунты и чаты вместо Max, чтобы посмотреть приложение или снять скриншоты. Ваши аккаунты и входы не трогаются, после выключения всё вернётся.</small></span><input type="checkbox" id="demo"><i></i></label>
     </section>
@@ -86,5 +181,6 @@
   <div id="sr" class="sr-only" role="status" aria-live="polite"></div>
   <script src="icons.js"></script>
   <script src="settings.js"></script>
+  <script src="autoreply.js"></script>
 </body>
 </html>
