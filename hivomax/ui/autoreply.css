@@ -134,3 +134,23 @@ body.only-ai .page > :not(#aimod) { display: none; }
 .ai-link:focus-visible, .ai-combo-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 /* the open model list lies over the cards below */
 .card:has(.ai-combo) { position: relative; z-index: 3; }
+
+/* Автоответ в нерабочее время (night.js): a card of the settings */
+body.only-ai #night { display: none; }
+.n-hours { display: grid; grid-template-columns: 7rem 7rem 1fr; gap: 0.625rem; }
+@media (max-width: 560px) { .n-hours { grid-template-columns: 1fr 1fr; } .n-hours > :last-child { grid-column: 1 / -1; } }
+.n-time { font: inherit; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.n-help { font-size: 0.8125rem; color: var(--color-text-secondary); line-height: 1.4; }
+.n-help b { color: var(--color-text); font-weight: 600; }
+.n-bubble { align-self: flex-end; max-width: min(26rem, 90%); padding: 0.5rem 0.75rem; border-radius: 1rem 1rem 0.25rem 1rem; font-size: 0.875rem; line-height: 1.4;
+  color: var(--color-text); background: var(--color-primary-tint); white-space: pre-wrap; overflow-wrap: anywhere; }
+.n-acc { flex-wrap: wrap; }
+.n-own { flex: none; font-size: 0.8125rem; color: var(--color-primary-text); padding: 0.25rem 0.5rem; border-radius: 0.5rem; }
+.n-own:hover { background: var(--color-primary-tint); }
+.n-own:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.n-own-text { flex: 1 0 100%; padding: 0 0 0.5rem 2.875rem; }
+.n-own-text textarea { box-sizing: border-box; width: 100%; font: inherit; font-size: 0.875rem; line-height: 1.45; color: var(--color-text); background: var(--color-background);
+  border: 1px solid var(--color-borders); border-radius: 0.625rem; padding: 0.5rem 0.625rem; resize: vertical; }
+.n-own-text textarea:focus { outline: none; border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--color-primary-tint); }
+.n-warn { border-top: 1px solid var(--color-borders); padding-top: 0.75rem; }
+.n-warn b { color: var(--color-text); }
