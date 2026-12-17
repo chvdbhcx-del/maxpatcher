@@ -167,6 +167,11 @@ class AiTest {
         e = Ai.errorText(429, """[{"error":{"message":"Quota exceeded"}}]""", "k")
         assertTrue(e, e.contains("Quota exceeded"))
         assertEquals("HTTP 500: сервис ИИ временно недоступен", Ai.errorText(500, "", "k"))
+        e = Ai.errorText(429, """{"error":{"message":"You exceeded your current quota, no credits"}}""", "k", "OpenAI")
+        assertTrue(e, e.startsWith("OpenAI: HTTP 429: на счёте сервиса закончились деньги"))
+        e = Ai.errorText(429, """{"error":{"message":"Too many requests"}}""", "k", "Google Gemini")
+        assertTrue(e, e.startsWith("Google Gemini: HTTP 429: слишком много запросов"))
+        assertTrue(Ai.hint(e).startsWith("Слишком частые"))
     }
 
     @Test
@@ -325,6 +330,6 @@ class AiTest {
         assertTrue(Ai.hint("HTTP 401: ключ API не подошёл").contains("Ключ не подошёл"))
         assertTrue(Ai.hint("User location is not supported").contains("страны"))
         assertEquals("", Ai.hint("что-то ещё"))
-        assertTrue(Ai.explain("HTTP 429: x").startsWith("HTTP 429: x. Превышен"))
+        assertTrue(Ai.explain("HTTP 429: x").startsWith("HTTP 429: x. Слишком частые"))
     }
 }

@@ -340,7 +340,7 @@ object Ai {
     }
 
     /** A provider's error text, short, without the key. */
-    fun errorText(code: Int, body: String, key: String): String {
+    fun errorText(code: Int, body: String, key: String, service: String = ""): String {
         val fromJson = try {
             val t = body.trim()
             val e = if (t.startsWith("[")) JSONArray(t).optJSONObject(0)?.opt("error") else JSONObject(t).opt("error")
@@ -360,11 +360,19 @@ object Ai {
             400 -> "запрос не принят"
             401, 403 -> "ключ API не подошёл или нет доступа"
             404 -> "модель или адрес не найдены"
-            429 -> "слишком много запросов или закончилась квота"
+            429 -> if (outOfMoney(msg)) "на счёте сервиса закончились деньги или квота" else "слишком много запросов, подождите"
             in 500..599 -> "сервис ИИ временно недоступен"
             else -> "ошибка"
         }
-        return if (msg.isEmpty()) "HTTP $code: $what" else "HTTP $code: $what ($msg)"
+        val text = if (msg.isEmpty()) "HTTP $code: $what" else "HTTP $code: $what ($msg)"
+        // which service said it: a key tried on one service must not look like another one's answer
+        return if (service.isEmpty()) text else "$service: $text"
+    }
+
+    /** A 429 that is about the balance (no credits / quota / billing), not about the pace of requests. */
+    fun outOfMoney(msg: String): Boolean {
+        val m = msg.lowercase()
+        return listOf("no credit", "insufficient", "billing", "balance", "exceeded your current quota", "out of credit", "payment", "закончил").any { m.contains(it) }
     }
 
     /** What to do about a common error, in plain words; empty if nothing helpful to say. */
@@ -376,8 +384,10 @@ object Ai {
                 "Такой модели нет или она отключена. Обновите список и выберите другую."
             has("http 401", "http 403", "api key", "unauthor", "permission", "invalid_api_key") ->
                 "Ключ не подошёл: проверьте, что он скопирован полностью и выдан именно этим сервисом."
-            has("http 429", "quota", "rate limit", "credits", "insufficient") ->
-                "Превышен лимит или закончились деньги на счёте сервиса. Подождите или выберите другую модель."
+            has("закончились деньги", "no credit", "insufficient", "billing", "exceeded your current quota") ->
+                "На счёте этого сервиса закончились деньги или квота: пополните счёт у него или выберите другой сервис."
+            has("http 429", "quota", "rate limit", "слишком много запросов") ->
+                "Слишком частые запросы. Подождите минуту или выберите другую модель."
             has("http 503", "overload", "high demand", "unavailable") ->
                 "Сервис перегружен. Обычно это ненадолго; можно выбрать другую модель."
             has("location", "region", "country") ->

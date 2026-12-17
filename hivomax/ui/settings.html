@@ -34,6 +34,34 @@
       <button class="row ai-go ripple" id="aiGo"><span class="ai-go-ic" data-icon="bot"></span><span><b>ИИ-автоответчик</b><small id="aiGoNote">Выключен</small></span><span class="ai-go-open">Открыть</span></button>
     </section>
 
+    <section class="card" style="--i:1" id="night">
+      <h2 data-icon="moon">Автоответ в нерабочее время</h2>
+      <p class="hint">Если клиент пишет в личный чат в нерабочие часы, а вас нет в Hivo Max, ему один раз за ночь уходит ваш готовый текст. Без ИИ и без ключа. Группы и каналы не трогает, первым никому не пишет.</p>
+      <label class="row sw"><span><b>Включить автоответ</b><small id="nNote">Выключен.</small></span><input type="checkbox" id="nOn"><i></i></label>
+      <div class="ai-dep" id="nDep">
+        <div class="ai-pad">
+          <div class="n-hours">
+            <label class="ai-field"><span>С</span><input type="text" class="net-field n-time" id="nFrom" inputmode="numeric" maxlength="5" placeholder="19:00" autocomplete="off"></label>
+            <label class="ai-field"><span>До</span><input type="text" class="net-field n-time" id="nTo" inputmode="numeric" maxlength="5" placeholder="09:00" autocomplete="off"></label>
+            <label class="ai-field"><span>Часовой пояс</span><select id="nZone"><option value="kyiv">Киев</option><option value="moscow">Москва</option></select></label>
+          </div>
+          <label class="ai-field"><span>Текст автоответа</span><textarea id="nText" rows="3" maxlength="1000"></textarea></label>
+          <small class="n-help"><b>{до}</b> и <b>{с}</b> заменяются временем из настроек. Пример, как увидит клиент:</small>
+          <div class="n-bubble" id="nPreview" aria-live="polite"></div>
+        </div>
+        <label class="row sel"><span><b>«Менеджер не в сети», если</b><small id="nAwayNote">Hivo Max свёрнут, открыта другая программа или никто не трогает мышь и клавиатуру.</small></span><select id="nAway">
+          <option value="0">всегда в эти часы</option><option value="5">5 мин нет в Hivo Max</option><option value="10">10 мин нет в Hivo Max</option><option value="15">15 мин нет в Hivo Max</option><option value="30">30 мин нет в Hivo Max</option><option value="60">1 ч нет в Hivo Max</option></select></label>
+        <h3 class="net-sub">Аккаунты</h3>
+        <div id="nAccounts"></div>
+        <p class="hint" id="nAccHint"></p>
+        <div id="nLogBox" hidden>
+          <h3 class="net-sub">Кому ответил</h3>
+          <div id="nLog" role="list" aria-label="Последние автоответы"></div>
+        </div>
+      </div>
+      <p class="hint n-warn"><b>Важно:</b> автоответ работает, только пока Hivo Max запущен на этом компьютере (окно можно свернуть). Если компьютер выключен или спит, ответов не будет. Max помечает открытые чаты прочитанными — список «Кому ответил» показывает, кому ответить утром.</p>
+    </section>
+
     <section class="card" style="--i:1" id="net">
       <h2 data-icon="tunnel">Прокси и WireGuard</h2>
       <p class="hint">Через что аккаунты выходят в интернет: напрямую, через прокси (SOCKS5 или HTTP, с логином) или через WireGuard. Можно задать для всего приложения и отдельно для любого аккаунта, в том числе до входа в Max. Всё работает внутри Hivo Max: Windows и другие программы этого не видят, права администратора не нужны.</p>
@@ -274,5 +302,6 @@
   <script src="broadcast.js"></script>
   <script src="net.js"></script>
   <script src="autoreply.js"></script>
+  <script src="night.js"></script>
 </body>
 </html>

@@ -36,6 +36,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::ai::{self, ChatMsg, Provider};
+use crate::night;
 use crate::{label_of, now_secs, State, PANEL_LABEL};
 
 /// Marks a page title that carries a watcher result (an invisible separator first).
@@ -151,6 +152,8 @@ pub struct ChatRec {
     pub seen_at: u64,
     /// When the bot last sent a reply here; 0 = never.
     pub replied_at: u64,
+    /// The night (night::window_key) the after-hours text went here.
+    pub night: Option<i64>,
 }
 
 /// How long a chat the bot answered stays under «Чаты → бот отвечает».
@@ -172,7 +175,7 @@ pub struct Entry {
     pub account: String,
     pub chat: String,
     pub text: String,
-    /// sent · handoff · operator · error · limit · skip · paused · resumed
+    /// sent · handoff · operator · error · limit · skip · paused · resumed · night
     pub result: String,
     pub note: String,
 }
@@ -192,6 +195,8 @@ pub struct Book {
     pub journal: VecDeque<Entry>,
     /// Account → when the «limit reached» line was last written.
     pub limit_noted: HashMap<String, u64>,
+    /// Автоответ в нерабочее время (night.rs).
+    pub night: night::Config,
 }
 
 /// What only lives while the app runs.
@@ -204,6 +209,10 @@ pub struct Engine {
     status: Mutex<HashMap<String, String>>,
     /// Account → when its page was woken for the auto-reply.
     woken: Mutex<HashMap<String, Instant>>,
+    /// The last time someone worked in Hivo Max (its window in front, keyboard or mouse used).
+    present: Mutex<Option<Instant>>,
+    /// The accounts that had a worker at the last look (to wake / let sleep when it changes).
+    last_wanted: Mutex<Vec<String>>,
 }
 
 // ---------- pure helpers (tested) ----------
@@ -428,12 +437,22 @@ fn has_key(book: &Book) -> bool {
     book.key.as_ref().is_some_and(|k| !k.is_empty()) || book.config.provider.keyless()
 }
 
-/// The bot is on for this account and may run (not paused).
-fn active(book: &Book, id: &str) -> bool {
+/// The AI bot is on for this account and may run (not paused).
+fn ai_on(book: &Book, id: &str) -> bool {
     book.config.enabled
         && has_key(book)
         && book.config.accounts.contains(id)
         && !book.paused.contains_key(id)
+}
+
+/// The after-hours text is on for this account (not paused), at any hour.
+fn night_on(book: &Book, id: &str) -> bool {
+    book.night.enabled && book.night.accounts.contains(id) && !book.paused.contains_key(id)
+}
+
+/// The account needs its watcher now: the AI bot, or the after-hours text in its hours.
+fn active(book: &Book, id: &str) -> bool {
+    ai_on(book, id) || (night_on(book, id) && book.night.key_at(now_secs()).is_some())
 }
 
 // ---------- for main.rs ----------
@@ -564,6 +583,14 @@ pub struct View {
     operator_pause_min: u64,
     /// The services the menu offers.
     providers: Vec<ai::ProviderInfo>,
+    /// Автоответ в нерабочее время.
+    night: night::Config,
+    /// Its hours are now.
+    night_now: bool,
+    /// Minutes since someone last worked in Hivo Max.
+    away_for: u64,
+    /// The after-hours texts sent lately, newest first.
+    night_log: Vec<Entry>,
 }
 
 pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
@@ -620,7 +647,30 @@ pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
         idle_min: IDLE_MS / 60_000,
         operator_pause_min: OPERATOR_PAUSE_SECS / 60,
         providers: ai::catalog(),
+        night: book.night.clone(),
+        night_now: book.night.key_at(now).is_some(),
+        away_for: away_for(app),
+        night_log: book
+            .journal
+            .iter()
+            .rev()
+            .filter(|e| e.result == "night")
+            .take(30)
+            .cloned()
+            .collect(),
     }
+}
+
+/// Saves the after-hours settings (accounts and own texts included).
+pub fn set_night<R: Runtime>(app: &AppHandle<R>, config: night::Config) -> Result<View, String> {
+    let config = config.clean()?;
+    {
+        let mut book = engine(app).book.lock().unwrap();
+        book.night = config;
+        save(app, &book);
+    }
+    changed(app);
+    Ok(view(app))
 }
 
 /// Tells the settings page and the rail.
@@ -815,7 +865,7 @@ pub fn test<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
         }],
         port,
     )
-    .map_err(ai::explain)?;
+    .map_err(|e| format!("{}: {}", cfg.provider.title(), ai::explain(e)))?;
     let secs = started.elapsed().as_secs_f32();
     let mut out = format!(
         "Работает: {}, ответ за {} с. «{}»",
@@ -902,8 +952,9 @@ pub fn models<R: Runtime>(
                     recommended,
                 });
             }
+            // which service answered: «OpenAI: HTTP 429…» is not mistaken for the pasted key's
             Err(e) => {
-                first_err.get_or_insert(e);
+                first_err.get_or_insert(format!("{}: {e}", p.title()));
             }
         }
     }
@@ -1061,10 +1112,31 @@ fn pause_account<R: Runtime>(app: &AppHandle<R>, id: &str, chat: &str, why: &str
 
 /// One look at the account; answers one chat if one is due.
 fn turn<R: Runtime>(app: &AppHandle<R>, id: &str) {
-    let paused = engine(app).book.lock().unwrap().paused.get(id).cloned();
+    let (paused, ai, night_cfg) = {
+        let book = engine(app).book.lock().unwrap();
+        (
+            book.paused.get(id).cloned(),
+            ai_on(&book, id),
+            night_on(&book, id).then(|| book.night.clone()),
+        )
+    };
     if paused.is_some() {
         return;
     }
+    // The AI bot answers at any hour; without it, the after-hours text in its hours when the
+    // manager is away.
+    let night_key = if ai {
+        None
+    } else {
+        let Some(cfg) = night_cfg else { return };
+        let Some(k) = cfg.key_at(now_secs()) else {
+            return set_status(app, id, &format!("автоответ ждёт {}", cfg.from));
+        };
+        if !away(app, cfg.away_min) {
+            return set_status(app, id, "автоответ молчит: вы в Hivo Max");
+        }
+        Some(k)
+    };
     if !page_ready(app, id) {
         return set_status(app, id, "загружается");
     }
@@ -1113,7 +1185,10 @@ fn turn<R: Runtime>(app: &AppHandle<R>, id: &str) {
     if !crate::page_claim(app, id, "autoreply") {
         return;
     }
-    answer(app, id, pick, shown);
+    match night_key {
+        Some(k) => answer_night(app, id, pick, k),
+        None => answer(app, id, pick, shown),
+    }
     crate::page_release(app, id);
     set_status(app, id, "следит за новыми сообщениями");
 }
@@ -1355,6 +1430,210 @@ fn answer<R: Runtime>(app: &AppHandle<R>, id: &str, pick: Pick, shown: bool) {
     }
 }
 
+/// Opens the picked chat (or reads the open one).
+fn open_pick<R: Runtime>(app: &AppHandle<R>, id: &str, pick: &Pick) -> Option<Chat> {
+    match pick {
+        Pick::Open => read(app, id),
+        Pick::List(c) => watch(
+            app,
+            id,
+            json!({ "mode": "open", "name": c.name, "href": c.href }),
+            Duration::from_secs(14),
+        )
+        .and_then(|v| serde_json::from_value::<Chat>(v).ok())
+        .filter(|c| c.r == "chat"),
+    }
+}
+
+/// Someone works in Hivo Max right now (see night::present_now).
+#[cfg(windows)]
+fn present_now<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.get_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .is_some_and(|h| night::present_now(h.0 as isize))
+}
+
+#[cfg(not(windows))]
+fn present_now<R: Runtime>(app: &AppHandle<R>) -> bool {
+    !crate::demo()
+        && app
+            .get_window("main")
+            .and_then(|w| w.is_focused().ok())
+            .unwrap_or(false)
+}
+
+/// Notes the moment someone works in Hivo Max (called every 2 s).
+fn mark_present<R: Runtime>(app: &AppHandle<R>) {
+    let now = Instant::now();
+    let here = present_now(app);
+    let mut p = engine(app).present.lock().unwrap();
+    if here || p.is_none() {
+        *p = Some(now);
+    }
+}
+
+/// The manager is away: nobody worked in Hivo Max for `away_min` minutes (0 = always).
+fn away<R: Runtime>(app: &AppHandle<R>, away_min: u32) -> bool {
+    away_min == 0
+        || engine(app)
+            .present
+            .lock()
+            .unwrap()
+            .is_none_or(|t| t.elapsed() >= Duration::from_secs(away_min as u64 * 60))
+}
+
+/// Minutes since someone last worked in Hivo Max (for the settings page).
+fn away_for<R: Runtime>(app: &AppHandle<R>) -> u64 {
+    engine(app)
+        .present
+        .lock()
+        .unwrap()
+        .map_or(0, |t| t.elapsed().as_secs() / 60)
+}
+
+/// The after-hours text: once per night per chat, no AI.
+fn answer_night<R: Runtime>(app: &AppHandle<R>, id: &str, pick: Pick, night_key: i64) {
+    let Some(chat) = open_pick(app, id, &pick) else {
+        return;
+    };
+    if crate::is_shown(app, id) && (chat.idle < IDLE_MS || chat.draft) {
+        return;
+    }
+    let key = chat_key(&chat.href, &chat.name);
+    let now = now_secs();
+    let last_in = chat
+        .messages
+        .iter()
+        .rev()
+        .find(|m| !m.out)
+        .map(|m| m.text.clone())
+        .unwrap_or_default();
+    let (decision, rec_name, text) = {
+        let mut book = engine(app).book.lock().unwrap();
+        let text = book.night.text_for(id);
+        let recs = book.chats.entry(id.to_string()).or_default();
+        if !recs.contains_key(&key) {
+            if let Some(old) = recs.remove(&chat_key("", &chat.name)) {
+                recs.insert(key.clone(), old);
+            }
+        }
+        let d = night::decide(&night::Ctx {
+            rec: recs.get(&key),
+            kind: &chat.kind,
+            msgs: &chat.messages,
+            now,
+            clock: chat.clock,
+            night: night_key,
+        });
+        let rec = recs.entry(key.clone()).or_default();
+        remember(rec, &chat.name, &chat.href, &chat.messages, now);
+        let name = rec.name.clone();
+        match &d {
+            night::Decision::Group => rec.group = true,
+            night::Decision::Done(_) => rec.last_in = hash(&last_in),
+            night::Decision::OperatorPause => {
+                rec.paused_until = now + OPERATOR_PAUSE_SECS;
+                rec.pause_reason = "вы написали в чат сами".into();
+                journal(
+                    &mut book,
+                    id,
+                    &name,
+                    "",
+                    "operator",
+                    "Вы ответили в этом чате сами — автоответ молчит здесь 60 мин",
+                );
+            }
+            _ => {}
+        }
+        save(app, &book);
+        (d, name, text)
+    };
+    if decision != night::Decision::Reply {
+        return;
+    }
+    // Before sending: still on, still its hours, the same chat, nobody answered, no draft.
+    let still = {
+        let book = engine(app).book.lock().unwrap();
+        night_on(&book, id) && !ai_on(&book, id) && book.night.key_at(now_secs()) == Some(night_key)
+    };
+    if !still {
+        return;
+    }
+    let Some(fresh) = read(app, id) else { return };
+    let skip = |why: &str| {
+        let mut book = engine(app).book.lock().unwrap();
+        journal(&mut book, id, &rec_name, &text, "skip", why);
+        save(app, &book);
+        drop(book);
+        notify(app);
+    };
+    if fresh.href != chat.href {
+        return skip("Автоответ не отправлен: в аккаунте открыли другой чат");
+    }
+    if fresh.messages.last().is_some_and(|m| m.out) {
+        return skip("Автоответ не отправлен: в чате уже ответили");
+    }
+    if fresh.draft {
+        return skip("Автоответ не отправлен: в поле ввода есть недописанный текст");
+    }
+    if crate::is_shown(app, id) && fresh.idle < IDLE_MS {
+        return skip("Автоответ не отправлен: вы начали работать в этом аккаунте");
+    }
+    set_status(app, id, &format!("отправляет автоответ: {rec_name}"));
+    let res = crate::broadcast::send_here(app, id, &text);
+    match res.r.as_str() {
+        "ok" | "limited_after_send" => {
+            {
+                let mut book = engine(app).book.lock().unwrap();
+                let rec = book
+                    .chats
+                    .entry(id.to_string())
+                    .or_default()
+                    .entry(key.clone())
+                    .or_default();
+                rec.bot.push(bot_mark(&text));
+                let n = rec.bot.len();
+                if n > 40 {
+                    rec.bot.drain(..n - 40);
+                }
+                rec.last_in = hash(&last_in);
+                rec.night = Some(night_key);
+                let note = if res.appeared {
+                    String::new()
+                } else {
+                    "Отправлено, но сообщение не нашлось в чате — проверьте вручную".into()
+                };
+                journal(&mut book, id, &rec_name, &text, "night", &note);
+                save(app, &book);
+            }
+            if res.r == "limited_after_send" {
+                return pause_account(
+                    app,
+                    id,
+                    &rec_name,
+                    &format!("После отправки Max написал об ограничении: «{}»", res.text),
+                );
+            }
+            notify(app);
+        }
+        "limited" => pause_account(
+            app,
+            id,
+            &rec_name,
+            &format!("Max пишет об ограничении: «{}»", res.text),
+        ),
+        "draft_present" => skip("Автоответ не отправлен: в поле ввода появился текст"),
+        "interrupted" => skip("Автоответ не отправлен: во время отправки открыли другой чат"),
+        "recipient_blocked" => skip("Человек не принимает сообщения"),
+        other => pause_account(
+            app,
+            id,
+            &rec_name,
+            &format!("Не удалось отправить автоответ ({other})"),
+        ),
+    }
+}
+
 fn wanted<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
     let known: Vec<String> = app
         .state::<State>()
@@ -1374,7 +1653,20 @@ pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(2));
-        for id in wanted(&app) {
+        mark_present(&app);
+        let now_wanted = wanted(&app);
+        // the after-hours text's hours began or ended: wake its accounts / let them sleep
+        let moved = {
+            let mut last = engine(&app).last_wanted.lock().unwrap();
+            let moved = *last != now_wanted;
+            *last = now_wanted.clone();
+            moved
+        };
+        if moved {
+            sync_awake(&app);
+            notify(&app);
+        }
+        for id in now_wanted {
             if !engine(&app).workers.lock().unwrap().insert(id.clone()) {
                 continue;
             }

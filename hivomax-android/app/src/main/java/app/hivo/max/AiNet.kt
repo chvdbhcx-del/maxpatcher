@@ -60,7 +60,7 @@ object AiNet {
      * Sends a request; `fallback` is tried once if the server answers 400; 429 / 503 are tried once more after a
      * short wait, all within [Ai.TIMEOUT_MS].
      */
-    fun send(p: Ai.Prepared, fallback: Ai.Prepared, key: String): JSONObject {
+    fun send(p: Ai.Prepared, fallback: Ai.Prepared, key: String, service: String = ""): JSONObject {
         val started = System.currentTimeMillis()
         var cur = p
         var fellBack = false
@@ -85,7 +85,7 @@ object AiNet {
                         retried = true
                         Thread.sleep(3000)
                     }
-                    else -> throw Ai.AiError(Ai.errorText(s.code, s.body, key))
+                    else -> throw Ai.AiError(Ai.errorText(s.code, s.body, key, service))
                 }
             } catch (e: IOException) {
                 val late = System.currentTimeMillis() - started + 1000 >= Ai.TIMEOUT_MS
@@ -102,7 +102,7 @@ object AiNet {
         val text = try {
             exchange(req, Ai.LIST_TIMEOUT_MS.toInt())
         } catch (s: Status) {
-            throw Ai.AiError(Ai.errorText(s.code, s.body, key))
+            throw Ai.AiError(Ai.errorText(s.code, s.body, key, provider.title))
         } catch (e: IOException) {
             val late = System.currentTimeMillis() - started + 1000 >= Ai.LIST_TIMEOUT_MS
             throw transport(e, host(req), late, Ai.LIST_TIMEOUT_MS)
@@ -113,7 +113,7 @@ object AiNet {
     /** The whole round: request, answer, reply. A refusal becomes a handoff. */
     fun ask(t: Ai.Target, persona: String, knowledge: String, history: List<Ai.ChatMsg>): Ai.Reply {
         val (p, fallback) = Ai.prepare(t, Ai.systemPrompt(persona, knowledge), Ai.toMessages(history))
-        val v = send(p, fallback, t.key)
+        val v = send(p, fallback, t.key, t.provider.title)
         return when (val a = Ai.parse(t.provider, v)) {
             is Ai.Answer.Refusal -> Ai.Reply("", true, "модель отказалась отвечать")
             is Ai.Answer.Text -> Ai.parseLooseJson(a.text)
