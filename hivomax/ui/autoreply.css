@@ -1,0 +1,136 @@
+/* The «ИИ-ответы» module (autoreply.js): the same panel page as the settings, shown alone like
+   «Рассылка по базе». Flat rows like «Прокси и WireGuard»: no outlines or coloured edges, state
+   shown by a dot and secondary text. */
+body:not(.only-ai) #aimod, body:not(.only-ai) .ai-tabs { display: none; }
+body.only-ai .page > :not(#aimod) { display: none; }
+.ai-lead { margin-top: 0.75rem; }
+
+/* tabs in the header: a quiet segmented control, the chosen one on a soft fill */
+.ai-tabs { flex: none; display: flex; gap: 0.125rem; padding: 0.1875rem; border-radius: 0.75rem; background: var(--color-background-secondary); }
+.ai-tab { display: flex; align-items: center; gap: 0.375rem; height: 2rem; padding: 0 0.875rem; border-radius: 0.5625rem; font-size: 0.875rem; font-weight: 500;
+  color: var(--color-text-secondary); transition: background var(--duration-state), color var(--duration-state), box-shadow var(--duration-state); }
+.ai-tab:hover { color: var(--color-text); }
+.ai-tab[aria-selected="true"] { color: var(--color-text); background: var(--color-background); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.ai-tab i { font-style: normal; font-size: 0.75rem; font-weight: 600; min-width: 1.125rem; padding: 0 0.3125rem; line-height: 1.125rem; border-radius: 0.5625rem; text-align: center;
+  color: var(--color-text-secondary); background: color-mix(in srgb, var(--color-text-secondary) 16%, transparent); }
+.ai-tab:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+@media (prefers-color-scheme: dark) { .ai-tab[aria-selected="true"] { background: #2a2b31; box-shadow: none; } }
+@media (max-width: 640px) {
+  body.only-ai .head { gap: 0.5rem; }
+  body.only-ai .head h1 { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .ai-tab { padding: 0 0.625rem; }
+}
+@media (max-width: 520px) { body.only-ai .head h1 { display: none; } body.only-ai .head .ai-tabs { margin-right: auto; } }
+
+/* the one line left in the settings */
+#aiLink { padding: 0.25rem 0; }
+.ai-go { gap: 0.875rem; cursor: pointer; text-align: left; }
+.row.ai-go > span.ai-go-ic, .row.ai-go > span.ai-go-open { flex: none; }
+.ai-go:hover { background: var(--color-background-secondary); }
+.ai-go-ic { flex: none; display: grid; place-items: center; color: var(--color-primary-text); }
+.ai-go-ic .icon { width: 1.25rem; height: 1.25rem; }
+.ai-go-open { flex: none; font-size: 0.875rem; font-weight: 500; color: var(--color-primary-text); }
+
+.ai-dep { transition: opacity var(--duration-slide) var(--ease-standard); }
+.ai-dep.off { opacity: 0.45; }
+.ai-pad { padding: 0.25rem 1.5rem 0.5rem; display: flex; flex-direction: column; gap: 0.625rem; }
+.ai-pad .net-kinds { margin-bottom: 0; }
+.ai-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem; }
+@media (max-width: 560px) { .ai-two { grid-template-columns: 1fr; } }
+.ai-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.ai-field > span { font-size: 0.8125rem; color: var(--color-text-secondary); }
+.ai-field textarea, .ai-num { box-sizing: border-box; width: 100%; font: inherit; font-size: 0.875rem; line-height: 1.45; color: var(--color-text);
+  background: var(--color-background); border: 1px solid var(--color-borders); border-radius: 0.625rem; padding: 0.5rem 0.75rem; outline: none; resize: vertical;
+  transition: border-color var(--duration-state), box-shadow var(--duration-state); }
+.ai-field textarea:focus, .ai-num:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--color-primary-tint); }
+.ai-field textarea::placeholder { color: var(--color-text-secondary); opacity: 0.8; }
+.net-field.ai-plain { font: inherit; font-size: 0.875rem; }
+.ai-num { width: 6.5rem; flex: none; text-align: right; resize: none; }
+.ai-pad .net-line { padding-top: 0; }
+.ai-test { flex: 1 1 14rem; margin: 0; }
+
+/* accounts */
+.ai-acc { display: flex; align-items: center; gap: 0.875rem; min-height: 3.25rem; padding: 0.25rem 1.5rem; animation: slide-up var(--duration-slide) var(--ease-slide); }
+.ai-acc .av { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; color: #fff; font-weight: 600; font-size: 0.75rem;
+  background: linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.08)), var(--c); }
+.ai-mid { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
+.ai-mid .nm { font-size: 0.9375rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-mid small { font-size: 0.8125rem; color: var(--color-text-secondary); line-height: 1.3; overflow-wrap: anywhere; }
+.ai-st { display: flex; align-items: baseline; gap: 0.375rem; font-size: 0.8125rem; line-height: 1.3; color: var(--color-text-secondary); }
+.ai-st .dot { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #9aa0a6; transform: translateY(-0.05rem); }
+.ai-st.ok .dot { background: var(--color-success); }
+.ai-st.wait .dot { background: var(--color-primary); animation: blink 1s ease-in-out infinite; }
+.ai-st.bad { color: var(--color-error); }
+.ai-st.bad .dot { background: var(--color-error); }
+.ai-st.off .dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--color-control-off); }
+@media (prefers-color-scheme: light) { .ai-st.bad { color: #c62828; } }
+.ai-count { flex: none; font-size: 0.8125rem; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.ai-pp { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; color: var(--color-text-secondary);
+  transition: background var(--duration-state), color var(--duration-state); }
+.ai-pp:hover { background: var(--color-background-secondary); color: var(--color-text); }
+.ai-pp .icon { width: 1.125rem; height: 1.125rem; }
+.ai-pp:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.ai-sw { flex: none; display: flex; align-items: center; padding: 0.5rem 0; cursor: pointer; }
+.ai-sw input:focus-visible + i::after { box-shadow: 0 0 0 3px var(--color-primary-tint), 0 0 0 1.5px var(--color-focus); }
+
+/* chats */
+.ai-chat { display: flex; align-items: center; gap: 0.875rem; min-height: 3.25rem; padding: 0.25rem 1.5rem; }
+.ai-chat .av { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; color: #fff; font-weight: 600; font-size: 0.75rem;
+  background: linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.08)), var(--c); }
+.ai-chat small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ai-chat .btn { flex: none; white-space: nowrap; padding: 0.375rem 0.75rem; font-size: 0.8125rem; }
+.ai-dot { flex: none; width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--c); }
+.ai-log { display: flex; align-items: flex-start; gap: 0.625rem; padding: 0.375rem 1.5rem; font-size: 0.8125rem; line-height: 1.35; }
+.ai-log time { flex: none; width: 3rem; display: flex; flex-direction: column; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; padding-top: 0.0625rem; white-space: nowrap; }
+.ai-log time small { font-size: 0.6875rem; }
+.ai-log .ai-dot { margin-top: 0.3rem; width: 0.5rem; height: 0.5rem; }
+.ai-who { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 0.5rem; font-weight: 500; color: var(--color-text); }
+.ai-text { color: var(--color-text); overflow-wrap: anywhere; }
+.ai-tag { font-style: normal; font-weight: 500; font-size: 0.75rem; padding: 0 0.4375rem; border-radius: 0.5rem; line-height: 1.25rem;
+  color: var(--color-text-secondary); background: var(--color-background-secondary); }
+.ai-tag.ok { color: #137a55; background: color-mix(in srgb, var(--color-success) 14%, transparent); }
+.ai-tag.hand { color: var(--color-primary-text); background: var(--color-primary-tint); }
+.ai-tag.bad { color: #c62828; background: color-mix(in srgb, var(--color-error) 12%, transparent); }
+@media (prefers-color-scheme: dark) { .ai-tag.ok { color: #5fd4a4; } .ai-tag.bad { color: #ff8a80; } }
+#aiJournal { padding-bottom: 0.25rem; }
+
+/* service, key and model: the key tells the service, the model is picked from the key's own list.
+   The list is a plain popup on a soft shadow; the recommended model carries a quiet chip. */
+.ai-field > label { font-size: 0.8125rem; color: var(--color-text-secondary); }
+.ai-field select { width: 100%; min-width: 0; height: 2.375rem; font-size: 0.875rem; padding: 0 0.625rem; border-radius: 0.625rem; background: var(--color-background); }
+.ai-field .net-field { height: 2.375rem; }
+.ai-det { font-size: 0.8125rem; line-height: 1.3; color: var(--color-text-secondary); }
+.ai-det b { font-weight: 600; color: var(--color-text); }
+.ai-combo { position: relative; }
+.ai-combo .net-field { padding-right: 2.5rem; }
+.ai-combo-btn { position: absolute; top: 0; right: 0; width: 2.5rem; height: 2.375rem; display: grid; place-items: center; color: var(--color-text-secondary); border-radius: 0 0.625rem 0.625rem 0; }
+.ai-combo-btn:hover { color: var(--color-text); }
+.ai-combo-btn .icon { width: 1.125rem; height: 1.125rem; transition: transform var(--duration-state); }
+.ai-combo:has([aria-expanded="true"]) .ai-combo-btn .icon { transform: rotate(180deg); }
+.ai-menu { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 0.25rem); max-height: 16.5rem; overflow-y: auto; padding: 0.25rem;
+  border-radius: 0.75rem; background: var(--color-background); box-shadow: 0 8px 28px rgba(0,0,0,.16), 0 1px 3px rgba(0,0,0,.08);
+  animation: fade-in var(--duration-state) var(--ease-standard); }
+@media (prefers-color-scheme: dark) { .ai-menu { background: #222328; box-shadow: 0 10px 32px rgba(0,0,0,.55); } }
+.ai-opt { display: flex; align-items: center; gap: 0.5rem; min-height: 2.125rem; padding: 0.25rem 0.625rem 0.25rem 0.375rem; border-radius: 0.5rem; font-size: 0.875rem; cursor: pointer; }
+.ai-opt.on, .ai-opt:hover { background: var(--color-background-secondary); }
+@media (prefers-color-scheme: dark) { .ai-opt.on, .ai-opt:hover { background: #2e2f35; } }
+.ai-opt.none { cursor: default; color: var(--color-text-secondary); padding-left: 0.625rem; }
+.ai-opt.none:hover { background: none; }
+.ai-ck { flex: none; width: 1.125rem; display: grid; place-items: center; color: var(--color-primary-text); }
+.ai-ck .icon { width: 1rem; height: 1rem; stroke-width: 2.2; }
+.ai-oid { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.8125rem; }
+.ai-chip { flex: none; font-style: normal; font-size: 0.75rem; font-weight: 500; line-height: 1.25rem; padding: 0 0.4375rem; border-radius: 0.5rem;
+  color: var(--color-text-secondary); background: var(--color-background-secondary); }
+.ai-opt.on .ai-chip, .ai-opt:hover .ai-chip { background: var(--color-background); }
+.ai-chip.rec { color: var(--color-primary-text); background: var(--color-primary-tint); }
+.ai-opt.on .ai-chip.rec, .ai-opt:hover .ai-chip.rec { background: var(--color-primary-tint); }
+.ai-mline { display: flex; align-items: baseline; gap: 0.75rem; min-height: 1.25rem; }
+.ai-mnote { flex: 1 1 auto; min-width: 0; font-size: 0.8125rem; line-height: 1.35; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.ai-mnote.bad { color: #c62828; }
+.ai-mnote.warn { color: #9a5b00; }
+@media (prefers-color-scheme: dark) { .ai-mnote.bad { color: #ff8a80; } .ai-mnote.warn { color: #f0b45a; } }
+.ai-link { flex: none; font-size: 0.8125rem; font-weight: 500; color: var(--color-primary-text); border-radius: 0.375rem; }
+.ai-link:hover { text-decoration: underline; }
+.ai-link:focus-visible, .ai-combo-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+/* the open model list lies over the cards below */
+.card:has(.ai-combo) { position: relative; z-index: 3; }

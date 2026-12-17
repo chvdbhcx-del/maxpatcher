@@ -14,12 +14,16 @@
 // not take, it is typed piece by piece with Max's own hotkeys in between (Ctrl+B, Ctrl+I,
 // Ctrl+Shift+X). Max sends formatted text as message elements STRONG / EMPHASIZED / STRIKETHROUGH.
 // The result goes back through the page title: the Max page has no IPC (see main.rs).
+// job.here (the auto-reply, autoreply.rs): no search, the chat that is open now gets the text;
+// a draft in its field is left alone (draft_present), and after the send the step checks that the
+// text appeared as our last message (`appeared`).
 (() => {
   const job = __JOB__;
   const TAG = '⁣HVB:';
   let s = window.__hvb;
   if (!s || s.nonce !== job.nonce) {
-    s = window.__hvb = { nonce: job.nonce, phase: 'start', t: Date.now(), done: null, tries: 0 };
+    s = window.__hvb = { nonce: job.nonce, phase: job.here ? 'insert' : 'start', t: Date.now(), done: null, tries: 0, oldTitle: s && s.oldTitle };
+    if (job.here) s.chatHref = location.href;
   }
   const report = (r) => {
     if (!document.title.startsWith(TAG)) s.oldTitle = document.title;
@@ -189,6 +193,8 @@
   const escape = (el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
 
   // The person does not accept messages from strangers: about them, not about the account.
+  // The auto-reply starts in the open chat: notices already on screen are not about this send.
+  if (job.here && !s.seen) s.seen = notices();
   const RECIPIENT = /ограничил|запретил|не принимает|только (от )?контакт|нельзя написать/i;
   const limit = s.phase !== 'start' && limitNotice();
   if (limit && RECIPIENT.test(limit)) return fin('recipient_blocked', { text: limit.slice(0, 200) });
@@ -366,7 +372,15 @@
     }
     case 'settle':
       // A short look for Max's «слишком часто» / restriction notices after the send.
-      return age > 2500 ? fin('ok', s.fmtLost ? { how: s.how, fmt: 'lost' } : { how: s.how }) : undefined;
+      if (age <= 2500) return undefined;
+      if (job.here) {
+        // Our text is now the last outgoing message of the chat.
+        const outs = all('.messageWrapper--out, .messageWrapper--isOut, [class*=messageWrapper--out], [class*=messageWrapper--isOut]');
+        const last = outs[outs.length - 1];
+        const want = norm(job.text).slice(0, 60);
+        return fin('ok', { how: s.how, appeared: !!last && text(last).includes(want) });
+      }
+      return fin('ok', s.fmtLost ? { how: s.how, fmt: 'lost' } : { how: s.how });
     default:
       return fin('error');
   }

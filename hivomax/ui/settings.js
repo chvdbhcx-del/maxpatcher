@@ -15,6 +15,23 @@ document.querySelectorAll('[data-icon]').forEach((el) => {
 $('#close').innerHTML = hvIcon('close');
 document.querySelectorAll('.ripple').forEach(hvRipple);
 
+// The rail's «Рассылка» and «ИИ-ответы» open this page with only that module (broadcast.js,
+// autoreply.js); the gear — the settings without them.
+const MODES = { '': 'Настройки', bc: 'Рассылка по базе', ai: 'ИИ-автоответчик' };
+let panelMode = null;
+function applyMode(st) {
+  const m = st && st.panel_open ? (st.panel_broadcast ? 'bc' : st.panel_ai ? 'ai' : '') : panelMode ?? '';
+  if (m === panelMode) return;
+  panelMode = m;
+  document.body.classList.toggle('only-bc', m === 'bc');
+  document.body.classList.toggle('only-ai', m === 'ai');
+  $('.head h1').textContent = MODES[m];
+  document.title = MODES[m] + ' — Hivo Max';
+  page.scrollTop = 0;
+}
+listen('state', (e) => applyMode(e.payload));
+invoke('state_get').then(applyMode).catch(() => {});
+
 function enter() {
   page.classList.remove('enter');
   void page.offsetWidth;

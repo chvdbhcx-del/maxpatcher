@@ -49,7 +49,7 @@ body { background: var(--rail-bg); color: var(--rail-fg); user-select: none; ove
   transition: opacity var(--duration-state) var(--ease-standard); }
 .folder:hover::before { opacity: 1; }
 .folder.acct.active::before { opacity: 0; }
-#settings.active::before, #bcast.active::before { opacity: 1; background: var(--rail-pill); box-shadow: var(--rail-pill-shadow); }
+#settings.active::before, #bcast.active::before, #aiBtn.active::before { opacity: 1; background: var(--rail-pill); box-shadow: var(--rail-pill-shadow); }
 .folder:focus-visible::before, .folder.acct.active:focus-visible::before { opacity: 1; box-shadow: inset 0 0 0 2px var(--rail-focus); }
 .tabs.more-below { -webkit-mask-image: linear-gradient(#000 calc(100% - 1.5rem), transparent); mask-image: linear-gradient(#000 calc(100% - 1.5rem), transparent); }
 .tabs.more-above:not(.more-below) { -webkit-mask-image: linear-gradient(transparent, #000 1.5rem); mask-image: linear-gradient(transparent, #000 1.5rem); }
@@ -105,6 +105,10 @@ body { background: var(--rail-bg); color: var(--rail-fg); user-select: none; ove
 .mark .icon { width: 0.7rem; height: 0.7rem; stroke-width: 2.4; }
 .mark.pin { left: -0.3rem; right: auto; background: var(--rail-accent); }
 .mark.pin .icon { fill: currentColor; stroke-width: 1; }
+/* the AI auto-reply (in place of the bolt: such an account stays awake anyway) */
+.mark.ai { left: -0.3rem; right: auto; background: var(--rail-accent); transition: background var(--duration-state); }
+.mark.ai .icon { width: 0.75rem; height: 0.75rem; stroke-width: 2.2; }
+.mark.ai.paused { background: var(--rail-mark); }
 
 .add .f-icon { width: 2.5rem; border: 1.5px dashed var(--rail-fg3); border-radius: 50%; transition: border-color var(--duration-state), color var(--duration-state), transform 120ms; }
 .add:hover .f-icon { border-color: var(--rail-fg); }
@@ -147,3 +151,10 @@ body { background: var(--rail-bg); color: var(--rail-fg); user-select: none; ove
 .acct.leaving { animation: collapse-out 200ms var(--ease-standard) both; pointer-events: none; }
 .badge.leaving, .mark.leaving { animation: pop-out 160ms var(--ease-standard) both; }
 .pill { transition: transform var(--duration-slide) var(--ease-slide), height var(--duration-slide) var(--ease-slide), opacity var(--duration-state) var(--ease-standard); }
+/* «ИИ-ответы» under «Рассылка»: a small dot on the robot — green while it answers, grey when paused */
+#aiBtn .f-icon::after { content: ''; position: absolute; top: 0.125rem; right: -0.125rem; width: 0.5rem; height: 0.5rem; border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--rail-bg); transform: scale(0); transition: transform var(--duration-slide) var(--ease-slide), background var(--duration-state); }
+#aiBtn[data-state="on"] .f-icon::after { transform: scale(1); background: #22b07d; }
+#aiBtn[data-state="paused"] .f-icon::after { transform: scale(1); background: var(--rail-mark); }
+#aiBtn:not(.active):hover .f-icon::after { box-shadow: 0 0 0 2px var(--rail-hover); }
+#aiBtn.active .f-icon::after { box-shadow: 0 0 0 2px var(--rail-pill); }

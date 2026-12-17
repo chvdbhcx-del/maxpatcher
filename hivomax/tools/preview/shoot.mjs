@@ -64,6 +64,26 @@ const ALL = {
   'add-light': { s: 'settings-net', scheme: 'light', click: 'pane:#add', then: 'pane:#addForm .net-kind >> nth=2', type: ['pane:#addForm .net-field', 'socks5://login:pass@45.10.22.7:1080'] },
   'add-dark': { s: 'settings-net', scheme: 'dark', click: 'pane:#add', then: 'pane:#addForm .net-kind >> nth=3' },
   'add-from-rail': { s: 'main', scheme: 'light', click: 'rail:#add', wait: 900 },
+  // ИИ-автоответчик (deviceScaleFactor 2)
+  // the «ИИ-ответы» module: rail button → its own panel with tabs «Настройки», «Чаты», «Журнал»
+  'ai-1-module-light': { s: 'aipage', scheme: 'light', h: 1900, dpr: 2 },
+  'ai-2-module-dark': { s: 'aipage', scheme: 'dark', h: 1900, dpr: 2 },
+  'ai-3-chats-light': { s: 'aipage', scheme: 'light', click: 'pane:#aiTabChats', dpr: 2 },
+  'ai-4-journal-light': { s: 'aipage', scheme: 'light', click: 'pane:#aiTabJournal', dpr: 2 },
+  'ai-3-chats-dark': { s: 'aipage', scheme: 'dark', click: 'pane:#aiTabChats', dpr: 2 },
+  'ai-4-journal-dark': { s: 'aipage', scheme: 'dark', click: 'pane:#aiTabJournal', dpr: 2 },
+  'ai-rail-click': { s: 'main-ai', scheme: 'light', click: 'rail:#aiBtn', dpr: 2 },
+  'ai-rail-light': { s: 'main-ai', scheme: 'light', dpr: 2 }, 'ai-rail-dark': { s: 'main-ai', scheme: 'dark', dpr: 2 },
+  'ai-off-light': { s: 'aipage-aioff', scheme: 'light', dpr: 2 },
+  'ai-test-light': { s: 'aipage', scheme: 'light', el: '#aiKinds', click: 'pane:#aiTest', wait: 900, dpr: 2 },
+  'ai-small': { s: 'aipage', scheme: 'light', w: 600, h: 600, dpr: 2 },
+  'ai-small-chats': { s: 'aipage', scheme: 'dark', w: 600, h: 600, click: 'pane:#aiTabChats', dpr: 2 },
+  // the key tells the service, the model list comes from the service (0.3.x: «все ИИ»)
+  'ai-5-key-openrouter-light': { s: 'aipage-aipaste', scheme: 'light', el: 'section.card:has(#aiKinds)', type: ['pane:#aiKey', 'sk-or-v1-8d2f4a1c9b7e6d5f3a2b1c0d9e8f7a6b'], typeWait: 1400, click2: 'pane:#aiModel', wait: 600, dpr: 2 },
+  'ai-6-key-openrouter-dark': { s: 'aipage-aipaste', scheme: 'dark', el: 'section.card:has(#aiKinds)', type: ['pane:#aiKey', 'sk-or-v1-8d2f4a1c9b7e6d5f3a2b1c0d9e8f7a6b'], typeWait: 1400, click2: 'pane:#aiModel', wait: 600, dpr: 2 },
+  'ai-7-model-retired-light': { s: 'aipage-aiold', scheme: 'light', el: 'section.card:has(#aiKinds)', wait: 700, dpr: 2 },
+  'ai-7b-model-retired-dark': { s: 'aipage-aiold', scheme: 'dark', el: 'section.card:has(#aiKinds)', wait: 700, dpr: 2 },
+  'ai-settings-link': { s: 'settings-ai', scheme: 'light', el: '#aiLink', h: 700, dpr: 2 },
   'ask-mic-light': { s: 'main-ask-mic', scheme: 'light' }, 'ask-mic-dark': { s: 'main-ask-mic', scheme: 'dark' },
   'ask-blocked': { s: 'main-ask-blocked', scheme: 'light' }, 'ask-system': { s: 'main-ask-system', scheme: 'light' }, 'ask-busy': { s: 'main-ask-busy', scheme: 'light' }, 'ask-busy-dark': { s: 'main-ask-busy', scheme: 'dark' }, 'ask-system-dark': { s: 'main-ask-system', scheme: 'dark' }, 'ask-small': { s: 'main-ask-mic', scheme: 'dark', w: 600, h: 440 },
 };
@@ -73,7 +93,7 @@ const srv = await serve(); const port = srv.address().port;
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 for (const name of pick) {
   const c = ALL[name];
-  const ctx = await browser.newContext({ viewport: { width: c.w || 1280, height: c.h || 820 }, colorScheme: c.scheme, deviceScaleFactor: 1, reducedMotion: 'reduce', locale: 'ru-RU' });
+  const ctx = await browser.newContext({ viewport: { width: c.w || 1280, height: c.h || 820 }, colorScheme: c.scheme, deviceScaleFactor: c.dpr || 1, reducedMotion: 'reduce', locale: 'ru-RU' });
   const page = await ctx.newPage();
   page.on('dialog', (d) => d.accept()); const errs = []; page.on('pageerror', (e) => errs.push(String(e))); page.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
   await page.goto(`http://127.0.0.1:${port}/?s=${c.s}`); await page.waitForTimeout(700);
@@ -84,7 +104,7 @@ for (const name of pick) {
   if (c.rail) { await page.frameLocator('#rail').locator('body').evaluate((b) => { b.tabIndex = -1; b.focus(); }); for (const k of c.rail) { await page.keyboard.press(k); await page.waitForTimeout(60); } await page.waitForTimeout(200); }
   if (c.click) { const [fr, sel] = c.click.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); await page.mouse.move(0, 0); }
   if (c.then) { const [fr, sel] = c.then.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); }
-  if (c.type) { const [fr, sel] = c.type[0].split(':'); await page.frameLocator('#' + fr).locator(sel).fill(c.type[1]); await page.waitForTimeout(150); }
+  if (c.type) { const [fr, sel] = c.type[0].split(':'); await page.frameLocator('#' + fr).locator(sel).fill(c.type[1]); await page.waitForTimeout(c.typeWait || 150); }
   if (c.then2) { const [fr, sel] = c.then2.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); }
   if (c.click2) { const [fr, sel] = c.click2.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); await page.mouse.move(0, 0); }
   if (c.menu) { await page.evaluate(([action, id]) => window.__HV.emit('menu', { action, id }), c.menu); await page.waitForTimeout(900); }

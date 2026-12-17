@@ -3,7 +3,8 @@ const SETS = [
     talk: [['Добрый день! Счёт за ноябрь готов?',0,'10:02'],['Да, отправил на почту, продублирую сюда',1,'10:05'],['Отлично, спасибо',0,'10:06'],['Счёт отправил, ждём оплату',1,'10:07']] },
   { chats: [['Мама','Купи хлеба по дороге',2,'#f7891f'],['Семья','Фото с выходных 📷',5,'#22b07d'],['Аня','Завтра в кино?',0,'#7b61ff'],['Дом 12, подъезд 3','Отключат воду в среду',0,'#8a6a4f'],['Тренер','Тренировка в 19:00',0,'#2a9df4']],
     talk: [['Ты сегодня поздно?',0,'17:40'],['Часов в 8 буду',1,'17:42'],['Купи хлеба по дороге',0,'17:43']] },
-  { chats: [['Клиенты VIP','Новый заказ #1042',4,'#e5574d'],['Поддержка','Тикет закрыт',0,'#00a7b5'],['Олег Р.','Скинь прайс',1,'#7b61ff'],['Рассылка','Отправлено 120 из 120',0,'#22b07d']],
+  // a chat: [name, last message, unread, colour, its own messages?, header subtitle?]
+  { chats: [['Клиенты VIP','Новый заказ #1042',4,'#e5574d',null,'12 участников'],['Ирина Соколова','Здравствуйте! Сколько стоит доставка по городу?',1,'#00a7b5',[['Добрый день! Есть ли у вас саженцы яблони?',0,'вчера'],['Да, предзаказ открыт, саженцы придут в апреле.',1,'вчера'],['Здравствуйте! Сколько стоит доставка по городу?',0,'14:31']],'в сети'],['Поддержка','Тикет закрыт',0,'#00a7b5'],['Олег Р.','Скинь прайс',1,'#7b61ff'],['Рассылка','Отправлено 120 из 120',0,'#22b07d']],
     talk: [['Здравствуйте, можно оформить заказ?',0,'12:10'],['Конечно, что нужно?',1,'12:11'],['Новый заказ #1042',0,'12:15']] },
 ];
 const id = location.hash.slice(1) || '0';
@@ -19,8 +20,8 @@ set.chats.forEach(([n, m, c, col], i) => {
   el.querySelector('.nm').textContent = n; el.querySelector('.msg').textContent = m;
   list.append(el);
 });
-const [n0, , , c0] = set.chats[0];
-document.getElementById('head').innerHTML = `<div class="av">${ini(n0)}</div><div><b></b><small>в сети</small></div>`;
+const [n0, , , c0, , sub0] = set.chats[0];
+document.getElementById('head').innerHTML = `<div class="av">${ini(n0)}</div><div><b></b><small>${sub0 || 'в сети'}</small></div>`;
 document.querySelector('#head b').textContent = n0;
 document.querySelector('#head .av').style.background = c0;
 const msgs = document.getElementById('msgs');
@@ -33,13 +34,15 @@ function message(t, me, tm, sticker = false) {
   w.append(b); msgs.append(w);
   return w;
 }
-const showChat = () => { msgs.textContent = ''; for (const [t, me, tm] of set.talk) message(t, me, tm); };
+const showChat = (i = 0) => { msgs.textContent = ''; for (const [t, me, tm] of set.chats[i][4] || set.talk) message(t, me, tm); };
 showChat();
 const clock = () => new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 const input = document.getElementById('input');
-function send() { const t = input.value.trim(); if (!t) return; input.value = ''; message(t, 1, clock()); }
+// the message field is a contenteditable textbox, like Max's (Lexical)
+function send() { const t = input.innerText.trim(); if (!t) return; input.textContent = ''; message(t, 1, clock()); }
 document.getElementById('send').addEventListener('click', send);
-input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+input.addEventListener('paste', (e) => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
 let menu = null;
 const closeMenu = () => { menu?.remove(); menu = null; };
 document.getElementById('emoji').addEventListener('click', (e) => {
@@ -82,10 +85,12 @@ list.addEventListener('click', (e) => {
   const c = e.target.closest('.chat'); if (!c || c.classList.contains('on')) return;
   list.querySelector('.chat.on')?.classList.remove('on'); c.classList.add('on');
   const i = [...list.children].indexOf(c);
-  const [n, , , col] = set.chats[i];
+  const [n, , , col, , sub] = set.chats[i];
+  c.querySelector('.cnt')?.remove();
+  document.querySelector('#head small').textContent = sub || 'в сети';
   document.querySelector('#head b').textContent = n; document.querySelector('#head .av').textContent = ini(n); document.querySelector('#head .av').style.background = col;
   history.pushState(null, '', '?chat=' + i + location.hash);
-  showChat();
+  showChat(i);
 });
 document.querySelector('main').classList.add('openedChat');
 const unread = set.chats.reduce((s, c) => s + c[2], 0);

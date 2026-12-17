@@ -28,6 +28,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
+mod autoreply;
 mod broadcast;
 mod guard;
 mod media;
@@ -200,6 +202,8 @@ struct Live {
     audio: bool,
     /// The broadcast sends from this account: kept loaded until it stops.
     broadcast: bool,
+    /// The AI auto-reply answers in this account: kept loaded while it is on (autoreply.rs).
+    autoreply: bool,
 }
 
 #[derive(Default)]
@@ -211,6 +215,8 @@ struct State {
     panel_open: Mutex<bool>,
     /// The panel shows «Рассылка по базе» (the rail button) instead of the settings.
     panel_broadcast: Mutex<bool>,
+    /// The panel shows «ИИ-автоответчик» (the rail's «ИИ-ответы») instead of the settings.
+    panel_ai: Mutex<bool>,
     /// The page shown in the content area last time (an account's label or the panel), so that a
     /// newly shown one plays its entry animation once.
     shown: Mutex<Option<String>>,
@@ -223,6 +229,10 @@ struct State {
     ask_seq: AtomicU64,
     /// Рассылка по базе (broadcast.rs).
     broadcast: broadcast::Engine,
+    /// ИИ-автоответчик (autoreply.rs).
+    autoreply: autoreply::Engine,
+    /// Account → who drives its page now ("broadcast" / "autoreply"): never both at once.
+    page_jobs: Mutex<HashMap<String, &'static str>>,
     /// The network changed, but WebView2 still holds the account's profile: it moves at the next
     /// start of the app.
     net_restart: Mutex<std::collections::HashSet<String>>,
@@ -259,6 +269,8 @@ struct AccountView {
     net_waiting: bool,
     /// ...and it can only move after a restart of Hivo Max.
     net_restart: bool,
+    /// The AI auto-reply in this account (`None` = off).
+    ai: Option<autoreply::Badge>,
 }
 
 #[derive(Clone, Serialize)]
@@ -269,6 +281,7 @@ struct Snapshot {
     settings: Settings,
     panel_open: bool,
     panel_broadcast: bool,
+    panel_ai: bool,
     /// A broadcast is sending (trial or full run).
     broadcasting: bool,
     /// The network of the whole app.
@@ -1026,6 +1039,7 @@ fn ensure_live<R: Runtime>(app: &AppHandle<R>, id: &str, asleep: bool) {
             checked_at: None,
             audio: false,
             broadcast: false,
+            autoreply: false,
         });
 }
 
@@ -1133,7 +1147,9 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
         .on_document_title_changed({
             let id = id.to_string();
             move |webview: Webview<R>, title: String| {
-                if !broadcast::on_title(webview.app_handle(), &title) {
+                if !broadcast::on_title(webview.app_handle(), &title)
+                    && !autoreply::on_title(webview.app_handle(), &title)
+                {
                     on_title(webview.app_handle(), &id, &title)
                 }
             }
@@ -1366,6 +1382,7 @@ fn awake_set(store: &Store, live: &HashMap<String, Live>, now: Instant) -> Vec<S
                 || a.keep_awake
                 || l.is_some_and(|l| l.audio && !l.asleep)
                 || l.is_some_and(|l| l.broadcast)
+                || l.is_some_and(|l| l.autoreply)
                 || recent.contains(&&a.id)
                 || l.is_some_and(|l| l.wake_until.is_some_and(|t| t > now))
                 || l.is_some_and(|l| {
@@ -1612,6 +1629,8 @@ fn check_update<R: Runtime>(app: &AppHandle<R>, manual: bool) {
 
 fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
     let broadcasting = broadcast::is_live(app);
+    // before the state locks: autoreply never takes them while holding its own
+    let ai = autoreply::badges(app);
     let state = app.state::<State>();
     let store = state.store.lock().unwrap();
     let unread = state.unread.lock().unwrap();
@@ -1619,6 +1638,7 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
     let pending = state.update.lock().unwrap().clone();
     let panel_open = *state.panel_open.lock().unwrap();
     let panel_broadcast = *state.panel_broadcast.lock().unwrap();
+    let panel_ai = *state.panel_ai.lock().unwrap();
     let net_restart = state.net_restart.lock().unwrap().clone();
     let root = *state.root.lock().unwrap();
     let now = Instant::now();
@@ -1643,6 +1663,7 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
                     net_now: effective(&store, a).view(),
                     net_waiting: cfg!(windows) && wants_own(&store, a, root) != a.own_home,
                     net_restart: net_restart.contains(&a.id),
+                    ai: ai.get(&a.id).cloned(),
                 }
             })
             .collect(),
@@ -1651,6 +1672,7 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
         settings: store.settings.clone(),
         panel_open,
         panel_broadcast,
+        panel_ai,
         broadcasting,
         app_net: store.net.clone().unwrap_or(Net::Direct).view(),
         calls_direct_now: root.calls_direct,
@@ -1672,6 +1694,41 @@ fn notify_changed<R: Runtime>(app: &AppHandle<R>) {
     }
     let _ = app.emit_to(RAIL_LABEL, "state", snap.clone());
     let _ = app.emit_to(PANEL_LABEL, "state", snap);
+}
+
+/// The account's page is shown on screen now (the active account, settings closed).
+fn is_shown<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
+    let state = app.state::<State>();
+    let open = *state.panel_open.lock().unwrap();
+    !open && state.store.lock().unwrap().active.as_deref() == Some(id)
+}
+
+/// Takes the account's page for one job of the broadcast or the auto-reply; false = the other one
+/// has it.
+fn page_claim<R: Runtime>(app: &AppHandle<R>, id: &str, who: &'static str) -> bool {
+    let state = app.state::<State>();
+    let mut jobs = state.page_jobs.lock().unwrap();
+    match jobs.get(id) {
+        Some(w) => *w == who,
+        None => {
+            jobs.insert(id.to_string(), who);
+            true
+        }
+    }
+}
+
+fn page_release<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    app.state::<State>().page_jobs.lock().unwrap().remove(id);
+}
+
+/// Another job (the broadcast) drives the page now.
+fn page_busy<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
+    app.state::<State>()
+        .page_jobs
+        .lock()
+        .unwrap()
+        .get(id)
+        .is_some_and(|w| *w != "autoreply")
 }
 
 // ---------- commands (our local pages only) ----------
@@ -2147,6 +2204,17 @@ fn account_menu<R: Runtime>(
     if !asleep {
         menu = menu.item(&item("sleep", "Усыпить сейчас")?);
     }
+    // the AI auto-reply of this account: pause / go on
+    if let Some(b) = autoreply::badges(&app).get(&id) {
+        menu = menu.separator().item(&item(
+            if b.paused { "ai-resume" } else { "ai-pause" },
+            if b.paused {
+                "Автоответчик: продолжить"
+            } else {
+                "Автоответчик: пауза"
+            },
+        )?);
+    }
     let menu = menu
         .separator()
         .item(&item("remove", "Удалить аккаунт…")?)
@@ -2220,6 +2288,7 @@ fn open_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<String>) {
 fn open_panel_for<R: Runtime>(app: &AppHandle<R>, focus: Option<String>, intent: Option<String>) {
     let was_open = std::mem::replace(&mut *app.state::<State>().panel_open.lock().unwrap(), true);
     *app.state::<State>().panel_broadcast.lock().unwrap() = false;
+    *app.state::<State>().panel_ai.lock().unwrap() = false;
     let intent = intent.map(|i| if was_open { i } else { format!("solo:{i}") });
     if ensure_panel(app, focus.as_deref(), intent.as_deref()) {
         // Just built: the page reads the focused account and the intent from its URL.
@@ -2264,18 +2333,32 @@ fn panel_open<R: Runtime>(
     Ok(())
 }
 
+/// The panel page showing one module (the rail's «Рассылка» / «ИИ-ответы») instead of the settings.
+fn open_module<R: Runtime>(app: &AppHandle<R>, ai: bool) {
+    let state = app.state::<State>();
+    *state.panel_open.lock().unwrap() = true;
+    *state.panel_broadcast.lock().unwrap() = !ai;
+    *state.panel_ai.lock().unwrap() = ai;
+    if !ensure_panel(app, None, None) {
+        let _ = app.emit_to(PANEL_LABEL, "opened", ());
+    }
+    show_current(app);
+    notify_changed(app);
+}
+
 /// The rail's «Рассылка» button: the same panel page, showing only the broadcast.
 #[tauri::command(async)]
 fn broadcast_open<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
     from_ui(&webview)?;
-    let state = app.state::<State>();
-    *state.panel_open.lock().unwrap() = true;
-    *state.panel_broadcast.lock().unwrap() = true;
-    if !ensure_panel(&app, None, None) {
-        let _ = app.emit_to(PANEL_LABEL, "opened", ());
-    }
-    show_current(&app);
-    notify_changed(&app);
+    open_module(&app, false);
+    Ok(())
+}
+
+/// The rail's «ИИ-ответы» button: the same panel page, showing only the AI auto-reply.
+#[tauri::command(async)]
+fn ai_open<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
+    from_ui(&webview)?;
+    open_module(&app, true);
     Ok(())
 }
 
@@ -2477,6 +2560,98 @@ struct MenuAction {
 
 // ---------- рассылка по базе (broadcast.rs) ----------
 
+// ---------- ИИ-автоответчик ----------
+
+#[tauri::command(async)]
+fn ai_get<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<autoreply::View, String> {
+    from_ui(&webview)?;
+    Ok(autoreply::view(&app))
+}
+
+/// `key`: None keeps the saved key, "" removes it. The page never gets the key back.
+#[tauri::command(async)]
+fn ai_set<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    config: autoreply::Config,
+    key: Option<String>,
+) -> Result<autoreply::View, String> {
+    from_ui(&webview)?;
+    autoreply::set(&app, config, key)
+}
+
+#[tauri::command(async)]
+fn ai_account<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    id: String,
+    on: bool,
+) -> Result<(), String> {
+    from_ui(&webview)?;
+    if id_bytes(&id).is_none() {
+        return Err("unknown account".into());
+    }
+    autoreply::set_account(&app, &id, on);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn ai_pause<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    id: String,
+    paused: bool,
+) -> Result<(), String> {
+    from_ui(&webview)?;
+    autoreply::set_paused(&app, &id, paused);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn ai_chat<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    account: String,
+    key: String,
+    action: String,
+) -> Result<(), String> {
+    from_ui(&webview)?;
+    autoreply::chat_action(&app, &account, &key, &action)
+}
+
+#[tauri::command(async)]
+fn ai_journal_clear<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
+    from_ui(&webview)?;
+    autoreply::journal_clear(&app);
+    Ok(())
+}
+
+/// The service a pasted key belongs to (by its look, no request).
+#[tauri::command]
+fn ai_detect<R: Runtime>(webview: Webview<R>, key: String) -> Result<autoreply::Detected, String> {
+    from_ui(&webview)?;
+    Ok(autoreply::detect(&key))
+}
+
+/// The models the key may use. `key`: None = the saved one; `provider`: None = by the key.
+#[tauri::command(async)]
+fn ai_models<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    provider: Option<ai::Provider>,
+    base_url: String,
+    key: Option<String>,
+) -> Result<autoreply::ModelsView, String> {
+    from_ui(&webview)?;
+    autoreply::models(&app, provider, &base_url, key)
+}
+
+#[tauri::command(async)]
+fn ai_test<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<String, String> {
+    from_ui(&webview)?;
+    autoreply::test(&app)
+}
+
 #[tauri::command(async)]
 fn bc_get<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<broadcast::View, String> {
     from_ui(&webview)?;
@@ -2616,6 +2791,8 @@ fn on_menu<R: Runtime>(app: &AppHandle<R>, raw: &str) {
     };
     match action {
         "reload" => reload(app, id),
+        "ai-pause" => autoreply::set_paused(app, id, true),
+        "ai-resume" => autoreply::set_paused(app, id, false),
         "edit" => open_panel(app, Some(id.to_string())),
         "sleep" => {
             let state = app.state::<State>();
@@ -2668,6 +2845,7 @@ pub fn main() {
         .manage(State::default())
         .setup(|app| {
             let handle = app.handle().clone();
+            autoreply::load(&handle);
             let mut store = load_store(&handle);
             store.active = store
                 .active
@@ -2684,6 +2862,7 @@ pub fn main() {
                     let awake = !store.settings.sleep
                         || Some(&a.id) == store.active.as_ref()
                         || a.keep_awake
+                        || autoreply::wants_awake(&handle, &a.id)
                         || (budget > 0 && {
                             budget -= 1;
                             true
@@ -2708,6 +2887,7 @@ pub fn main() {
             *handle.state::<State>().store.lock().unwrap() = store;
             broadcast::load(&handle);
             broadcast::spawn(&handle);
+            autoreply::spawn(&handle);
 
             let window = tauri::window::WindowBuilder::new(app, "main")
                 .title(APP_NAME)
@@ -2730,6 +2910,7 @@ pub fn main() {
             for (id, asleep) in &plan {
                 ensure_live(&handle, id, *asleep);
             }
+            autoreply::mark_live(&handle);
             let h = handle.clone();
             std::thread::spawn(move || {
                 let active = h.state::<State>().store.lock().unwrap().active.clone();
@@ -2802,6 +2983,7 @@ pub fn main() {
             panel_open,
             panel_close,
             broadcast_open,
+            ai_open,
             settings_set,
             check_sleeping_now,
             downloads_open,
@@ -2822,7 +3004,16 @@ pub fn main() {
             bc_attach_add,
             bc_attach_remove,
             bc_attach_variants,
-            bc_attach_data
+            bc_attach_data,
+            ai_get,
+            ai_set,
+            ai_account,
+            ai_pause,
+            ai_chat,
+            ai_journal_clear,
+            ai_test,
+            ai_detect,
+            ai_models
         ])
         .run(tauri::generate_context!())
         .expect("error while running Hivo Max");
@@ -2931,6 +3122,7 @@ mod tests {
             checked_at: None,
             audio: false,
             broadcast: false,
+            autoreply: false,
         }
     }
 
