@@ -63,6 +63,16 @@ const ALL = {
   'net-small': { s: 'settings-net', scheme: 'dark', el: '#net', w: 600, h: 440 },
   'add-light': { s: 'settings-net', scheme: 'light', click: 'pane:#add', then: 'pane:#addForm .net-kind >> nth=2', type: ['pane:#addForm .net-field', 'socks5://login:pass@45.10.22.7:1080'] },
   'add-dark': { s: 'settings-net', scheme: 'dark', click: 'pane:#add', then: 'pane:#addForm .net-kind >> nth=3' },
+  // «Пул VPN и прокси» (deviceScaleFactor 2)
+  'vpnpool-1-light': { s: 'settings-pool', scheme: 'light', el: '#pool', h: 1280, dpr: 2 },
+  'vpnpool-2-dark': { s: 'settings-pool', scheme: 'dark', el: '#pool', h: 1280, dpr: 2 },
+  'vpnpool-3-exits-light': { s: 'settings-pool', scheme: 'light', el: '#poolAcc', h: 1280, click: 'pane:#poolExitsSum', dpr: 2 },
+  'vpnpool-4-surfshark-dark': { s: 'settings-pool', scheme: 'dark', el: '#poolAcc', h: 1100, click: 'pane:#pool details:last-of-type summary', dpr: 2 },
+  'vpnpool-5-paste-light': { s: 'settings-pool', scheme: 'light', el: '#pool', h: 1000, click: 'pane:#poolPasteBtn', type: ['pane:#poolList', 'socks5://login:pass@194.87.11.20:8000 DE\n45.130.70.3:8000:login:pass NL\nhttp://91.200.14.77:3128'], dpr: 2 },
+  'vpnpool-6-small': { s: 'settings-pool', scheme: 'light', el: '#pool', w: 600, h: 440, dpr: 2 },
+  'vpnpool-7-small-dark': { s: 'settings-pool', scheme: 'dark', el: '#poolAcc', w: 600, h: 440, dpr: 2 },
+  'vpnpool-8-new-account': { s: 'settings-pool', scheme: 'light', click: 'pane:#add', dpr: 2 },
+  'vpnpool-9-net-card': { s: 'settings-pool', scheme: 'dark', el: '#net', dpr: 2 },
   'add-from-rail': { s: 'main', scheme: 'light', click: 'rail:#add', wait: 900 },
   // ИИ-автоответчик (deviceScaleFactor 2)
   // the «ИИ-ответы» module: rail button → its own panel with tabs «Настройки», «Чаты», «Журнал»

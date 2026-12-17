@@ -440,6 +440,9 @@ struct Lane {
     /// the key of its upstream in `Lanes::ups`
     key: Option<String>,
     slot: Arc<Mutex<Option<Up>>>,
+    /// Bumped when what is behind the lane changes: open connections through the old upstream
+    /// close, so the browser cannot keep using the old IP over a connection it already had.
+    cut: tokio::sync::watch::Sender<u64>,
 }
 
 #[derive(Default)]
@@ -484,6 +487,7 @@ pub fn set_lane(rt: &tokio::runtime::Handle, lane: &str, net: Option<&Net>) -> R
         if l.key != key {
             *l.slot.lock().unwrap() = up;
             l.key = key;
+            l.cut.send_modify(|g| *g += 1);
         }
         l.port
     } else {
@@ -493,6 +497,7 @@ pub fn set_lane(rt: &tokio::runtime::Handle, lane: &str, net: Option<&Net>) -> R
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         let slot = Arc::new(Mutex::new(up));
         let s2 = slot.clone();
+        let (cut, cut_rx) = tokio::sync::watch::channel(0u64);
         rt.spawn(async move {
             let Ok(listener) = TcpListener::from_std(listener) else {
                 return;
@@ -506,10 +511,25 @@ pub fn set_lane(rt: &tokio::runtime::Handle, lane: &str, net: Option<&Net>) -> R
                     continue;
                 }
                 let up = s2.lock().unwrap().clone();
-                tokio::spawn(serve(c, up));
+                let mut cut = cut_rx.clone();
+                cut.borrow_and_update();
+                tokio::spawn(async move {
+                    tokio::select! {
+                        _ = serve(c, up) => {}
+                        _ = cut.changed() => {}
+                    }
+                });
             }
         });
-        all.lanes.insert(lane.to_string(), Lane { port, key, slot });
+        all.lanes.insert(
+            lane.to_string(),
+            Lane {
+                port,
+                key,
+                slot,
+                cut,
+            },
+        );
         port
     };
     // upstreams no lane uses any more: a tunnel nobody uses is closed
@@ -843,6 +863,18 @@ mod tests {
         set_lane(&rt, "t-proxy", Some(&wrong)).unwrap();
         let (_, code) = socks_hello(port, "localhost", echo).await;
         assert_ne!(code, 0, "a proxy that refuses the login: no way around it");
+
+        // a connection opened before a switch is closed by it: no old IP over a kept connection
+        set_lane(&rt, "t-proxy", Some(&net)).unwrap();
+        let (mut kept, code) = socks_hello(port, "localhost", echo).await;
+        assert_eq!(code, 0);
+        roundtrip(&mut kept).await;
+        set_lane(&rt, "t-proxy", Some(&Net::Direct)).unwrap();
+        let mut b = [0u8; 1];
+        let n = tokio::time::timeout(Duration::from_secs(5), kept.read(&mut b))
+            .await
+            .expect("closed at once");
+        assert!(matches!(n, Ok(0) | Err(_)), "old connection closed");
 
         set_lane(&rt, "t-proxy", None).unwrap();
         let (_, code) = socks_hello(port, "localhost", echo).await;
