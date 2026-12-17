@@ -9,7 +9,7 @@
   const RESULT = {
     sent: ['ответил', 'ok'], handoff: ['передал человеку', 'hand'], operator: ['вы ответили сами', 'hand'],
     error: ['ошибка, пауза', 'bad'], limit: ['лимит', 'bad'], skip: ['не отправлено', 'mute'],
-    paused: ['пауза', 'mute'], resumed: ['продолжил', 'mute'],
+    paused: ['пауза', 'mute'], resumed: ['продолжил', 'mute'], night: ['автоответ в нерабочее время', 'ok'],
   };
 
   const acc = (id) => (snapA && snapA.accounts.find((a) => a.id === id)) || null;

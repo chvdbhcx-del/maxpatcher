@@ -148,6 +148,7 @@ var AI_MODELS = {
     ai_pause: ({ id, paused }) => { const r = H().ai.accounts.find((x) => x.id === id); r.paused = paused ? 'поставлено вами' : null; aiSync(); },
     ai_chat: ({ key, action }) => { const a = H().ai; const c = [...a.chats, ...a.answering].find((x) => x.key === key); a.chats = a.chats.filter((x) => x.key !== key); a.answering = a.answering.filter((x) => x.key !== key); if (c && action === 'stop') a.chats.push({ ...c, stopped: 'остановлено вами' }); if (c && action === 'resume' && c.replied_at) a.answering.unshift({ ...c, stopped: null, paused_until: 0, reason: '' }); aiSync(); },
     ai_journal_clear: () => { H().ai.journal = []; aiSync(); },
+    night_set: ({ config }) => { const a = H().ai; a.night = structuredClone(config); aiSync(); return structuredClone(a); },
     // the same prefixes as ai::detect
     ai_detect: ({ key }) => {
       const k = key.trim();
@@ -199,7 +200,7 @@ var AI_MODELS = {
 function aiDemo(scen, now) {
   const on = /\bai\b|-ai|aipage/.test(scen) && !/aioff/.test(scen);
   const ids = ['a1', 'a2', 'a3', 'a4', 'a5'];
-  const status = { a1: 'следит за новыми сообщениями', a3: '' };
+  const status = { a1: 'следит за новыми сообщениями', a3: '', ...(/nightnow/.test(scen) ? { a2: 'следит за новыми сообщениями', a4: 'следит за новыми сообщениями' } : {}) };
   const t = (min) => now - min * 60;
   return {
     config: {
@@ -226,6 +227,18 @@ function aiDemo(scen, now) {
       { at: t(26), account: 'a3', chat: 'Денис К.', text: '', result: 'error', note: 'Ошибка ИИ: HTTP 429: слишком много запросов или закончилась квота. Аккаунт на паузе — нажмите «Продолжить», когда проверите.' },
       { at: t(34), account: 'a3', chat: 'Пётр Волков', text: 'Да, я виртуальный ассистент магазина. Если хотите, позову живого специалиста.', result: 'sent', note: '' },
       { at: t(52), account: 'a1', chat: 'Анна', text: 'Мы работаем с понедельника по субботу, с 9:00 до 20:00. В воскресенье выходной.', result: 'sent', note: '' },
+    ] : [],
+    // «Автоответ в нерабочее время» (night::Config) — scenarios with «night»
+    night: {
+      enabled: /night/.test(scen) && !/nightoff/.test(scen), from: '19:00', to: '09:00', zone: 'kyiv', away_min: 10,
+      text: /night/.test(scen) ? 'Здравствуйте! Спасибо, что написали в «Сад и дом». Рабочий день уже закончился — менеджер ответит вам завтра после {до}.' : 'Здравствуйте! Спасибо за сообщение. Сейчас нерабочее время — менеджер ответит вам после {до}.',
+      accounts: /night/.test(scen) && !/nightoff/.test(scen) ? ['a2', 'a4'] : [], texts: /night/.test(scen) ? { a4: 'Добрый вечер! Склад работает до 18:00, завтра с {до} мы сразу ответим.' } : {},
+    },
+    night_now: /nightnow/.test(scen), away_for: /nightnow/.test(scen) ? 23 : 0,
+    night_log: /nightnow/.test(scen) ? [
+      { at: t(6), account: 'a2', chat: 'Ирина Соколова', text: '', result: 'night', note: '' },
+      { at: t(19), account: 'a4', chat: 'Олег Р.', text: '', result: 'night', note: '' },
+      { at: t(47), account: 'a2', chat: 'Анна', text: '', result: 'night', note: '' },
     ] : [],
   };
 }
