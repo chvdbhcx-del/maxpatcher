@@ -815,7 +815,7 @@ pub fn test<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
         }],
         port,
     )
-    .map_err(ai::explain)?;
+    .map_err(|e| format!("{}: {}", cfg.provider.title(), ai::explain(e)))?;
     let secs = started.elapsed().as_secs_f32();
     let mut out = format!(
         "Работает: {}, ответ за {} с. «{}»",
@@ -902,8 +902,9 @@ pub fn models<R: Runtime>(
                     recommended,
                 });
             }
+            // which service answered: «OpenAI: HTTP 429…» is not mistaken for the pasted key's
             Err(e) => {
-                first_err.get_or_insert(e);
+                first_err.get_or_insert(format!("{}: {e}", p.title()));
             }
         }
     }
