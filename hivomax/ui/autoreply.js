@@ -105,6 +105,7 @@
     list = r.models; listFor = forKey(r.provider, base);
     if (r.provider !== $('#aiProv').value) $('#aiProv').value = r.provider;
     if (det && det.provider) { det.provider = r.provider; det.alt = null; }
+    if (r.provider !== v.config.provider) await save();
     note = [countNote() || 'Сервис не вернул ни одной модели — впишите название сами', ''];
     if (check && list.length) {
       const cur = $('#aiModel').value.trim();
@@ -121,7 +122,9 @@
     return r;
   }
 
-  // a pasted key: which service, which models, then it is saved
+  // a pasted key: which service, then it is saved at once (with that service), then the models it
+  // may use. The key is saved even if the model list fails (Gemini from a blocked country, a slow
+  // service): before, it stayed unsaved and «Проверить» / the bot went on with the old key.
   let keyTimer = 0; let keyBusy = false;
   async function onKey() {
     clearTimeout(keyTimer);
@@ -131,19 +134,21 @@
     try {
       det = await invoke('ai_detect', { key: k });
       if (det.provider) {
-        if (det.provider !== $('#aiProv').value) { $('#aiProv').value = det.provider; $('#aiModel').value = ''; }
+        if (det.provider !== $('#aiProv').value) {
+          $('#aiProv').value = det.provider;
+          $('#aiModel').value = prov(det.provider).default_model;
+          if (!prov(det.provider).own_base) $('#aiBase').value = '';
+          list = null;
+        }
         det.alt = det.sure ? null : ['openai', 'deepseek'];
       }
       paintDet(); paintBase();
-      const r = await loadModels({ typed: k, auto: !det.sure && !!det.provider });
-      if (r && $('#aiKey').value.trim() === k) {
-        const cur = $('#aiModel').value.trim();
-        if (r.recommended && (!cur || !r.models.some((m) => m.id === cur))) {
-          $('#aiModel').value = r.recommended;
-          if (cur && r.provider === v.config.provider) { note = [`Модель «${cur}» больше недоступна — выбрана «${r.recommended}»`, 'warn']; paintNote(); }
-        }
-        tried = forKey(r.provider, $('#aiBase').value.trim());
-        if (await save(k)) { $('#aiKey').value = ''; toast(`Ключ ${title(r.provider)} сохранён на этом компьютере`); }
+      if ($('#aiKey').value.trim() === k && await save(k)) {
+        $('#aiKey').value = '';
+        toast(`Ключ ${title($('#aiProv').value)} сохранён на этом компьютере`);
+        tried = forKey($('#aiProv').value, $('#aiBase').value.trim());
+        // a plain sk- key: the service that takes it (DeepSeek or OpenAI) becomes the saved one
+        await loadModels({ auto: !det.sure && !!det.provider, check: true });
         paintDet();
       }
     } catch (e) { toast(String(e), { error: true }); }
@@ -153,13 +158,7 @@
     clearTimeout(keyTimer);
     if ($('#aiKey').value.trim().length >= 8) keyTimer = setTimeout(onKey, 500);
   });
-  $('#aiKey').addEventListener('change', async () => {
-    const k = $('#aiKey').value.trim();
-    if (!k) return;
-    await onKey();
-    // no list (the service did not answer): the key is saved anyway, «Проверить» tells the rest
-    if ($('#aiKey').value.trim() === k && !keyBusy) { if (await save(k)) { $('#aiKey').value = ''; toast('Ключ API сохранён на этом компьютере'); } }
-  });
+  $('#aiKey').addEventListener('change', () => { if ($('#aiKey').value.trim()) onKey(); });
 
   function paintBase() {
     const p = prov($('#aiProv').value);
@@ -267,7 +266,7 @@
     const b = $('#aiTest');
     if (b.getAttribute('aria-busy') === 'true') return;
     // a key typed but not yet saved goes first
-    if ($('#aiKey').value.trim()) { await onKey(); if ($('#aiKey').value.trim()) { if (!(await save($('#aiKey').value.trim()))) return; $('#aiKey').value = ''; } }
+    if ($('#aiKey').value.trim()) { await onKey(); if ($('#aiKey').value.trim()) return; }
     b.setAttribute('aria-busy', 'true'); b.setAttribute('aria-disabled', 'true'); b.textContent = 'Проверяем…';
     const out = $('#aiTestOut'); out.className = 'net-hint ai-test'; out.textContent = '';
     try { out.textContent = await invoke('ai_test'); out.classList.add('good'); } catch (e) { out.textContent = String(e); out.classList.add('bad'); }
@@ -384,7 +383,7 @@
     $('#aiOn').checked = c.enabled;
     const sel = $('#aiProv');
     if (!sel.options.length) sel.innerHTML = v.providers.map((p) => `<option value="${p.id}">${esc(p.title)}</option>`).join('');
-    if (sel !== focused) sel.value = c.provider;
+    if (sel !== focused && !keyBusy) sel.value = c.provider;
     set('#aiBase', c.base_url);
     if (!isOpen()) set('#aiModel', c.model);
     $('#aiModel').placeholder = list && list.length ? 'выберите или впишите название' : prov(c.provider).default_model || 'название модели';
