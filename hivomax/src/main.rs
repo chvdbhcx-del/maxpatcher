@@ -215,6 +215,8 @@ struct State {
     panel_open: Mutex<bool>,
     /// The panel shows «Рассылка по базе» (the rail button) instead of the settings.
     panel_broadcast: Mutex<bool>,
+    /// The panel shows «ИИ-автоответчик» (the rail's «ИИ-ответы») instead of the settings.
+    panel_ai: Mutex<bool>,
     /// The page shown in the content area last time (an account's label or the panel), so that a
     /// newly shown one plays its entry animation once.
     shown: Mutex<Option<String>>,
@@ -279,6 +281,7 @@ struct Snapshot {
     settings: Settings,
     panel_open: bool,
     panel_broadcast: bool,
+    panel_ai: bool,
     /// A broadcast is sending (trial or full run).
     broadcasting: bool,
     /// The network of the whole app.
@@ -1635,6 +1638,7 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
     let pending = state.update.lock().unwrap().clone();
     let panel_open = *state.panel_open.lock().unwrap();
     let panel_broadcast = *state.panel_broadcast.lock().unwrap();
+    let panel_ai = *state.panel_ai.lock().unwrap();
     let net_restart = state.net_restart.lock().unwrap().clone();
     let root = *state.root.lock().unwrap();
     let now = Instant::now();
@@ -1668,6 +1672,7 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
         settings: store.settings.clone(),
         panel_open,
         panel_broadcast,
+        panel_ai,
         broadcasting,
         app_net: store.net.clone().unwrap_or(Net::Direct).view(),
         calls_direct_now: root.calls_direct,
@@ -2283,6 +2288,7 @@ fn open_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<String>) {
 fn open_panel_for<R: Runtime>(app: &AppHandle<R>, focus: Option<String>, intent: Option<String>) {
     let was_open = std::mem::replace(&mut *app.state::<State>().panel_open.lock().unwrap(), true);
     *app.state::<State>().panel_broadcast.lock().unwrap() = false;
+    *app.state::<State>().panel_ai.lock().unwrap() = false;
     let intent = intent.map(|i| if was_open { i } else { format!("solo:{i}") });
     if ensure_panel(app, focus.as_deref(), intent.as_deref()) {
         // Just built: the page reads the focused account and the intent from its URL.
@@ -2327,18 +2333,32 @@ fn panel_open<R: Runtime>(
     Ok(())
 }
 
+/// The panel page showing one module (the rail's «Рассылка» / «ИИ-ответы») instead of the settings.
+fn open_module<R: Runtime>(app: &AppHandle<R>, ai: bool) {
+    let state = app.state::<State>();
+    *state.panel_open.lock().unwrap() = true;
+    *state.panel_broadcast.lock().unwrap() = !ai;
+    *state.panel_ai.lock().unwrap() = ai;
+    if !ensure_panel(app, None, None) {
+        let _ = app.emit_to(PANEL_LABEL, "opened", ());
+    }
+    show_current(app);
+    notify_changed(app);
+}
+
 /// The rail's «Рассылка» button: the same panel page, showing only the broadcast.
 #[tauri::command(async)]
 fn broadcast_open<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
     from_ui(&webview)?;
-    let state = app.state::<State>();
-    *state.panel_open.lock().unwrap() = true;
-    *state.panel_broadcast.lock().unwrap() = true;
-    if !ensure_panel(&app, None, None) {
-        let _ = app.emit_to(PANEL_LABEL, "opened", ());
-    }
-    show_current(&app);
-    notify_changed(&app);
+    open_module(&app, false);
+    Ok(())
+}
+
+/// The rail's «ИИ-ответы» button: the same panel page, showing only the AI auto-reply.
+#[tauri::command(async)]
+fn ai_open<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
+    from_ui(&webview)?;
+    open_module(&app, true);
     Ok(())
 }
 
@@ -2943,6 +2963,7 @@ pub fn main() {
             panel_open,
             panel_close,
             broadcast_open,
+            ai_open,
             settings_set,
             check_sleeping_now,
             downloads_open,

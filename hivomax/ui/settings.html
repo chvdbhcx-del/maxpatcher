@@ -13,6 +13,11 @@
 <body>
   <header class="head">
     <h1>Настройки</h1>
+    <nav class="ai-tabs" id="aiTabs" role="tablist" aria-label="ИИ-автоответчик">
+      <button class="ai-tab" role="tab" id="aiTabSettings" aria-controls="aiPaneSettings" aria-selected="true">Настройки</button>
+      <button class="ai-tab" role="tab" id="aiTabChats" aria-controls="aiPaneChats" aria-selected="false" tabindex="-1">Чаты<i id="aiChatsN" hidden></i></button>
+      <button class="ai-tab" role="tab" id="aiTabJournal" aria-controls="aiPaneJournal" aria-selected="false" tabindex="-1">Журнал</button>
+    </nav>
     <button class="round ripple" id="close" title="Закрыть (Esc)"></button>
   </header>
   <main class="page" id="page" tabindex="-1">
@@ -25,53 +30,8 @@
       <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база), вход сохраняется после перезагрузки.<span id="orderHint"> Порядок меняется перетаскиванием в левой полосе или клавишами Alt+↑/↓ на выбранном аккаунте.</span></p>
     </section>
 
-    <section class="card" style="--i:1" id="ai">
-      <h2 data-icon="bot">ИИ-автоответчик</h2>
-      <p class="hint">Отвечает людям, которые сами написали вам в личный чат Max, — по вашей базе знаний, через выбранный сервис ИИ. Группы и каналы не трогает, первым никому не пишет. На вопрос «вы бот?» честно отвечает, что он ИИ-ассистент. Если не знает ответа или человек просит живого специалиста — один раз пишет текст передачи и замолкает в этом чате.</p>
-      <label class="row sw"><span><b>Включить автоответчик</b><small id="aiMainNote">Выключен: никто не получает ответов от ИИ.</small></span><input type="checkbox" id="aiOn"><i></i></label>
-      <div class="ai-dep" id="aiDep">
-        <h3 class="net-sub">Аккаунты</h3>
-        <div id="aiAccounts"></div>
-        <p class="hint" id="aiAccHint"></p>
-
-        <h3 class="net-sub">Сервис ИИ</h3>
-        <div class="ai-pad">
-          <div class="net-kinds" role="radiogroup" aria-label="Сервис ИИ" id="aiKinds">
-            <label class="net-kind"><input type="radio" name="aiProv" value="gemini"><span>Gemini</span></label>
-            <label class="net-kind"><input type="radio" name="aiProv" value="openai"><span>OpenAI-совместимый</span></label>
-            <label class="net-kind"><input type="radio" name="aiProv" value="anthropic"><span>Anthropic (Claude)</span></label>
-          </div>
-          <label class="ai-field" id="aiBaseRow"><span>Адрес сервера</span><input type="text" class="net-field" id="aiBase" spellcheck="false" autocomplete="off" placeholder="https://api.openai.com/v1"></label>
-          <div class="ai-two">
-            <label class="ai-field"><span>Ключ API</span><input type="password" class="net-field ai-plain" id="aiKey" spellcheck="false" autocomplete="off"></label>
-            <label class="ai-field"><span>Модель</span><input type="text" class="net-field" id="aiModel" spellcheck="false" autocomplete="off"></label>
-          </div>
-          <div class="net-line">
-            <button class="btn ghost ripple" id="aiTest">Проверить</button>
-            <span class="net-hint ai-test" id="aiTestOut" aria-live="polite"></span>
-          </div>
-        </div>
-
-        <h3 class="net-sub">Что и как отвечать</h3>
-        <div class="ai-pad">
-          <label class="ai-field"><span>Персона и инструкции</span><textarea id="aiPersona" rows="3" placeholder="Ты Анна, помощник магазина «Сад и дом». Отвечай дружелюбно, на «вы». Предлагай оформить заказ на сайте."></textarea></label>
-          <label class="ai-field"><span>База знаний</span><textarea id="aiKnow" rows="6" placeholder="Часы работы: пн–сб 9:00–20:00.&#10;Доставка по городу — 300 ₽, бесплатно от 5000 ₽.&#10;Адрес: ул. Садовая, 12."></textarea></label>
-          <label class="ai-field"><span>Текст при передаче человеку</span><input type="text" class="net-field ai-plain" id="aiHandoff" maxlength="500"></label>
-        </div>
-        <label class="row sel"><span><b>Пауза перед ответом</b><small>Ждёт, не допишет ли человек ещё сообщение.</small></span><select id="aiPause">
-          <option value="0">сразу</option><option value="1">1 с</option><option value="2">2 с</option><option value="4">4 с</option><option value="8">8 с</option></select></label>
-        <label class="row sel"><span><b>Ответов в сутки на аккаунт</b><small>Дальше бот молчит до следующих суток.</small></span><input type="number" class="ai-num" id="aiLimit" min="1" max="1000"></label>
-        <p class="hint" id="aiRules"></p>
-      </div>
-    </section>
-
-    <section class="card" style="--i:1" id="aiLog" hidden>
-      <h2 data-icon="list">Журнал автоответчика</h2>
-      <div id="aiChats"></div>
-      <div id="aiJournal" role="list" aria-label="Действия автоответчика"></div>
-      <p class="empty" id="aiJournalNone">Пока пусто: здесь появятся ответы бота, передачи человеку и паузы.</p>
-      <button class="row link ripple" id="aiMore" hidden><span class="ic" data-icon="list"></span>Показать весь журнал</button>
-      <button class="row link ripple" id="aiClear" hidden><span class="ic" data-icon="trash"></span>Очистить журнал</button>
+    <section class="card" style="--i:1" id="aiLink">
+      <button class="row ai-go ripple" id="aiGo"><span class="ai-go-ic" data-icon="bot"></span><span><b>ИИ-автоответчик</b><small id="aiGoNote">Выключен</small></span><span class="ai-go-open">Открыть</span></button>
     </section>
 
     <section class="card" style="--i:1" id="net">
@@ -161,6 +121,80 @@
         <h2 data-icon="download">Ход рассылки</h2>
         <div class="bc-table" id="bcTable"></div>
       </section>
+    </div>
+
+    <div class="aim" id="aimod">
+      <div class="ai-pane" id="aiPaneSettings" role="tabpanel" aria-labelledby="aiTabSettings">
+        <section class="card" style="--i:0">
+          <p class="hint ai-lead">Отвечает людям, которые сами написали вам в личный чат Max, — по вашей базе знаний, через выбранный сервис ИИ. Группы и каналы не трогает, первым никому не пишет. На вопрос «вы бот?» честно отвечает, что он ИИ-ассистент. Если не знает ответа или человек просит живого специалиста — один раз пишет текст передачи и замолкает в этом чате.</p>
+          <label class="row sw"><span><b>Включить автоответчик</b><small id="aiMainNote">Выключен: никто не получает ответов от ИИ.</small></span><input type="checkbox" id="aiOn"><i></i></label>
+          <div class="ai-dep" id="aiDep">
+            <h3 class="net-sub">Аккаунты</h3>
+            <div id="aiAccounts"></div>
+            <p class="hint" id="aiAccHint"></p>
+          </div>
+        </section>
+
+        <section class="card" style="--i:1">
+          <h2 data-icon="power">Сервис ИИ</h2>
+          <div class="ai-pad">
+            <div class="net-kinds" role="radiogroup" aria-label="Сервис ИИ" id="aiKinds">
+              <label class="net-kind"><input type="radio" name="aiProv" value="gemini"><span>Gemini</span></label>
+              <label class="net-kind"><input type="radio" name="aiProv" value="openai"><span>OpenAI-совместимый</span></label>
+              <label class="net-kind"><input type="radio" name="aiProv" value="anthropic"><span>Anthropic (Claude)</span></label>
+            </div>
+            <label class="ai-field" id="aiBaseRow"><span>Адрес сервера</span><input type="text" class="net-field" id="aiBase" spellcheck="false" autocomplete="off" placeholder="https://api.openai.com/v1"></label>
+            <div class="ai-two">
+              <label class="ai-field"><span>Ключ API</span><input type="password" class="net-field ai-plain" id="aiKey" spellcheck="false" autocomplete="off"></label>
+              <label class="ai-field"><span>Модель</span><input type="text" class="net-field" id="aiModel" spellcheck="false" autocomplete="off"></label>
+            </div>
+            <div class="net-line">
+              <button class="btn ghost ripple" id="aiTest">Проверить</button>
+              <span class="net-hint ai-test" id="aiTestOut" aria-live="polite"></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" style="--i:2">
+          <h2 data-icon="doc">Что и как отвечать</h2>
+          <div class="ai-pad">
+            <label class="ai-field"><span>Персона и инструкции</span><textarea id="aiPersona" rows="3" placeholder="Ты Анна, помощник магазина «Сад и дом». Отвечай дружелюбно, на «вы». Предлагай оформить заказ на сайте."></textarea></label>
+            <label class="ai-field"><span>База знаний</span><textarea id="aiKnow" rows="6" placeholder="Часы работы: пн–сб 9:00–20:00.&#10;Доставка по городу — 300 ₽, бесплатно от 5000 ₽.&#10;Адрес: ул. Садовая, 12."></textarea></label>
+            <label class="ai-field"><span>Текст при передаче человеку</span><input type="text" class="net-field ai-plain" id="aiHandoff" maxlength="500"></label>
+          </div>
+        </section>
+
+        <section class="card" style="--i:3">
+          <h2 data-icon="shield">Пауза и лимит</h2>
+          <label class="row sel"><span><b>Пауза перед ответом</b><small>Ждёт, не допишет ли человек ещё сообщение.</small></span><select id="aiPause">
+            <option value="0">сразу</option><option value="1">1 с</option><option value="2">2 с</option><option value="4">4 с</option><option value="8">8 с</option></select></label>
+          <label class="row sel"><span><b>Ответов в сутки на аккаунт</b><small>Дальше бот молчит до следующих суток.</small></span><input type="number" class="ai-num" id="aiLimit" min="1" max="1000"></label>
+          <p class="hint" id="aiRules"></p>
+        </section>
+      </div>
+
+      <div class="ai-pane" id="aiPaneChats" role="tabpanel" aria-labelledby="aiTabChats" hidden>
+        <section class="card" style="--i:0">
+          <h2 data-icon="pause">Бот молчит</h2>
+          <p class="hint">Чаты, переданные человеку, остановленные вами и на паузе после вашего ответа. Бот снова отвечает в чате, когда вы его вернёте или пауза закончится.</p>
+          <div id="aiChats" role="list" aria-label="Чаты, где бот молчит"></div>
+          <p class="empty" id="aiChatsNone">Таких чатов нет.</p>
+        </section>
+        <section class="card" style="--i:1">
+          <h2 data-icon="bot">Бот отвечает</h2>
+          <p class="hint">Чаты, где бот отвечал за последние сутки. «Не отвечать» — бот замолкает в этом чате, пока вы его не вернёте.</p>
+          <div id="aiAnswering" role="list" aria-label="Чаты, где отвечает бот"></div>
+          <p class="empty" id="aiAnsweringNone">За сутки бот никому не отвечал.</p>
+        </section>
+      </div>
+
+      <div class="ai-pane" id="aiPaneJournal" role="tabpanel" aria-labelledby="aiTabJournal" hidden>
+        <section class="card" style="--i:0">
+          <div id="aiJournal" role="list" aria-label="Действия автоответчика"></div>
+          <p class="empty" id="aiJournalNone">Пока пусто: здесь появятся ответы бота, передачи человеку и паузы.</p>
+          <button class="row link ripple" id="aiClear" hidden><span class="ic" data-icon="trash"></span>Очистить журнал</button>
+        </section>
+      </div>
     </div>
 
     <section class="card" style="--i:2">

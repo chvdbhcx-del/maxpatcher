@@ -414,17 +414,6 @@
   });
   q('#bcDropPending').addEventListener('click', () => invoke('bc_clear', { pendingOnly: true }).catch(fail));
 
-  // The rail's «Рассылка» opens this page with only the broadcast; the gear — the settings without it.
-  function mode(st) {
-    const only = !!(st && st.panel_open && st.panel_broadcast);
-    if (document.body.classList.contains('only-bc') === only) return;
-    document.body.classList.toggle('only-bc', only);
-    q('.head h1').textContent = only ? 'Рассылка по базе' : 'Настройки';
-    document.title = (only ? 'Рассылка по базе' : 'Настройки') + ' — Hivo Max';
-    q('#page').scrollTop = 0;
-  }
-  listen('state', (e) => mode(e.payload));
-  invoke('state_get').then(mode).catch(() => {});
   listen('broadcast', (e) => { bc = e.payload; renderAll(); });
   // account names / list changed
   listen('state', () => { if (bc) { renderAccounts(); renderTable(); } });

@@ -8,6 +8,7 @@ const pill = document.getElementById('pill');
 const upd = document.getElementById('update');
 const settingsBtn = document.getElementById('settings');
 const bcastBtn = document.getElementById('bcast');
+const aiBtn = document.getElementById('aiBtn');
 let snap = { accounts: [], active: null, panel_open: false };
 let dragId = null;
 let pendingReveal = null; // id of a tile moved with Alt+↑/↓: scroll it into view on the next render
@@ -16,6 +17,7 @@ document.querySelector('#add .f-icon').innerHTML = hvIcon('plus');
 upd.querySelector('.f-icon').innerHTML = hvIcon('up');
 settingsBtn.querySelector('.f-icon').innerHTML = hvIcon('gear');
 bcastBtn.querySelector('.f-icon').innerHTML = hvIcon('send');
+aiBtn.querySelector('.f-icon').innerHTML = hvIcon('bot');
 document.querySelectorAll('.ripple').forEach(hvRipple);
 
 function fmtTime(sec) {
@@ -151,8 +153,9 @@ function render() {
   const tiles = tilesNow();
   const cur = tiles.find((t) => t === document.activeElement) || tiles.find((t) => t.dataset.id === snap.active) || tiles[0];
   tiles.forEach((t) => { t.tabIndex = t === cur ? 0 : -1; });
-  const inSettings = snap.panel_open && !snap.panel_broadcast;
+  const inSettings = snap.panel_open && !snap.panel_broadcast && !snap.panel_ai;
   const inBcast = snap.panel_open && !!snap.panel_broadcast;
+  const inAi = snap.panel_open && !!snap.panel_ai;
   settingsBtn.classList.toggle('active', inSettings);
   settingsBtn.setAttribute('aria-pressed', String(inSettings));
   bcastBtn.classList.toggle('active', inBcast);
@@ -160,6 +163,14 @@ function render() {
   bcastBtn.classList.toggle('live', !!snap.broadcasting);
   bcastBtn.title = snap.broadcasting ? 'Рассылка по базе — идёт отправка' : 'Рассылка по базе';
   bcastBtn.setAttribute('aria-label', bcastBtn.title);
+  // «ИИ-ответы»: a small dot — green while the bot answers somewhere, grey when all its accounts are paused
+  aiBtn.classList.toggle('active', inAi);
+  aiBtn.setAttribute('aria-pressed', String(inAi));
+  const bots = snap.accounts.filter((a) => a.ai);
+  const aiState = !bots.length ? 'off' : bots.some((a) => !a.ai.paused) ? 'on' : 'paused';
+  aiBtn.dataset.state = aiState;
+  aiBtn.title = { off: 'ИИ-автоответчик — выключен', on: `ИИ-автоответчик — отвечает (${bots.filter((a) => !a.ai.paused).length})`, paused: 'ИИ-автоответчик — на паузе' }[aiState];
+  aiBtn.setAttribute('aria-label', aiBtn.title);
   settingsBtn.setAttribute('aria-disabled', String(snap.panel_open && !snap.accounts.length));
   document.getElementById('add').classList.toggle('cta', !snap.accounts.length);
   const u = snap.update;
@@ -246,7 +257,7 @@ document.getElementById('add').addEventListener('click', () => say('add'));
 settingsBtn.addEventListener('click', () => {
   // with no accounts the settings panel is the empty screen: closing it would leave a blank pane
   if (snap.panel_open && !snap.accounts.length) return;
-  invoke(snap.panel_open && !snap.panel_broadcast ? 'panel_close' : 'panel_open', {});
+  invoke(snap.panel_open && !snap.panel_broadcast && !snap.panel_ai ? 'panel_close' : 'panel_open', {});
 });
 bcastBtn.addEventListener('click', () => {
   if (snap.panel_open && snap.panel_broadcast) {
@@ -255,6 +266,14 @@ bcastBtn.addEventListener('click', () => {
     return;
   }
   invoke('broadcast_open');
+});
+aiBtn.addEventListener('click', () => {
+  if (snap.panel_open && snap.panel_ai) {
+    if (snap.accounts.length) invoke('panel_close');
+    else invoke('panel_open', {});
+    return;
+  }
+  invoke('ai_open');
 });
 // The download state is shared with the settings page through the 'install-busy' event,
 // so both controls agree and the update cannot be started twice.

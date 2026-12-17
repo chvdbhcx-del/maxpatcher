@@ -1,4 +1,5 @@
-// Settings → «ИИ-автоответчик» and its journal (src/autoreply.rs, src/ai.rs).
+// The «ИИ-ответы» module (the rail button → this panel page in AI mode): tabs «Настройки», «Чаты»,
+// «Журнал» (src/autoreply.rs, src/ai.rs), and the one-line link to it in the settings.
 // The page never gets the API key back: only whether one is saved.
 (() => {
   let v = null;      // autoreply::View
@@ -71,6 +72,39 @@
     try { out.textContent = await invoke('ai_test'); out.classList.add('good'); } catch (e) { out.textContent = String(e); out.classList.add('bad'); }
     b.removeAttribute('aria-busy'); b.removeAttribute('aria-disabled'); b.textContent = 'Проверить';
   });
+  // ---------- tabs (in the header while the page shows this module) ----------
+  const TABS = ['Settings', 'Chats', 'Journal'];
+  let tab = 'Settings';
+  function showTab(t, focus) {
+    tab = t;
+    for (const x of TABS) {
+      const b = $('#aiTab' + x);
+      b.setAttribute('aria-selected', String(x === t));
+      b.tabIndex = x === t ? 0 : -1;
+      $('#aiPane' + x).hidden = x !== t;
+    }
+    if (focus) $('#aiTab' + t).focus();
+    $('#page').scrollTop = 0;
+  }
+  TABS.forEach((x, i) => {
+    const b = $('#aiTab' + x);
+    b.addEventListener('click', () => showTab(x));
+    b.addEventListener('keydown', (e) => {
+      const d = { ArrowRight: 1, ArrowLeft: -1, Home: -i, End: TABS.length - 1 - i }[e.key];
+      if (d === undefined) return;
+      e.preventDefault();
+      showTab(TABS[(i + d + TABS.length) % TABS.length], true);
+    });
+  });
+  // every time the module is opened from the rail it starts on «Настройки»
+  let wasAi = false;
+  listen('state', (e) => {
+    const ai = !!(e.payload.panel_open && e.payload.panel_ai);
+    if (ai && !wasAi) showTab('Settings');
+    wasAi = ai;
+  });
+  $('#aiGo').addEventListener('click', () => invoke('ai_open').catch((e) => toast(String(e), { error: true })));
+
   $('#aiClear').addEventListener('click', async () => {
     if (await hvDialog({ title: 'Очистить журнал автоответчика?', text: 'Записи пропадут, настройки и паузы чатов останутся.', ok: 'Очистить' })) invoke('ai_journal_clear');
   });
@@ -158,38 +192,54 @@
     set('#aiPause', String(c.pause_s));
     set('#aiLimit', String(c.daily_limit));
     $('#aiKey').placeholder = v.has_key ? 'Сохранён · новый заменит его' : c.provider === 'gemini' ? 'AIza… (aistudio.google.com)' : c.provider === 'anthropic' ? 'sk-ant-…' : 'не нужен для локального сервера';
-    const dep = $('#aiDep');
-    dep.classList.toggle('off', !c.enabled);
+    document.querySelectorAll('.ai-dep').forEach((el) => el.classList.toggle('off', !c.enabled));
     const n = v.accounts.filter((a) => a.on).length;
     $('#aiMainNote').textContent = !c.enabled ? 'Выключен: никто не получает ответов от ИИ.'
       : !v.has_key && c.provider !== 'openai' ? 'Включён, но нет ключа API: бот молчит.'
         : n ? `Включён в аккаунтах: ${n}.` : 'Включён, но ни один аккаунт не выбран.';
+    const paused = v.accounts.filter((a) => a.on && a.paused).length;
+    $('#aiGoNote').textContent = $('#aiMainNote').textContent.replace(/[.:]$/, '') + (c.enabled && paused ? ` · на паузе: ${paused}` : '');
     $('#aiRules').textContent = `Всегда: отвечает только на новые входящие в личных чатах; если вы сами написали в чат — молчит там ${v.operator_pause_min} мин; ответ ИИ ждёт не дольше 45 с; при ошибке ИИ или предупреждении Max об ограничении ничего не отправляет и ставит аккаунт на паузу. Ключ хранится только на этом компьютере.`;
   }
 
+  // the bot's last reply in a chat, from the journal (for «Бот отвечает»)
+  const lastReply = (c) => v.journal.find((e) => e.account === c.account && e.chat === c.name && e.result === 'sent');
+
+  function chatRow(c, quiet) {
+    const x = acc(c.account);
+    const row = document.createElement('div');
+    row.className = 'ai-chat';
+    row.setAttribute('role', 'listitem');
+    let why;
+    if (quiet) why = c.stopped || `пауза до ${hm(c.paused_until)}${c.reason ? ' · ' + c.reason : ''}`;
+    else { const r = lastReply(c); why = `ответил в ${hm(c.replied_at)}${r ? ' · ' + r.text : ''}`; }
+    row.innerHTML = `<span class="av" aria-hidden="true" style="--c:${x ? x.color : '#888'}"></span><span class="ai-mid"><span class="nm"></span><small></small></span><button class="btn ghost ripple"></button>`;
+    row.querySelector('.av').textContent = hvInitials(c.name || '?');
+    row.querySelector('.nm').textContent = c.name || 'Чат';
+    row.querySelector('small').textContent = (x ? x.name + ' · ' : '') + why;
+    const b = row.querySelector('button');
+    b.textContent = quiet ? 'Вернуть боту' : 'Не отвечать';
+    b.setAttribute('aria-label', `${b.textContent}: ${c.name || 'чат'}`);
+    hvRipple(b);
+    b.addEventListener('click', () => invoke('ai_chat', { account: c.account, key: c.key, action: quiet ? 'resume' : 'stop' }).catch((e) => toast(String(e), { error: true })));
+    return row;
+  }
+
+  function paintChats() {
+    const fill = (box, list, quiet) => { box.replaceChildren(...list.map((c) => chatRow(c, quiet))); };
+    const answering = v.answering || [];
+    fill($('#aiChats'), v.chats, true);
+    fill($('#aiAnswering'), answering, false);
+    $('#aiChatsNone').hidden = v.chats.length > 0;
+    $('#aiAnsweringNone').hidden = answering.length > 0;
+    const n = $('#aiChatsN');
+    n.hidden = !v.chats.length;
+    n.textContent = v.chats.length;
+    $('#aiTabChats').setAttribute('aria-label', v.chats.length ? `Чаты, бот молчит в ${v.chats.length}` : 'Чаты');
+  }
+
   function paintLog() {
-    const card = $('#aiLog');
-    card.hidden = !v.config.enabled && !v.journal.length && !v.chats.length;
-    // chats the bot keeps quiet in
-    const chats = $('#aiChats');
-    chats.innerHTML = '';
-    if (v.chats.length) {
-      chats.insertAdjacentHTML('beforeend', '<h3 class="net-sub">Бот молчит в этих чатах</h3>');
-      for (const c of v.chats) {
-        const x = acc(c.account);
-        const row = document.createElement('div');
-        row.className = 'ai-chat';
-        const why = c.stopped || `пауза до ${hm(c.paused_until)}${c.reason ? ' · ' + c.reason : ''}`;
-        row.innerHTML = `<i class="ai-dot" style="--c:${x ? x.color : '#888'}"></i><span class="ai-mid"><span class="nm">${esc(c.name || 'Чат')}</span><small>${esc((x ? x.name + ' · ' : '') + why)}</small></span><button class="btn ghost ripple">Вернуть боту</button>`;
-        hvRipple(row.querySelector('button'));
-        row.querySelector('button').addEventListener('click', () => invoke('ai_chat', { account: c.account, key: c.key, action: 'resume' }));
-        chats.append(row);
-      }
-      chats.insertAdjacentHTML('beforeend', '<h3 class="net-sub">Журнал</h3>');
-    }
-    const box = $('#aiJournal');
-    const list = v.journal.slice(0, showAll ? 80 : 8);
-    box.innerHTML = list.map((e) => {
+    $('#aiJournal').innerHTML = v.journal.map((e) => {
       const x = acc(e.account);
       const [label, cls] = RESULT[e.result] || [e.result, 'mute'];
       const who = [x ? x.name : '', e.chat].filter(Boolean).map(esc).join(' · ');
@@ -199,18 +249,13 @@
     }).join('');
     $('#aiJournalNone').hidden = v.journal.length > 0;
     $('#aiClear').hidden = !v.journal.length;
-    const more = $('#aiMore');
-    more.hidden = v.journal.length <= 8;
-    more.lastChild.textContent = showAll ? 'Свернуть журнал' : `Показать весь журнал (${v.journal.length})`;
   }
-
-  let showAll = false;
-  $('#aiMore').addEventListener('click', () => { showAll = !showAll; paintLog(); });
 
   function paint() {
     if (!v || !snapA) return;
     paintForm();
     paintAccounts();
+    paintChats();
     paintLog();
   }
 

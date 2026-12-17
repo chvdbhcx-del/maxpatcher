@@ -1,5 +1,36 @@
-/* Settings → «ИИ-автоответчик» and its journal (autoreply.js). Flat rows like «Прокси и WireGuard»:
-   no outlines or coloured edges, state shown by a dot and secondary text. */
+/* The «ИИ-ответы» module (autoreply.js): the same panel page as the settings, shown alone like
+   «Рассылка по базе». Flat rows like «Прокси и WireGuard»: no outlines or coloured edges, state
+   shown by a dot and secondary text. */
+body:not(.only-ai) #aimod, body:not(.only-ai) .ai-tabs { display: none; }
+body.only-ai .page > :not(#aimod) { display: none; }
+.ai-lead { margin-top: 0.75rem; }
+
+/* tabs in the header: a quiet segmented control, the chosen one on a soft fill */
+.ai-tabs { flex: none; display: flex; gap: 0.125rem; padding: 0.1875rem; border-radius: 0.75rem; background: var(--color-background-secondary); }
+.ai-tab { display: flex; align-items: center; gap: 0.375rem; height: 2rem; padding: 0 0.875rem; border-radius: 0.5625rem; font-size: 0.875rem; font-weight: 500;
+  color: var(--color-text-secondary); transition: background var(--duration-state), color var(--duration-state), box-shadow var(--duration-state); }
+.ai-tab:hover { color: var(--color-text); }
+.ai-tab[aria-selected="true"] { color: var(--color-text); background: var(--color-background); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.ai-tab i { font-style: normal; font-size: 0.75rem; font-weight: 600; min-width: 1.125rem; padding: 0 0.3125rem; line-height: 1.125rem; border-radius: 0.5625rem; text-align: center;
+  color: var(--color-text-secondary); background: color-mix(in srgb, var(--color-text-secondary) 16%, transparent); }
+.ai-tab:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+@media (prefers-color-scheme: dark) { .ai-tab[aria-selected="true"] { background: #2a2b31; box-shadow: none; } }
+@media (max-width: 640px) {
+  body.only-ai .head { gap: 0.5rem; }
+  body.only-ai .head h1 { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .ai-tab { padding: 0 0.625rem; }
+}
+@media (max-width: 520px) { body.only-ai .head h1 { display: none; } body.only-ai .head .ai-tabs { margin-right: auto; } }
+
+/* the one line left in the settings */
+#aiLink { padding: 0.25rem 0; }
+.ai-go { gap: 0.875rem; cursor: pointer; text-align: left; }
+.row.ai-go > span.ai-go-ic, .row.ai-go > span.ai-go-open { flex: none; }
+.ai-go:hover { background: var(--color-background-secondary); }
+.ai-go-ic { flex: none; display: grid; place-items: center; color: var(--color-primary-text); }
+.ai-go-ic .icon { width: 1.25rem; height: 1.25rem; }
+.ai-go-open { flex: none; font-size: 0.875rem; font-weight: 500; color: var(--color-primary-text); }
+
 .ai-dep { transition: opacity var(--duration-slide) var(--ease-standard); }
 .ai-dep.off { opacity: 0.45; }
 .ai-pad { padding: 0.25rem 1.5rem 0.5rem; display: flex; flex-direction: column; gap: 0.625rem; }
@@ -42,8 +73,11 @@
 .ai-sw { flex: none; display: flex; align-items: center; padding: 0.5rem 0; cursor: pointer; }
 .ai-sw input:focus-visible + i::after { box-shadow: 0 0 0 3px var(--color-primary-tint), 0 0 0 1.5px var(--color-focus); }
 
-/* journal */
-.ai-chat { display: flex; align-items: center; gap: 0.75rem; padding: 0.375rem 1.5rem; }
+/* chats */
+.ai-chat { display: flex; align-items: center; gap: 0.875rem; min-height: 3.25rem; padding: 0.25rem 1.5rem; }
+.ai-chat .av { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; color: #fff; font-weight: 600; font-size: 0.75rem;
+  background: linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.08)), var(--c); }
+.ai-chat small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ai-chat .btn { flex: none; white-space: nowrap; padding: 0.375rem 0.75rem; font-size: 0.8125rem; }
 .ai-dot { flex: none; width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--c); }
 .ai-log { display: flex; align-items: flex-start; gap: 0.625rem; padding: 0.375rem 1.5rem; font-size: 0.8125rem; line-height: 1.35; }

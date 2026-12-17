@@ -27,7 +27,7 @@
       accounts[4].net = accounts[4].net_now = D;
     }
     // the AI auto-reply: on in «Работа» and «Магазин» (paused after an AI error), off elsewhere
-    if (/\bai\b|-ai/.test(scen) && !/aioff/.test(scen)) {
+    if (/\bai\b|-ai|aipage/.test(scen) && !/aioff/.test(scen)) {
       accounts[0].ai = { paused: false, note: 'следит за новыми сообщениями' };
       accounts[2].ai = { paused: true, note: 'на паузе: Ошибка ИИ: HTTP 429: слишком много запросов или закончилась квота' };
       accounts[2].asleep = false; accounts[2].checked_at = 0;
@@ -41,7 +41,7 @@
       scen,
       listeners: [],
       state: {
-        accounts, active: accounts[0]?.id ?? null, panel_open: /settings|bcpage/.test(scen), panel_broadcast: /bcpage/.test(scen), broadcasting: /bcpage/.test(scen) && !/bcempty|bcdraft|bcpaused|bctrial/.test(scen),
+        accounts, active: accounts[0]?.id ?? null, panel_open: /settings|bcpage|aipage/.test(scen), panel_broadcast: /bcpage/.test(scen), panel_ai: /aipage/.test(scen), broadcasting: /bcpage/.test(scen) && !/bcempty|bcdraft|bcpaused|bctrial/.test(scen),
         app_net: appNet, calls_direct_now: false,
         update: /update/.test(scen) ? { version: '0.1.4', build: 42 } : null,
         version: '0.1.3', build: 17,
@@ -66,9 +66,10 @@
       const s = H().state;
       if (intent && s.panel_open) setTimeout(() => H().emit('intent', { intent, solo: false }), 0);
       else if (intent) H().intent = 'solo:' + intent;
-      s.panel_open = true; s.panel_broadcast = false;
+      s.panel_open = true; s.panel_broadcast = false; s.panel_ai = false;
     },
-    broadcast_open: () => { H().state.panel_open = true; H().state.panel_broadcast = true; },
+    broadcast_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: true, panel_ai: false }); },
+    ai_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: false, panel_ai: true }); },
     panel_close: () => { H().state.panel_open = false; },
     account_update: ({ id, patch }) => { Object.assign(H().state.accounts.find((x) => x.id === id), patch); },
     net_set: ({ id, net }) => { const s = H().state; const v = !net ? null : net.kind === 'direct' ? { kind: 'direct', label: '', login: false } : net.kind === 'proxy' ? { kind: 'proxy', label: 'socks5://198.51.100.20:1080', login: true } : { kind: 'wg', label: '198.51.100.20:51820', login: false }; if (id == null) { s.app_net = v || { kind: 'direct', label: '', login: false }; s.accounts.forEach((a) => { if (!a.net) a.net_now = s.app_net; }); } else { const a = s.accounts.find((x) => x.id === id); a.net = v; a.net_now = v || s.app_net; } },
@@ -125,7 +126,7 @@
     ai_set: ({ config, key }) => { const a = H().ai; a.config = { ...config, accounts: a.config.accounts }; if (key) a.has_key = true; if (key === '') a.has_key = false; aiSync(); return structuredClone(a); },
     ai_account: ({ id, on }) => { const a = H().ai; a.config.accounts = on ? [...new Set([...a.config.accounts, id])] : a.config.accounts.filter((x) => x !== id); aiSync(); },
     ai_pause: ({ id, paused }) => { const r = H().ai.accounts.find((x) => x.id === id); r.paused = paused ? 'поставлено вами' : null; aiSync(); },
-    ai_chat: ({ key }) => { H().ai.chats = H().ai.chats.filter((c) => c.key !== key); aiSync(); },
+    ai_chat: ({ key, action }) => { const a = H().ai; const c = [...a.chats, ...a.answering].find((x) => x.key === key); a.chats = a.chats.filter((x) => x.key !== key); a.answering = a.answering.filter((x) => x.key !== key); if (c && action === 'stop') a.chats.push({ ...c, stopped: 'остановлено вами' }); if (c && action === 'resume' && c.replied_at) a.answering.unshift({ ...c, stopped: null, paused_until: 0, reason: '' }); aiSync(); },
     ai_journal_clear: () => { H().ai.journal = []; aiSync(); },
     ai_test: () => new Promise((ok, no) => setTimeout(() => (/aifail/.test(H().scen) ? no('HTTP 401: ключ API не подошёл или нет доступа (API key not valid. Please pass a valid API key.)') : ok('Работает: ответ за 1,8 с. «Здравствуйте! Я виртуальный ассистент магазина «Сад и дом». Чем могу помочь?»')), 500)),
     update_install: () => (H().fail ? Promise.reject('не удалось проверить подпись пакета обновления (ошибка сети: соединение сброшено)') : new Promise(() => {})), // download in progress: never resolves in the preview
@@ -165,7 +166,7 @@
 })();
 
 function aiDemo(scen, now) {
-  const on = /\bai\b|-ai/.test(scen) && !/aioff/.test(scen);
+  const on = /\bai\b|-ai|aipage/.test(scen) && !/aioff/.test(scen);
   const ids = ['a1', 'a2', 'a3', 'a4', 'a5'];
   const status = { a1: 'следит за новыми сообщениями', a3: '' };
   const t = (min) => now - min * 60;
@@ -179,8 +180,13 @@ function aiDemo(scen, now) {
     has_key: on, idle_min: 2, operator_pause_min: 60,
     accounts: ids.map((id) => ({ id, on: on && (id === 'a1' || id === 'a3'), paused: on && id === 'a3' ? 'Ошибка ИИ: HTTP 429: слишком много запросов или закончилась квота' : null, status: status[id] || '', sent_day: { a1: 23, a3: 41 }[id] || 0 })),
     chats: on ? [
-      { account: 'a1', key: 'k1', name: 'Олег Р.', stopped: 'передан человеку: просит вернуть деньги за заказ', paused_until: 0, reason: '' },
-      { account: 'a1', key: 'k2', name: 'Марина Л.', stopped: null, paused_until: t(-42), reason: 'вы написали в чат сами' },
+      { account: 'a1', key: 'k1', name: 'Олег Р.', stopped: 'передан человеку: просит вернуть деньги за заказ', paused_until: 0, reason: '', replied_at: t(11) },
+      { account: 'a1', key: 'k2', name: 'Марина Л.', stopped: null, paused_until: t(-42), reason: 'вы написали в чат сами', replied_at: t(40) },
+    ] : [],
+    answering: on ? [
+      { account: 'a1', key: 'k3', name: 'Ирина Соколова', stopped: null, paused_until: 0, reason: '', replied_at: t(3) },
+      { account: 'a3', key: 'k4', name: 'Пётр Волков', stopped: null, paused_until: 0, reason: '', replied_at: t(34) },
+      { account: 'a1', key: 'k5', name: 'Анна', stopped: null, paused_until: 0, reason: '', replied_at: t(52) },
     ] : [],
     journal: on ? [
       { at: t(3), account: 'a1', chat: 'Ирина Соколова', text: 'Здравствуйте! Доставка по городу — 300 ₽, а от 5000 ₽ бесплатно. Оформить заказ можно на sad.example.ru', result: 'sent', note: '' },

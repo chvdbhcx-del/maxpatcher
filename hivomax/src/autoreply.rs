@@ -142,6 +142,21 @@ pub struct ChatRec {
     pub last_in: u64,
     /// When the bot last read this chat; 0 = never.
     pub seen_at: u64,
+    /// When the bot last sent a reply here; 0 = never.
+    pub replied_at: u64,
+}
+
+/// How long a chat the bot answered stays under «Чаты → бот отвечает».
+pub const ANSWERING_SECS: u64 = 24 * 3600;
+
+/// The bot is quiet in this chat now (handed to a person, stopped by you, or paused).
+pub fn is_quiet(rec: &ChatRec, now: u64) -> bool {
+    rec.stopped.is_some() || rec.paused_until > now
+}
+
+/// A private chat the bot replied in lately and still answers.
+pub fn is_answering(rec: &ChatRec, now: u64) -> bool {
+    !rec.group && !is_quiet(rec, now) && rec.replied_at > 0 && rec.replied_at + ANSWERING_SECS > now
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -524,6 +539,7 @@ pub struct ChatView {
     stopped: Option<String>,
     paused_until: u64,
     reason: String,
+    replied_at: u64,
 }
 
 #[derive(Clone, Serialize)]
@@ -531,7 +547,10 @@ pub struct View {
     config: Config,
     has_key: bool,
     accounts: Vec<AccountView>,
+    /// Chats the bot keeps quiet in (handed off, stopped, paused).
     chats: Vec<ChatView>,
+    /// Chats the bot answered in the last 24 h and still answers, newest first.
+    answering: Vec<ChatView>,
     journal: Vec<Entry>,
     idle_min: u64,
     operator_pause_min: u64,
@@ -551,24 +570,27 @@ pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
     let book = e.book.lock().unwrap();
     let status = e.status.lock().unwrap();
     let now = now_secs();
-    let mut chats: Vec<ChatView> = book
-        .chats
-        .iter()
-        .filter(|(acc, _)| ids.contains(acc))
-        .flat_map(|(acc, m)| {
-            m.iter()
-                .filter(|(_, r)| r.stopped.is_some() || r.paused_until > now)
-                .map(|(k, r)| ChatView {
+    let pick = |keep: &dyn Fn(&ChatRec) -> bool| -> Vec<ChatView> {
+        book.chats
+            .iter()
+            .filter(|(acc, _)| ids.contains(acc))
+            .flat_map(|(acc, m)| {
+                m.iter().filter(|(_, r)| keep(r)).map(|(k, r)| ChatView {
                     account: acc.clone(),
                     key: k.clone(),
                     name: r.name.clone(),
                     stopped: r.stopped.clone(),
                     paused_until: r.paused_until,
                     reason: r.pause_reason.clone(),
+                    replied_at: r.replied_at,
                 })
-        })
-        .collect();
+            })
+            .collect()
+    };
+    let mut chats = pick(&|r| is_quiet(r, now));
     chats.sort_by(|a, b| a.name.cmp(&b.name));
+    let mut answering = pick(&|r| is_answering(r, now));
+    answering.sort_by(|a, b| b.replied_at.cmp(&a.replied_at).then(a.name.cmp(&b.name)));
     View {
         config: book.config.clone(),
         has_key: book.key.as_ref().is_some_and(|k| !k.is_empty()),
@@ -583,6 +605,7 @@ pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
             })
             .collect(),
         chats,
+        answering,
         journal: book.journal.iter().rev().take(80).cloned().collect(),
         idle_min: IDLE_MS / 60_000,
         operator_pause_min: OPERATOR_PAUSE_SECS / 60,
@@ -1176,6 +1199,7 @@ fn answer<R: Runtime>(app: &AppHandle<R>, id: &str, pick: Pick, shown: bool) {
                     .entry(key.clone())
                     .or_default();
                 rec.bot.push(bot_mark(&text));
+                rec.replied_at = now;
                 let n = rec.bot.len();
                 if n > 40 {
                     rec.bot.drain(..n - 40);
@@ -1486,5 +1510,41 @@ mod tests {
         );
         assert!(!s.contains("__JOB__"));
         assert!(s.contains(r#""mode":"open""#));
+    }
+
+    #[test]
+    fn chats_tab_split() {
+        let now = 1_000_000;
+        let answered = ChatRec {
+            replied_at: now - 600,
+            ..Default::default()
+        };
+        assert!(is_answering(&answered, now));
+        assert!(!is_quiet(&answered, now));
+        // a day later it drops off the list
+        assert!(!is_answering(&answered, now + ANSWERING_SECS));
+        // never answered, a group, handed off, paused: not «бот отвечает»
+        assert!(!is_answering(&ChatRec::default(), now));
+        let group = ChatRec {
+            group: true,
+            ..answered.clone()
+        };
+        assert!(!is_answering(&group, now));
+        let handed = ChatRec {
+            stopped: Some("передан человеку".into()),
+            ..answered.clone()
+        };
+        assert!(is_quiet(&handed, now) && !is_answering(&handed, now));
+        let paused = ChatRec {
+            paused_until: now + 60,
+            ..answered.clone()
+        };
+        assert!(is_quiet(&paused, now) && !is_answering(&paused, now));
+        // a pause that ran out: answering again
+        let over = ChatRec {
+            paused_until: now - 1,
+            ..answered
+        };
+        assert!(!is_quiet(&over, now) && is_answering(&over, now));
     }
 }
