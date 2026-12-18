@@ -83,10 +83,11 @@ class MainActivity : Activity(), AccountBar.Listener {
 
         hub.attach(this)
         hub.onChange(onChange)
-        if (hub.store.accounts.isEmpty()) hub.add()
         intent?.let(::handleIntent)
         hub.reconcile()
         render()
+        // first start: the welcome screen (in the settings page), as on the desktop, not an account made without asking
+        if (hub.store.accounts.isEmpty()) openSettings()
         askNotificationsOnce()
     }
 
@@ -331,6 +332,7 @@ class MainActivity : Activity(), AccountBar.Listener {
     private fun back() {
         when {
             fullscreen != null -> fullscreenCb?.onCustomViewHidden()
+            hub.panelOpen && hub.store.accounts.isEmpty() -> moveTaskToBack(true) // the welcome: nothing under it
             hub.panelOpen -> closeSettings()
             else -> {
                 val w = hub.store.active?.let { hub.pages[it]?.web }

@@ -336,8 +336,14 @@ function renderUpdate() {
   $('#installHint').hidden = !snap.update || snap.android.installs;
 }
 
+// the welcome screen while there are no accounts (the desktop app shows the same)
+function renderWelcome() { document.body.classList.toggle('hv-welcome', !snap.accounts.length); }
+$('#wAdd').addEventListener('click', () => call('account_add'));
+$('#wRestore').addEventListener('click', () => $('#bkFile').click());
+
 function render() {
   if (!snap) return;
+  renderWelcome();
   $('#demo').checked = !!snap.demo;
   renderAccounts();
   renderMedia();

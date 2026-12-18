@@ -199,24 +199,3 @@ details.help > :not(summary) { animation: slide-up var(--duration-slide) var(--e
 .card h2 { color: var(--color-text); }
 .card h2 .icon { color: var(--color-text-secondary); }
 
-/* ---- the family's welcome (Hivo Space's first screen): logo, name, four features, one big button ---- */
-#welcome { display: none; }
-body.hv-welcome > :not(#welcome):not(script):not(dialog):not(.toast):not(#toast) { display: none !important; }
-body.hv-welcome #welcome { display: flex; flex-direction: column; align-items: center; text-align: center; min-height: 100vh; box-sizing: border-box;
-  padding: 3rem 2rem; justify-content: center; gap: 0.5rem;
-  background: radial-gradient(ellipse 70% 55% at 50% 0%, color-mix(in srgb, var(--color-primary-fill) 16%, transparent), transparent 70%), var(--color-background-secondary); }
-#welcome .w-logo { width: 6rem; height: 6rem; border-radius: 1.5rem; box-shadow: var(--hv-elev-2); animation: w-logo 700ms var(--hv-ease-slide) both; }
-#welcome h1 { margin: 0.75rem 0 0; font-size: 2.25rem; font-weight: 900; letter-spacing: -0.01em; }
-#welcome .w-sub { margin: 0 0 1.25rem; font-size: 1.0625rem; color: var(--color-text-secondary); }
-#welcome .w-feats { display: grid; grid-template-columns: repeat(2, minmax(0, 15rem)); gap: 0.75rem; margin-bottom: 1.5rem; }
-#welcome .w-f { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; padding: 1rem; text-align: left;
-  background: var(--color-background); border-radius: var(--hv-radius-lg); box-shadow: var(--hv-elev-1); }
-#welcome .w-f b { font-size: 0.9375rem; }
-#welcome .w-f > span:last-child { font-size: 0.8125rem; line-height: 1.4; color: var(--color-text-secondary); }
-#welcome .w-ic { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin-bottom: 0.25rem; border-radius: var(--hv-radius-md);
-  color: var(--color-primary-text); background: var(--color-primary-tint); }
-#welcome .w-ic svg { width: 1.25rem; height: 1.25rem; }
-#welcome .w-add { padding: 0.875rem 2rem; font-size: 1rem; border-radius: var(--hv-radius-lg); }
-#welcome .w-note { margin: 1rem 0 0; max-width: 28rem; font-size: 0.8125rem; line-height: 1.45; color: var(--color-text-secondary); }
-@keyframes w-logo { from { opacity: 0; transform: scale(0.6) rotate(-8deg); } 60% { transform: scale(1.06); } }
-@media (max-width: 560px) { #welcome .w-feats { grid-template-columns: minmax(0, 1fr); } }
