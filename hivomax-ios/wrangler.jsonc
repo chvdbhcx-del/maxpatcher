@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hivomax",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-10-08",
+  "observability": { "enabled": true },
+  // Наши файлы (скрипты, стили, иконки) отдаёт сам Worker по адресам /_hv/a/*.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none" }
+  // Секрет: APP_PASSWORD — пароль для входа (wrangler secret put APP_PASSWORD).
+}
