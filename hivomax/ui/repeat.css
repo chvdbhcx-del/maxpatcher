@@ -1,0 +1,50 @@
+/* The «Повтор» module (repeat.js): the same panel page as the settings, shown alone like
+   «ИИ-ответы». Reuses the AI module's rows, tabs and journal styles (autoreply.css). */
+body:not(.only-rp) #rpmod, body:not(.only-rp) #rpTabs { display: none; }
+body.only-rp #rpTabs { display: flex; }
+body.only-rp .page > :not(#rpmod) { display: none; }
+@media (max-width: 640px) { body.only-rp .head { gap: 0.5rem; } body.only-rp .head h1 { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } }
+@media (max-width: 520px) { body.only-rp .head h1 { display: none; } body.only-rp .head .ai-tabs { margin-right: auto; } }
+#rpOwnBox { padding-left: 4.25rem; }
+#rpOwnBox[hidden] { display: none; }
+/* a chat waiting for its repeat: who, the message, the countdown, two actions */
+.rp-chat { display: flex; align-items: flex-start; gap: 0.875rem; min-height: 3.75rem; padding: 0.5rem 1.5rem; }
+.rp-chat .av { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; color: #fff; font-weight: 600; font-size: 0.8125rem;
+  background: linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.08)), var(--c); }
+.rp-mid { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0.1875rem; }
+.rp-top { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
+.rp-top .nm { font-size: 0.9375rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-acc { flex: none; display: inline-flex; align-items: center; gap: 0.3125rem; font-size: 0.75rem; color: var(--color-text-secondary); }
+.rp-acc::before { content: ''; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--c); }
+.rp-msg { font-size: 0.8125rem; line-height: 1.4; color: var(--color-text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rp-msg b { font-weight: 500; color: var(--color-text); }
+.rp-when { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0.125rem; min-width: 6.5rem; padding-top: 0.125rem; font-variant-numeric: tabular-nums; }
+.rp-when b { font-size: 0.875rem; font-weight: 600; color: var(--color-primary-text); }
+.rp-when small { font-size: 0.75rem; color: var(--color-text-secondary); }
+.rp-when.soon b { color: #b26a00; }
+@media (prefers-color-scheme: dark) { .rp-when.soon b { color: #f0b45a; } }
+.rp-act { display: flex; gap: 1.25rem; padding-top: 0.25rem; }
+.rp-act .ai-link.q { color: var(--color-text-secondary); }
+.rp-sep { height: 1px; margin: 0 1.5rem 0 5.125rem; background: var(--color-borders); opacity: .6; }
+@media (max-width: 640px) { .rp-when { min-width: 0; } }
+.btn.plain { color: var(--color-text-secondary); background: transparent; }
+.btn.plain:hover { color: var(--color-text); background: var(--color-background-secondary); }
+
+/* Шаблоны ответов (templates.js): a card of the settings */
+body.only-ai #tpl, body.only-bc #tpl, body.only-ai #sort, body.only-bc #sort, body.only-ai #backup, body.only-bc #backup { display: none; }
+.tpl-row { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.5rem 1.5rem; }
+.tpl-row .tpl-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
+.tpl-row b { font-weight: 500; font-size: 0.9375rem; }
+.tpl-row small { color: var(--color-text-secondary); font-size: 0.8125rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.tpl-row .ai-pp { margin-top: -0.25rem; }
+.tpl-form { padding: 0.5rem 1.5rem 0.75rem; display: flex; flex-direction: column; gap: 0.625rem; }
+
+/* Сортировка чатов (sort.js) */
+.sort-row { display: flex; align-items: center; gap: 0.25rem; padding-right: 1rem; }
+.sort-n { flex: none; width: 2.75rem; text-align: right; font-size: 0.8125rem; font-weight: 600; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.sort-row .sort-sw { flex: 1; min-width: 0; padding-left: 0.75rem; }
+.sort-row .ai-pp { font-size: 0.625rem; color: var(--color-text-secondary); }
+.sort-row .ai-pp:disabled { opacity: .3; cursor: default; }
+#sortRules.off { opacity: .5; }
+
+.bk-line { padding: 0.25rem 1.5rem 0.75rem; gap: 0.5rem; }

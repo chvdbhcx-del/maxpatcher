@@ -49,7 +49,7 @@ body { background: var(--rail-bg); color: var(--rail-fg); user-select: none; ove
   transition: opacity var(--duration-state) var(--ease-standard); }
 .folder:hover::before { opacity: 1; }
 .folder.acct.active::before { opacity: 0; }
-#settings.active::before, #bcast.active::before, #aiBtn.active::before { opacity: 1; background: var(--rail-pill); box-shadow: var(--rail-pill-shadow); }
+#settings.active::before, #inBtn.active::before, #bcast.active::before, #aiBtn.active::before, #rpBtn.active::before { opacity: 1; background: var(--rail-pill); box-shadow: var(--rail-pill-shadow); }
 .folder:focus-visible::before, .folder.acct.active:focus-visible::before { opacity: 1; box-shadow: inset 0 0 0 2px var(--rail-focus); }
 .tabs.more-below { -webkit-mask-image: linear-gradient(#000 calc(100% - 1.5rem), transparent); mask-image: linear-gradient(#000 calc(100% - 1.5rem), transparent); }
 .tabs.more-above:not(.more-below) { -webkit-mask-image: linear-gradient(transparent, #000 1.5rem); mask-image: linear-gradient(transparent, #000 1.5rem); }
@@ -158,3 +158,14 @@ body { background: var(--rail-bg); color: var(--rail-fg); user-select: none; ove
 #aiBtn[data-state="paused"] .f-icon::after { transform: scale(1); background: var(--rail-mark); }
 #aiBtn:not(.active):hover .f-icon::after { box-shadow: 0 0 0 2px var(--rail-hover); }
 #aiBtn.active .f-icon::after { box-shadow: 0 0 0 2px var(--rail-pill); }
+
+/* «Повтор» under «ИИ-ответы»: a green dot while auto-repeat is on */
+#rpBtn .f-icon { position: relative; }
+#rpBtn .f-icon::after { content: ''; position: absolute; top: 0.125rem; right: -0.125rem; width: 0.5rem; height: 0.5rem; border-radius: 50%;
+  transform: scale(0); transition: transform var(--duration-slide) var(--ease-slide); }
+#rpBtn[data-state="on"] .f-icon::after { transform: scale(1); background: #22b07d; }
+#rpBtn:not(.active):hover .f-icon::after { box-shadow: 0 0 0 2px var(--rail-hover); }
+#rpBtn.active .f-icon::after { box-shadow: 0 0 0 2px var(--rail-pill); }
+
+/* «Входящие»: the badge sits on the icon like an account's */
+#inBtn .f-icon { position: relative; }

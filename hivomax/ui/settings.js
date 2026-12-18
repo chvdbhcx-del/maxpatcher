@@ -17,14 +17,16 @@ document.querySelectorAll('.ripple').forEach(hvRipple);
 
 // The rail's «Рассылка» and «ИИ-ответы» open this page with only that module (broadcast.js,
 // autoreply.js); the gear — the settings without them.
-const MODES = { '': 'Настройки', bc: 'Рассылка по базе', ai: 'ИИ-автоответчик' };
+const MODES = { '': 'Настройки', bc: 'Рассылка по базе', ai: 'ИИ-автоответчик', rp: 'Авто-повтор', in: 'Входящие' };
 let panelMode = null;
 function applyMode(st) {
-  const m = st && st.panel_open ? (st.panel_broadcast ? 'bc' : st.panel_ai ? 'ai' : '') : panelMode ?? '';
+  const m = st && st.panel_open ? (st.panel_broadcast ? 'bc' : st.panel_ai ? 'ai' : st.panel_repeat ? 'rp' : st.panel_inbox ? 'in' : '') : panelMode ?? '';
   if (m === panelMode) return;
   panelMode = m;
   document.body.classList.toggle('only-bc', m === 'bc');
   document.body.classList.toggle('only-ai', m === 'ai');
+  document.body.classList.toggle('only-rp', m === 'rp');
+  document.body.classList.toggle('only-in', m === 'in');
   $('.head h1').textContent = MODES[m];
   document.title = MODES[m] + ' — Hivo Max';
   page.scrollTop = 0;
@@ -611,6 +613,7 @@ async function runIntent(intent, solo) {
   let stay = false;
   if (intent.startsWith('remove:')) await askRemove(intent.slice(7));
   else if (intent === 'install') stay = await installNow();
+  else if (intent === 'switch') { await window.hvSwitcher(solo); return; }
   else if (intent === 'add') { stay = true; if (window.hvOpenAdd) window.hvOpenAdd(); else window.hvAddPending = true; }
   else if (intent.startsWith('notice:') || intent.startsWith('error:')) {
     const err = intent.startsWith('error:');

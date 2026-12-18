@@ -1,0 +1,156 @@
+// Max page helpers shared by labels.js, templates.js, personal.js and repeat.js (window.__hvDom).
+//
+// web.max.ru has no module loader to borrow data from (unlike WhatsApp Web), so everything here
+// reads the screen the way autoreply.js / broadcast.js do: the chat list is found from row-sized
+// elements in the left half, the open chat from its header and its message field, messages from
+// .messageWrapper (--out / --isOut for ours, as motion.js knows them). Nothing here changes Max's
+// own nodes. Also runs on the demo page (ui/demo.html), whose list and chat use the same shapes.
+(() => {
+  if (window.top !== window || window.__hvDom) return;
+  const shown = (el) => !!el && el.isConnected && el.getClientRects().length > 0;
+  const all = (sel, root) => Array.from((root || document).querySelectorAll(sel)).filter(shown);
+  const norm = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  const lines = (el) => String((el && (el.innerText || el.textContent)) || '').split('\n').map(norm).filter(Boolean);
+  const cls = (el) => (el && typeof el.className === 'string' ? el.className : (el && el.getAttribute && el.getAttribute('class')) || '');
+  const W = () => window.innerWidth || 1200;
+  const narrow = () => W() < 700;
+  const INITIALS = /^[A-ZА-ЯЁ0-9]{1,3}$/;
+  const TIME = /^\d{1,2}:\d{2}$/;
+  const DAY = /^(вчера|сегодня|пн|вт|ср|чт|пт|сб|вс|\d{1,2}[./]\d{1,2}([./]\d{2,4})?|\d{1,2} [а-я]{3,9}\.?)$/i;
+  const COUNTER = /^\d{1,4}\+?$/;
+  const named = (ls) => ls.filter((l) => !INITIALS.test(l));
+
+  const composer = () => {
+    const list = all('[contenteditable][role=textbox], footer [contenteditable="true"], footer #input').filter((el) => !el.closest('dialog'));
+    return list[list.length - 1] || null;
+  };
+  const loggedOut = () => /Войти по QR|Войти по номеру телефона/.test(document.body ? document.body.innerText : '');
+
+  // ---- the chat list (left column)
+  const rowOk = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.left < W() * 0.5 && r.width > 140 && r.height >= 36 && r.height <= 120
+      && !el.closest('dialog, [role=menu], [role=dialog], #hv-lb, #hv-tpl, #hv-lb-list');
+  };
+  const ROWS = 'a[href], [role=listitem], [role=row], [role=option], [role=link], [role=button], button, [class*=chatListItem], [class*=ChatListItem], [class*=cell], .chat';
+  const rows = () => {
+    if (narrow() && composer()) return [];
+    const c = all(ROWS).filter(rowOk);
+    return c.filter((el) => !c.some((o) => o !== el && o.contains(el)));
+  };
+  const rowFrom = (el) => {
+    let row = null;
+    for (let x = el; x && x !== document.body; x = x.parentElement) if (rowOk(x)) row = x; else if (row) break;
+    return row;
+  };
+  const filled = (el) => { const bg = getComputedStyle(el).backgroundColor; return !!bg && bg !== 'transparent' && !/^rgba\(\d+, \d+, \d+, 0\)$/.test(bg); };
+  const counterOf = (row) => {
+    for (const el of row.querySelectorAll('span, div, i, b, em')) {
+      if (el.children.length || !shown(el)) continue;
+      const t = norm(el.textContent);
+      if (!COUNTER.test(t)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 30 || r.width > 64) continue;
+      if (filled(el) || (el.parentElement && el.parentElement !== row && filled(el.parentElement))
+        || /counter|badge|unread|cnt/i.test(cls(el) + ' ' + cls(el.parentElement))) return parseInt(t, 10);
+    }
+    return 0;
+  };
+  const hrefOf = (row) => { const a = row.matches('a[href]') ? row : row.querySelector('a[href]'); return a ? new URL(a.getAttribute('href'), location.href).href : ''; };
+  const rowInfo = (row) => {
+    const ls = named(lines(row));
+    const time = ls.find((l) => TIME.test(l) || DAY.test(l)) || '';
+    const rest = ls.filter((l) => !TIME.test(l) && !DAY.test(l) && !COUNTER.test(l));
+    const name = rest[0] || '';
+    let preview = rest.slice(1).join(' ').slice(0, 300);
+    const label = norm([row.getAttribute('aria-label'), row.title, ...Array.from(row.querySelectorAll('svg[aria-label], [aria-label] svg, svg title')).map((x) => x.getAttribute ? (x.getAttribute('aria-label') || x.textContent) : '')].join(' '));
+    const group = /групп|канал|сообществ|group|channel/i.test(label) || /^(?!вы:)[A-ZА-ЯЁ][^:]{0,28}:\s/i.test(preview) || /участник|подписчик/.test(row.dataset.sub || '');
+    const icons = Array.from(row.querySelectorAll('svg, use')).map((x) => (x.getAttribute('class') || '') + ' ' + (x.getAttribute('href') || x.getAttribute('xlink:href') || '')).join(' ');
+    const muted = /без звука|звук выключен|уведомления выключены|\bmuted\b/i.test(label) || /mute|sound-?off|bell-?off/i.test(icons);
+    // the last message is ours: «Вы: …» in the preview, or the sent / read ticks next to it
+    const youPrefix = /^(вы|you):\s*/i;
+    const mine = youPrefix.test(preview) || /check|tick|read|sent|delivered/i.test(icons) || !!row.querySelector('.tk');
+    preview = preview.replace(youPrefix, '').replace(/^✓✓?\s*/, '');
+    const pinned = /закреп|pinned/i.test(label) || /pin/i.test(icons);
+    const href = hrefOf(row);
+    const unread = counterOf(row);
+    return { name, href, key: href ? 'u:' + new URL(href).pathname : (name ? 'n:' + name : ''), preview, time, group, muted, mine, pinned, unread, saved: /^(избранное|saved messages)$/i.test(name) };
+  };
+  const rowByKey = (key) => rows().find((r) => rowInfo(r).key === key) || null;
+  const rowByName = (name) => rows().find((r) => rowInfo(r).name === name) || null;
+  const listBox = () => {
+    const rs = rows();
+    if (!rs.length) return null;
+    // the scrolling list that holds the rows
+    for (let x = rs[0].parentElement; x && x !== document.body; x = x.parentElement) {
+      const st = getComputedStyle(x);
+      if (/(auto|scroll)/.test(st.overflowY) && x.contains(rs[rs.length - 1])) return x;
+    }
+    return rs[0].parentElement;
+  };
+  const searchField = () => all('input[type=search], input[type=text], input:not([type])').find((f) => f.getBoundingClientRect().left < W() * 0.5 && f.getBoundingClientRect().top < 160) || null;
+
+  // ---- the open chat (right side)
+  const right = (el) => el.getBoundingClientRect().right > W() * 0.4;
+  const header = () => {
+    const cands = all('.openedChat header, header, [class*=chatHeader], [class*=ChatHeader], [class*=topbar], [class*=TopBar]')
+      .filter((h) => right(h) && h.getBoundingClientRect().top < 160 && (narrow() || h.getBoundingClientRect().left > W() * 0.2) && !h.closest('#hv-lb'));
+    const h = cands[0] || null;
+    if (h) { const ls = named(lines(h)); return { el: h, name: ls[0] || '', sub: ls.slice(1).join(' ').slice(0, 120) }; }
+    return { el: null, name: '', sub: '' };
+  };
+  // the open chat's key: its address when Max put the chat in it, else its name
+  const openKey = () => {
+    const c = composer();
+    const h = header();
+    if (!c || !h.name) return null;
+    const path = location.pathname.replace(/\/+$/, '');
+    const key = path && path !== '' && path !== '/' && !/^\/(chats?|settings|contacts)?$/i.test(path) ? 'u:' + path : 'n:' + h.name;
+    return { key, name: h.name, sub: h.sub, group: /участник|подписчик|members|subscribers|канал|групп/i.test(h.sub) };
+  };
+  const messages = () => {
+    const c = all('.messageWrapper, [class*=messageWrapper]').filter(right);
+    const top = c.filter((el) => !c.some((o) => o !== el && o.contains(el)));
+    return top.map((el) => {
+      const k = cls(el) + ' ' + Array.from(el.querySelectorAll('[class*=--isOut], [class*=--out], .message--isOut')).map(cls).join(' ');
+      const out = /messageWrapper--(out|isOut)|message--isOut|--isOut/.test(k);
+      const raw = String(el.innerText || el.textContent || '').split('\n');
+      while (raw.length && (!norm(raw[raw.length - 1]) || TIME.test(norm(raw[raw.length - 1])) || /^(изменено|ред\.?|edited)$/i.test(norm(raw[raw.length - 1])))) raw.pop();
+      const text = raw.join('\n').trim();
+      let media = '';
+      if (el.querySelector('.sticker, [class*=sticker]')) media = 'Стикер';
+      else if (el.querySelector('audio, [class*=voice], [class*=Voice]')) media = '🎤 Голосовое';
+      else if (el.querySelector('img, video, [class*=photo], [class*=media]')) media = '🖼 Фото';
+      else if (el.querySelector('[class*=file], [class*=File]')) media = '📄 Файл';
+      return { out, text: text.slice(0, 4000), media };
+    }).filter((m) => m.text || m.media);
+  };
+  const sendButton = () => {
+    const f = composer(); if (!f) return null;
+    const box = f.closest('footer, form, [class*=composer], [class*=Composer], [class*=input]') || f.parentElement;
+    const btns = all('button, [role=button]', box && box.parentElement ? box.parentElement : document);
+    return btns.find((b) => /отправить|send/i.test(norm(b.getAttribute('aria-label') || b.title || b.textContent)))
+      || btns.filter((b) => b.getBoundingClientRect().left > f.getBoundingClientRect().right - 8).pop() || null;
+  };
+  const click = (row) => {
+    const t = row.matches('a[href], button, [role=button], [role=link]') ? row : (row.querySelector('a[href], [role=link], button') || row);
+    for (const type of ['mousedown', 'mouseup']) t.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+    t.click();
+  };
+  const put = (f, t) => {
+    f.focus();
+    document.execCommand('selectAll');
+    document.execCommand('delete');
+    try {
+      const dt = new DataTransfer(); dt.setData('text/plain', t);
+      f.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    } catch (e) { /* below */ }
+    if (!norm(f.innerText || f.value)) document.execCommand('insertText', false, t);
+  };
+  const dark = () => {
+    const bg = getComputedStyle(document.body).backgroundColor.match(/\d+/g);
+    if (bg && bg.length >= 3 && !(bg.length === 4 && bg[3] === '0')) return (Number(bg[0]) + Number(bg[1]) + Number(bg[2])) / 3 < 100;
+    return matchMedia('(prefers-color-scheme: dark)').matches;
+  };
+  window.__hvDom = { shown, all, norm, composer, loggedOut, rows, rowFrom, rowInfo, rowByKey, rowByName, counterOf, listBox, searchField, header, openKey, messages, sendButton, click, put, dark, narrow };
+})();

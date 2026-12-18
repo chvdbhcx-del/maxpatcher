@@ -1,0 +1,359 @@
+//! «Входящие» (from Hivogram): one list of the chats that need an answer in every loaded account —
+//! unread chats and chats marked «Новый» / «В работе» / «Ждёт клиента» or with a label (labels.js).
+//!
+//! There is no API: every few seconds the account pages are asked through `webview.eval` for
+//! `window.__hvInboxScan()` (labels.js, Max's own chat data) and answer through the page title
+//! (`TITLE_TAG`, put back at once). A sleeping account is not loaded and so is not in the list; the
+//! list says so. Pages that a broadcast, the AI bot or the auto-repeat drive at the moment are left
+//! alone until they are done. A click opens the account and the chat (`window.__hvOpenChat`).
+
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
+
+use crate::{label_of, now_secs, State, PANEL_LABEL};
+
+pub const TITLE_TAG: &str = "\u{2063}HVI:";
+/// How often a loaded page is asked: often while the list is on screen, rarely otherwise (the
+/// rail's counter).
+const EVERY_SHOWN: Duration = Duration::from_secs(4);
+const EVERY_HIDDEN: Duration = Duration::from_secs(30);
+const ROWS_MAX: usize = 60;
+
+const SCAN_JS: &str = r#"(() => { if (!window.__hvInboxScan) return; const t = document.title; if (t.startsWith('\u2063')) return; let r; try { r = window.__hvInboxScan(); } catch (e) { return; } document.title = '\u2063HVI:' + Date.now() + ':' + JSON.stringify(r); setTimeout(() => { if (document.title.startsWith('\u2063HVI:')) document.title = t; }, 30); })();"#;
+
+#[derive(Clone, Serialize, Deserialize, Default, Debug, PartialEq)]
+pub struct Label {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: String,
+}
+
+/// One chat as a page reports it.
+#[derive(Clone, Serialize, Deserialize, Default, Debug, PartialEq)]
+pub struct Row {
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub unread: u32,
+    #[serde(default)]
+    pub last: String,
+    #[serde(default)]
+    pub t: u64,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub labels: Vec<Label>,
+    #[serde(default)]
+    pub note: bool,
+}
+
+#[derive(Default)]
+pub struct Engine {
+    /// account → (when, its rows)
+    rows: Mutex<HashMap<String, (u64, Vec<Row>)>>,
+    asked: Mutex<HashMap<String, Instant>>,
+}
+
+fn engine<R: Runtime>(app: &AppHandle<R>) -> &Engine {
+    &app.state::<State>().inner().inbox
+}
+
+// ---------- pure rules (tested below) ----------
+
+const STATUSES: &[&str] = &["", "new", "work", "wait", "done"];
+const COLOR_OK: fn(&str) -> bool =
+    |c| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit());
+
+/// A page's answer, cleaned: whatever a page says, the list gets short text and known values.
+pub fn parse(json: &str) -> Option<Vec<Row>> {
+    let rows: Vec<Row> = serde_json::from_str(json).ok()?;
+    Some(
+        rows.into_iter()
+            .filter(|r| !r.key.is_empty() && r.key.len() <= 200)
+            .take(ROWS_MAX)
+            .map(|r| Row {
+                key: r.key,
+                name: r.name.chars().take(80).collect(),
+                unread: r.unread.min(9999),
+                last: r.last.chars().take(120).collect(),
+                t: r.t,
+                status: if STATUSES.contains(&r.status.as_str()) {
+                    r.status
+                } else {
+                    String::new()
+                },
+                labels: r
+                    .labels
+                    .into_iter()
+                    .take(6)
+                    .map(|l| Label {
+                        name: l.name.chars().take(24).collect(),
+                        color: if COLOR_OK(&l.color) {
+                            l.color
+                        } else {
+                            "#546e7a".into()
+                        },
+                    })
+                    .collect(),
+                note: r.note,
+            })
+            .collect(),
+    )
+}
+
+/// All rows, newest first, each with its account.
+pub fn merge(by_account: &[(String, Vec<Row>)]) -> Vec<(String, Row)> {
+    let mut all: Vec<(String, Row)> = by_account
+        .iter()
+        .flat_map(|(id, rows)| rows.iter().map(move |r| (id.clone(), r.clone())))
+        .collect();
+    all.sort_by(|a, b| b.1.t.cmp(&a.1.t).then_with(|| a.1.name.cmp(&b.1.name)));
+    all
+}
+
+// ---------- for main.rs ----------
+
+/// Called for every title of an account page; true = it was an inbox answer (not a title).
+pub fn on_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) -> bool {
+    let Some(rest) = title.strip_prefix(TITLE_TAG) else {
+        return false;
+    };
+    if let Some(rows) = rest.split_once(':').and_then(|(_, json)| parse(json)) {
+        let changed = {
+            let mut all = engine(app).rows.lock().unwrap();
+            let same = all.get(id).is_some_and(|(_, r)| *r == rows);
+            all.insert(id.to_string(), (now_secs(), rows));
+            !same
+        };
+        if changed {
+            notify(app);
+        }
+    }
+    true
+}
+
+/// The rail's number: unread chats in the list.
+pub fn unread_chats<R: Runtime>(app: &AppHandle<R>) -> u32 {
+    engine(app)
+        .rows
+        .lock()
+        .unwrap()
+        .values()
+        .flat_map(|(_, r)| r.iter())
+        .filter(|r| r.unread > 0)
+        .count() as u32
+}
+
+fn notify<R: Runtime>(app: &AppHandle<R>) {
+    if *app.state::<State>().panel_inbox.lock().unwrap() {
+        let _ = app.emit_to(PANEL_LABEL, "inbox", view(app));
+    }
+    crate::notify_changed(app);
+}
+
+#[derive(Clone, Serialize)]
+pub struct AccountView {
+    id: String,
+    name: String,
+    color: String,
+    /// loaded and answering; false = asleep (not in the list)
+    on: bool,
+}
+
+#[derive(Clone, Serialize)]
+pub struct RowView {
+    account: String,
+    #[serde(flatten)]
+    row: Row,
+}
+
+#[derive(Clone, Serialize)]
+pub struct View {
+    accounts: Vec<AccountView>,
+    rows: Vec<RowView>,
+}
+
+pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
+    let state = app.state::<State>();
+    let accounts: Vec<(String, String, String)> = state
+        .store
+        .lock()
+        .unwrap()
+        .accounts
+        .iter()
+        .map(|a| (a.id.clone(), a.name.clone(), a.color.clone()))
+        .collect();
+    let loaded = |id: &str| {
+        state
+            .live
+            .lock()
+            .unwrap()
+            .get(id)
+            .is_some_and(|l| !l.asleep)
+            && app.get_webview(&label_of(id)).is_some()
+    };
+    let rows = engine(app).rows.lock().unwrap().clone();
+    let by: Vec<(String, Vec<Row>)> = accounts
+        .iter()
+        .filter(|(id, ..)| loaded(id))
+        .filter_map(|(id, ..)| rows.get(id).map(|(_, r)| (id.clone(), r.clone())))
+        .collect();
+    View {
+        accounts: accounts
+            .iter()
+            .map(|(id, name, color)| AccountView {
+                id: id.clone(),
+                name: name.clone(),
+                color: color.clone(),
+                on: loaded(id),
+            })
+            .collect(),
+        rows: merge(&by)
+            .into_iter()
+            .map(|(account, row)| RowView { account, row })
+            .collect(),
+    }
+}
+
+/// A click on a row: show the account, then open the chat in it once its page can.
+pub fn go<R: Runtime>(app: &AppHandle<R>, id: &str, key: &str) -> Result<(), String> {
+    let known = app
+        .state::<State>()
+        .store
+        .lock()
+        .unwrap()
+        .accounts
+        .iter()
+        .any(|a| a.id == id);
+    if !known {
+        return Err("нет такого аккаунта".into());
+    }
+    crate::select(app, id);
+    let script = format!(
+        "window.__hvOpenChat && window.__hvOpenChat({})",
+        serde_json::to_string(key).unwrap_or_else(|_| "''".into())
+    );
+    let app = app.clone();
+    let id = id.to_string();
+    std::thread::spawn(move || {
+        // the page may be waking up: a few tries (opening an open chat again changes nothing)
+        for wait in [150, 800, 2500] {
+            std::thread::sleep(Duration::from_millis(wait));
+            if let Some(w) = app.get_webview(&label_of(&id)) {
+                let _ = w.eval(&script);
+            }
+        }
+    });
+    Ok(())
+}
+
+pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(2));
+        let shown = *app.state::<State>().panel_inbox.lock().unwrap();
+        let every = if shown { EVERY_SHOWN } else { EVERY_HIDDEN };
+        let ids: Vec<String> = {
+            let state = app.state::<State>();
+            let accounts: Vec<String> = state
+                .store
+                .lock()
+                .unwrap()
+                .accounts
+                .iter()
+                .map(|a| a.id.clone())
+                .collect();
+            let live = state.live.lock().unwrap();
+            let jobs = state.page_jobs.lock().unwrap();
+            accounts
+                .into_iter()
+                .filter(|id| live.get(id).is_some_and(|l| !l.asleep) && !jobs.contains_key(id))
+                .collect()
+        };
+        let busy: Vec<String> = app
+            .state::<State>()
+            .page_jobs
+            .lock()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        // a page that went to sleep leaves the list
+        let gone = {
+            let mut rows = engine(&app).rows.lock().unwrap();
+            let before = rows.len();
+            rows.retain(|id, _| ids.contains(id) || busy.contains(id));
+            rows.len() != before
+        };
+        if gone {
+            notify(&app);
+        }
+        for id in ids {
+            let due = engine(&app)
+                .asked
+                .lock()
+                .unwrap()
+                .get(&id)
+                .is_none_or(|t| t.elapsed() >= every);
+            if !due {
+                continue;
+            }
+            engine(&app)
+                .asked
+                .lock()
+                .unwrap()
+                .insert(id.clone(), Instant::now());
+            if let Some(w) = app.get_webview(&label_of(&id)) {
+                let _ = w.eval(SCAN_JS);
+            }
+        }
+    });
+}
+
+/// The list is opened: ask the pages now rather than in up to 30 s.
+pub fn hurry<R: Runtime>(app: &AppHandle<R>) {
+    engine(app).asked.lock().unwrap().clear();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_cleans_a_page_answer() {
+        let json = r##"[{"key":"1@c.us","name":"Ирина","unread":2,"last":"Здравствуйте","t":5,"status":"work","labels":[{"name":"VIP","color":"#e53935"},{"name":"x","color":"red;background:url(x)"}],"note":true},
+            {"key":"","name":"no key"},{"key":"2@c.us","status":"hack","unread":99999}]"##;
+        let rows = parse(json).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].status, "work");
+        assert_eq!(rows[0].labels[1].color, "#546e7a");
+        assert_eq!(rows[1].status, "");
+        assert_eq!(rows[1].unread, 9999);
+        assert!(parse("not json").is_none());
+    }
+
+    #[test]
+    fn merge_puts_newest_first() {
+        let r = |k: &str, t| Row {
+            key: k.into(),
+            name: k.into(),
+            t,
+            ..Default::default()
+        };
+        let all = merge(&[
+            ("a".into(), vec![r("x", 1), r("y", 9)]),
+            ("b".into(), vec![r("z", 5)]),
+        ]);
+        let keys: Vec<_> = all.iter().map(|(a, r)| format!("{a}:{}", r.key)).collect();
+        assert_eq!(keys, ["a:y", "b:z", "a:x"]);
+    }
+}

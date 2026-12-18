@@ -1,0 +1,69 @@
+// «Входящие» (rail button → this panel page in inbox mode): the chats that need an answer in all
+// loaded accounts — unread ones and ones marked with a status or label (src/labels.js in the
+// Max page, src/inbox.rs collects). Filters by status and label; a click opens the chat.
+(() => {
+  let v = null;      // inbox::View
+  let filter = 'all';
+  const $ = (s) => document.querySelector(s);
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const STATUS = { new: ['Новый', '#1e88e5'], work: ['В работе', '#f57c00'], wait: ['Ждёт клиента', '#8e24aa'], done: ['Готово', '#22b07d'] };
+  const ini = (n) => (String(n).replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('') || '#').toUpperCase();
+  const when = (sec) => {
+    if (!sec) return '';
+    const d = new Date(sec * 1000); const now = new Date();
+    const y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    if (d.toDateString() === y.toDateString()) return 'вчера';
+    return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
+  };
+  const matches = (r) => filter === 'all' || (filter === 'unread' ? r.unread > 0
+    : filter.startsWith('#') ? r.labels.some((l) => l.name === filter.slice(1)) : r.status === filter);
+
+  function paintFilters() {
+    const rows = v ? v.rows : [];
+    const count = (f) => rows.filter((r) => (f === 'all' ? true : f === 'unread' ? r.unread > 0 : f.startsWith('#') ? r.labels.some((l) => l.name === f.slice(1)) : r.status === f)).length;
+    const labels = [];
+    rows.forEach((r) => r.labels.forEach((l) => { if (!labels.some((x) => x.name === l.name)) labels.push(l); }));
+    const opts = [['all', 'Все'], ['unread', 'Непрочитанные'], ...Object.entries(STATUS).filter(([k]) => k !== 'done').map(([k, [n, c]]) => [k, n, c]), ...labels.map((l) => ['#' + l.name, '# ' + l.name, l.color])];
+    if (!opts.some(([k]) => k === filter)) filter = 'all';
+    $('#inFilters').innerHTML = opts.map(([k, n, c]) => `<button class="in-f${k === filter ? ' on' : ''}" data-f="${esc(k)}"${c ? ` style="--c:${esc(c)}"` : ''} aria-pressed="${k === filter}">${c ? '<i></i>' : ''}${esc(n)}<span>${count(k)}</span></button>`).join('');
+    $('#inFilters').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.f; paint(); }));
+  }
+  function paint() {
+    if (!v) return;
+    paintFilters();
+    const acc = (id) => v.accounts.find((a) => a.id === id) || { name: '', color: '#888' };
+    const rows = v.rows.filter(matches);
+    $('#inList').innerHTML = rows.map((r, i) => {
+      const a = acc(r.account); const st = STATUS[r.status];
+      const chips = (st ? `<span class="in-chip solid" style="--c:${st[1]}">${st[0]}</span>` : '') + r.labels.map((l) => `<span class="in-chip" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('');
+      return `${i ? '<div class="rp-sep"></div>' : ''}<button class="in-row ripple" role="listitem" data-i="${v.rows.indexOf(r)}">
+        <span class="av" style="--c:${esc(a.color)}">${esc(ini(r.name))}</span>
+        <span class="in-mid"><span class="in-top"><span class="nm">${esc(r.name)}</span><span class="rp-acc" style="--c:${esc(a.color)}">${esc(a.name)}</span></span>
+        <span class="in-last${r.unread ? ' un' : ''}">${r.note ? '<span title="Есть заметка">📝 </span>' : ''}${esc(r.last || '')}</span>
+        ${chips ? `<span class="in-chips">${chips}</span>` : ''}</span>
+        <span class="in-side"><small${r.unread ? ' class="un"' : ''}>${when(r.t)}</small>${r.unread ? `<b class="in-cnt">${r.unread > 99 ? '99+' : r.unread}</b>` : ''}</span>
+      </button>`;
+    }).join('');
+    $('#inList').querySelectorAll('.in-row').forEach((b) => b.addEventListener('click', () => {
+      const r = v.rows[Number(b.dataset.i)];
+      invoke('inbox_go', { account: r.account, key: r.key }).catch((e) => toast(String(e), { error: true }));
+    }));
+    const none = $('#inNone');
+    none.hidden = rows.length > 0;
+    none.textContent = !v.accounts.length ? 'Нет аккаунтов.' : filter === 'all' ? 'Все чаты прочитаны, отмеченных чатов нет.' : 'В этом фильтре пусто.';
+    const asleep = v.accounts.filter((a) => !a.on);
+    $('#inAsleep').hidden = !asleep.length;
+    $('#inAsleep').textContent = asleep.length ? `Спят и не показаны: ${asleep.map((a) => a.name).join(', ')}. Откройте аккаунт, чтобы его чаты появились здесь.` : '';
+  }
+  const load = () => invoke('inbox_get').then((r) => { v = r; paint(); }).catch(() => {});
+  let wasOpen = false;
+  listen('state', (e) => {
+    const open = !!(e.payload.panel_open && e.payload.panel_inbox);
+    if (open && !wasOpen) { filter = 'all'; load(); }
+    wasOpen = open;
+  });
+  listen('inbox', (e) => { v = e.payload; paint(); });
+  setInterval(() => { if (document.body.classList.contains('only-in')) load(); }, 5e3);
+  load();
+})();
