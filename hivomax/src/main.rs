@@ -34,6 +34,7 @@ mod broadcast;
 mod guard;
 mod media;
 mod net;
+mod night;
 mod pool;
 mod update;
 mod wg;
@@ -3123,6 +3124,17 @@ fn ai_models<R: Runtime>(
     autoreply::models(&app, provider, &base_url, key)
 }
 
+/// Автоответ в нерабочее время: the whole setting (hours, text, accounts, own texts).
+#[tauri::command(async)]
+fn night_set<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    config: night::Config,
+) -> Result<autoreply::View, String> {
+    from_ui(&webview)?;
+    autoreply::set_night(&app, config)
+}
+
 #[tauri::command(async)]
 fn ai_test<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<String, String> {
     from_ui(&webview)?;
@@ -3502,6 +3514,7 @@ pub fn main() {
             bc_attach_data,
             ai_get,
             ai_set,
+            night_set,
             ai_account,
             ai_pause,
             ai_chat,

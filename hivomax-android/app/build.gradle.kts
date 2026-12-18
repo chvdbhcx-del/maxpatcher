@@ -6,7 +6,7 @@ plugins {
 // The version lives here; the build number is HIVOMAX_BUILD (the CI run, 0 for a hand build).
 // The in-app updater compares both with the hivomax-v<version>-build.<n> releases (one for both apps: the
 // version must equal hivomax/Cargo.toml, hivomax.yml checks it).
-val appVersion = "0.3.0"
+val appVersion = "0.3.2"
 val buildNumber = (System.getenv("HIVOMAX_BUILD") ?: "0").toInt()
 require(buildNumber in 0..999) { "HIVOMAX_BUILD must be 0..999" }
 val (vMajor, vMinor, vPatch) = appVersion.split(".").map { it.toInt() }
@@ -94,11 +94,19 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.18.1")
 }
 
-// Shared with the desktop app: the Hivo tokens and icons, and the Max page's motion layer
-// (hivomax/ui/{hivo.css,icons.js,motion.js} → assets/ui/)
+// Shared with the desktop app: the Hivo tokens and icons, the Max page's motion layer and the «ИИ-ответы» module
+// page (hivomax/ui/{hivo.css,icons.js,motion.js,autoreply.js,autoreply.css} → assets/ui/), and the scripts the
+// module runs in a Max page (hivomax/src/{autoreply.js,broadcast.js} → assets/inject/)
 val hivoUi = tasks.register<Copy>("hivoUi") {
-    from(rootProject.file("../hivomax/ui")) { include("hivo.css", "icons.js", "motion.js") }
-    into(layout.buildDirectory.dir("generated/hivo-ui/ui"))
+    into(layout.buildDirectory.dir("generated/hivo-ui"))
+    from(rootProject.file("../hivomax/ui")) {
+        include("hivo.css", "icons.js", "motion.js", "autoreply.js", "autoreply.css")
+        into("ui")
+    }
+    from(rootProject.file("../hivomax/src")) {
+        include("autoreply.js", "broadcast.js")
+        into("inject")
+    }
 }
 android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/hivo-ui"))
 tasks.named("preBuild") { dependsOn(hivoUi) }
