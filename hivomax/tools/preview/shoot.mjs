@@ -30,6 +30,7 @@ const ALL = {
   'update-light': { s: 'main-update', scheme: 'light' }, 'settings-update': { s: 'settings-update', scheme: 'dark' },
   'many-dark': { s: 'many', scheme: 'dark' }, 'one-light': { s: 'one', scheme: 'light' },
   'empty-dark': { s: 'empty', scheme: 'dark' },
+  'welcome-light': { s: 'settings-empty', scheme: 'light', dpr: 2 }, 'welcome-dark': { s: 'settings-empty', scheme: 'dark', dpr: 2 },
   'small-light': { s: 'main', scheme: 'light', w: 600, h: 440 }, 'small-settings': { s: 'settings', scheme: 'light', w: 600, h: 440 },
   'hover-rail': { s: 'main', scheme: 'dark', hover: 'rail:.acct[data-id=a3]' },
   'focus-keyboard': { s: 'settings', scheme: 'light', tabs: 6 },

@@ -184,7 +184,21 @@ function move(id, d) {
   invoke('account_move', { id, to }).then(() => announce(`${hvQ(a.name)}: ${to + 1}-е место из ${n}`), () => {});
 }
 
+// the welcome screen while there are no accounts; «Добавить первый аккаунт» leads to the usual add form
+let welcomeGone = false;
+function renderWelcome() {
+  const on = !snap.accounts.length && !welcomeGone;
+  document.body.classList.toggle('hv-welcome', on);
+}
+$('#wAdd').addEventListener('click', () => {
+  welcomeGone = true; renderWelcome();
+  if (window.hvOpenAdd) window.hvOpenAdd(); else window.hvAddPending = true;
+});
+$('#wRestore').addEventListener('click', () => $('#bkFile').click());
+
 function renderAccounts() {
+  if (snap.accounts.length) welcomeGone = false;
+  renderWelcome();
   // with no accounts this panel is the empty screen: closing it would leave a blank pane
   $('#close').hidden = !snap.accounts.length;
   const box = $('#accounts');
