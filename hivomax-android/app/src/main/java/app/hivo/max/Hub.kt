@@ -359,6 +359,54 @@ class Hub(val app: HivoApp) {
         runCatching { JSONObject(String(metaFile.readFully())) }.getOrNull()?.let { o -> o.keys().forEach { k -> o.optJSONObject(k)?.let { m[k] = it } } }
     }
 
+    private val toldFile = android.util.AtomicFile(java.io.File(app.filesDir, "remind-told.json"))
+    /** Напоминания по чату already shown (Remind): "<account>|<chat key>|<at>" → when */
+    private val told = HashMap<String, Long>().also { m ->
+        runCatching { JSONObject(String(toldFile.readFully())) }.getOrNull()?.let { o -> o.keys().forEach { k -> m[k] = o.optLong(k) } }
+    }
+
+    /** A due reminder of any account becomes a notification, once. */
+    private fun remindTick() {
+        val now = System.currentTimeMillis()
+        val due = Remind.due(meta.filterKeys { store.account(it) != null }, told, now)
+        if (due.isEmpty()) return
+        for (d in due) {
+            told[d.key] = now
+            val a = store.account(d.account) ?: continue
+            if (!demo) notifyReminder(a, d)
+        }
+        Remind.prune(told, now)
+        val out = toldFile.startWrite()
+        try {
+            out.write(JSONObject(told as Map<*, *>).toString().toByteArray())
+            toldFile.finishWrite(out)
+        } catch (_: Exception) {
+            toldFile.failWrite(out)
+        }
+    }
+
+    private fun notifyReminder(a: Account, d: Remind.Due) {
+        if (Build.VERSION.SDK_INT >= 33 && !hasPermission(android.Manifest.permission.POST_NOTIFICATIONS)) return
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val chat = d.chat.ifEmpty { "Чат" }
+        val note = Notification.Builder(app, CH_REMINDERS)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setColor(a.color.toColorInt())
+            .setContentTitle("Напоминание · $chat")
+            .setContentText(if (d.text.isEmpty()) a.name else "${d.text} · ${a.name}")
+            .setStyle(Notification.BigTextStyle().bigText(if (d.text.isEmpty()) a.name else "${d.text}\n${a.name}"))
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setContentIntent(openIntent(a.id))
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                Notification.Builder(app, CH_REMINDERS).setSmallIcon(R.drawable.ic_stat).setColor(a.color.toColorInt())
+                    .setContentTitle("Hivo Max").setContentText("Напоминание").build(),
+            )
+            .build()
+        nm.notify(3000 + (d.key.hashCode() and 0xffff), note)
+    }
+
     private fun saveMeta() {
         val o = JSONObject()
         meta.forEach { (k, v) -> o.put(k, v) }
@@ -549,6 +597,7 @@ class Hub(val app: HivoApp) {
 
     private fun tick() {
         main.postDelayed(::tick, TICK_MS)
+        remindTick()
         val s = store.settings
         val t = SystemClock.elapsedRealtime()
         // finished checks go back to sleep
@@ -645,6 +694,11 @@ class Hub(val app: HivoApp) {
             NotificationChannel(CH_SERVICE, "Работа в фоне", NotificationManager.IMPORTANCE_MIN).apply {
                 description = "Hivo Max остаётся на связи, пока экран приложения закрыт"
                 setShowBadge(false)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_REMINDERS, "Напоминания", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Напоминания по чатам, поставленные кнопкой «+ Напомнить»"
             },
         )
         nm.createNotificationChannel(
@@ -886,6 +940,7 @@ class Hub(val app: HivoApp) {
         const val CH_MESSAGES = "messages"
         const val CH_SERVICE = "service"
         const val CH_FILES = "files"
+        const val CH_REMINDERS = "reminders"
         private const val TICK_MS = 30_000L
         private const val CHECK_MS = 75_000L
         private const val CRASH_WINDOW_MS = 3 * 60_000L
