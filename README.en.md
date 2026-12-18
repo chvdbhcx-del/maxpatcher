@@ -1,5 +1,7 @@
 <p align="right"><a href="README.md">Русский</a> · <b>English</b></p>
 
+<p align="center"><img src="hivomax/docs/screens/icon.png" width="96" alt=""></p>
+
 <h1 align="center">Hivo Max</h1>
 
 <p align="center"><b>All your Max accounts in one window.</b><br>

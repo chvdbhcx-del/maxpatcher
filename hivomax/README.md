@@ -1,3 +1,5 @@
+<img src="docs/screens/icon.png" width="64" align="left" alt="">
+
 # Hivo Max
 
 Несколько аккаунтов мессенджера Max в одном окне, на базе веб-версии **https://web.max.ru**.
