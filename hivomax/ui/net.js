@@ -11,6 +11,7 @@
     direct: 'Напрямую',
     proxy: 'Прокси',
     wg: 'WireGuard',
+    pool: 'Из пула VPN',
   };
   const PROXY_HINT = 'SOCKS5 или HTTP, можно с логином: socks5://логин:пароль@1.2.3.4:1080 или 1.2.3.4:1080:логин:пароль';
   const WG_HINT = 'Вставьте текст файла .conf от вашего VPN или сервера WireGuard, или выберите сам файл.';
@@ -89,7 +90,7 @@
       const k = kind();
       save.textContent = k === 'proxy' || k === 'wg' ? 'Проверить и сохранить' : (opts.saveLabel || 'Сохранить');
       if (opts.saveLabel && (k === 'proxy' || k === 'wg')) save.textContent = 'Проверить и ' + opts.saveLabel[0].toLowerCase() + opts.saveLabel.slice(1);
-      setHint(k === 'proxy' ? PROXY_HINT : k === 'wg' ? WG_HINT : k === 'inherit' ? 'Аккаунт будет выходить в интернет так же, как всё приложение.' : 'Без прокси, с IP этого компьютера.');
+      setHint(k === 'pool' ? 'Свой выход из «Пула VPN и прокси», ни с кем не общий; сам сменится по расписанию пула.' : k === 'proxy' ? PROXY_HINT : k === 'wg' ? WG_HINT : k === 'inherit' ? 'Аккаунт будет выходить в интернет так же, как всё приложение.' : 'Без прокси, с IP этого компьютера.');
     };
     const show = () => {
       const k = kind();
@@ -124,6 +125,7 @@
       const k = kind();
       let net = null;
       if (k === 'direct') net = { kind: 'direct' };
+      else if (k === 'pool') net = { kind: 'pool' };
       else if (k === 'proxy') {
         if (!field.value.trim()) { field.focus(); return setHint('Укажите адрес прокси.', 'bad'); }
         net = { kind: 'proxy', url: field.value.trim() };
@@ -132,7 +134,7 @@
         net = { kind: 'wg', conf: area.value.trim() };
       }
       const input = k === 'proxy' ? field : area;
-      if (net && net.kind !== 'direct' && !save.dataset.force) {
+      if (net && net.kind !== 'direct' && net.kind !== 'pool' && !save.dataset.force) {
         save.disabled = true;
         save.setAttribute('aria-busy', 'true');
         const label = save.textContent;
@@ -245,7 +247,8 @@
       av.textContent = hvInitials(a.name);
       el.querySelector('.nm').textContent = a.name;
       const [text, cls] = line(a.id, a.net_now, a);
-      paintRow(el, [a.net ? text : `Как в приложении · ${text[0].toLowerCase()}${text.slice(1)}`, cls], `Изменить сеть ${hvQ(a.name)}`);
+      const pooled = a.pool && a.pool.exit;
+      paintRow(el, [pooled ? `Из пула · ${text[0].toLowerCase()}${text.slice(1)}` : a.net ? text : `Как в приложении · ${text[0].toLowerCase()}${text.slice(1)}`, cls], `Изменить сеть ${hvQ(a.name)}`);
     }
     have.forEach((el) => { open.delete(el.dataset.lane); el.remove(); });
     $('#netNone').hidden = snapN.accounts.length > 0;
@@ -284,13 +287,14 @@
       <div class="add-head"><b>Новый аккаунт</b><small>Сначала выберите, как он выходит в интернет: Max увидит этот IP уже на входе.</small></div>
       <input class="add-name" type="text" maxlength="40" spellcheck="false" aria-label="Название аккаунта" placeholder="Название, например «Работа»">`;
     addEd = editor({
-      kinds: ['inherit', 'direct', 'proxy', 'wg'],
-      kind: 'inherit',
+      kinds: ['inherit', 'direct', 'proxy', 'wg'].concat(snapN && snapN.pool && snapN.pool.exits.length ? ['pool'] : []),
+      kind: snapN && snapN.pool && snapN.pool.exits.length ? 'pool' : 'inherit',
       saveLabel: 'Открыть вход в Max',
       onCancel: closeAdd,
       onSave: async (net) => {
         const name = box.querySelector('.add-name').value.trim() || null;
-        await invoke('account_add', { net, name });
+        const pool = !!net && net.kind === 'pool';
+        await invoke('account_add', { net: pool ? null : net, name, pool });
         closeAdd(true);
       },
     });

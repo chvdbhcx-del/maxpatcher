@@ -52,6 +52,26 @@ var AI_MODELS = {
       accounts[2].ai = { paused: true, note: 'на паузе: Ошибка ИИ: HTTP 429: слишком много запросов или закончилась квота' };
       accounts[2].asleep = false; accounts[2].checked_at = 0;
     }
+    // «Пул VPN и прокси»: Surfshark configs and a few proxies, four accounts in the pool
+    const day = 86400;
+    const X = (id, name, kind, country, ip, city) => ({ id, name, kind, label: kind === 'wg' ? name + '.prod.surfshark.com:51820' : name, country, seen: ip ? { ip, country, city, at: now - 3600, error: null } : null, taken_by: null });
+    const exits = /pool/.test(scen) ? [
+      X('x1', 'de-fra', 'wg', 'de', '185.216.33.104', 'Frankfurt am Main'), X('x2', 'de-ber', 'wg', 'de', '89.36.76.141', 'Berlin'), X('x3', 'de-muc', 'wg', 'de', '149.34.244.67', 'Munich'),
+      X('x4', 'de-fra-st001', 'wg', 'de', '217.138.216.45', 'Frankfurt am Main'), X('x5', 'nl-ams', 'wg', 'nl', '81.19.209.12', 'Amsterdam'), X('x6', 'nl-ams-st002', 'wg', 'nl', '146.70.102.9', 'Amsterdam'),
+      X('x7', 'pl-waw', 'wg', 'pl', '37.120.211.88', 'Warsaw'), X('x8', 'pl-gdn', 'wg', 'pl', null, ''), X('x9', 'fi-hel', 'wg', 'fi', '196.196.203.20', 'Helsinki'),
+      X('x10', 'socks5://194.87.11.20:8000', 'proxy', 'de', '194.87.11.20', 'Düsseldorf'), X('x11', 'socks5://45.130.70.3:8000', 'proxy', 'nl', '45.130.70.3', 'Rotterdam'),
+      X('x12', 'http://91.200.14.77:3128', 'proxy', '', null, ''),
+    ] : [];
+    if (exits.length) exits[11].seen = { ip: '', country: '', city: '', at: now - 600, error: 'выход не отвечает: сайты через него не открываются' };
+    const pool = { exits, countries: [], every_days: 7, same_country: true };
+    const recount = () => { const m = new Map(); pool.exits.forEach((e) => m.set(e.country || '?', (m.get(e.country || '?') || 0) + 1)); pool.countries = [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); };
+    recount();
+    const badge = (x, since, extra = {}) => { const e = exits.find((v) => v.id === x); e.taken_by = null; return { exit: x, name: e.name, country: e.country, seen: e.seen, since, next: since + 7 * day + 9000, short: null, waiting: null, ...extra }; };
+    accounts.forEach((a) => { a.pool = null; });
+    if (exits.length) {
+      const own = { a1: badge('x1', now - 2 * day - 4000), a2: badge('x5', now - 6 * day - 50000), a3: badge('x2', now - 7 * day - 30000, { waiting: 'с этого аккаунта идёт рассылка' }), a4: badge('x7', now - 3 * day) };
+      Object.entries(own).forEach(([id, b]) => { const a = accounts.find((v) => v.id === id); a.pool = b; exits.find((e) => e.id === b.exit).taken_by = id; const v = { kind: exits.find((e) => e.id === b.exit).kind, label: exits.find((e) => e.id === b.exit).label, login: false }; a.net_now = v; });
+    }
     if (/one\b/.test(scen)) accounts = [accounts[0]];
     if (scen === 'empty') accounts = [];
     if (/longname/.test(scen)) accounts[0].name = 'Очень длинное название аккаунта для теста';
@@ -62,7 +82,7 @@ var AI_MODELS = {
       listeners: [],
       state: {
         accounts, active: accounts[0]?.id ?? null, panel_open: /settings|bcpage|aipage/.test(scen), panel_broadcast: /bcpage/.test(scen), panel_ai: /aipage/.test(scen), broadcasting: /bcpage/.test(scen) && !/bcempty|bcdraft|bcpaused|bctrial/.test(scen),
-        app_net: appNet, calls_direct_now: false,
+        app_net: appNet, calls_direct_now: false, pool,
         update: /update/.test(scen) ? { version: '0.1.4', build: 42 } : null,
         version: '0.1.3', build: 17,
         settings: { sleep: !/nosleep/.test(scen), keep_recent: 2, sleep_after_min: 10, check_every_min: 15, files: 'picker', notifications: true, zoom: 100, autostart: false },
@@ -93,6 +113,12 @@ var AI_MODELS = {
     panel_close: () => { H().state.panel_open = false; },
     account_update: ({ id, patch }) => { Object.assign(H().state.accounts.find((x) => x.id === id), patch); },
     net_set: ({ id, net }) => { const s = H().state; const v = !net ? null : net.kind === 'direct' ? { kind: 'direct', label: '', login: false } : net.kind === 'proxy' ? { kind: 'proxy', label: 'socks5://198.51.100.20:1080', login: true } : { kind: 'wg', label: '198.51.100.20:51820', login: false }; if (id == null) { s.app_net = v || { kind: 'direct', label: '', login: false }; s.accounts.forEach((a) => { if (!a.net) a.net_now = s.app_net; }); } else { const a = s.accounts.find((x) => x.id === id); a.net = v; a.net_now = v || s.app_net; } },
+    pool_add: ({ files, list }) => { const s = H().state; const n = (files || []).length + (list ? list.split('\n').filter((l) => l.trim()).length : 0); for (let i = 0; i < n; i++) s.pool.exits.push({ id: 'n' + Math.random(), name: (files[i] || {}).name || 'socks5://198.51.100.' + i + ':1080', kind: files[i] ? 'wg' : 'proxy', label: '', country: 'de', seen: null, taken_by: null }); return { added: n, same: 0, errors: [] }; },
+    pool_remove: ({ exit }) => { const s = H().state; s.pool.exits = exit ? s.pool.exits.filter((e) => e.id !== exit) : []; },
+    pool_config: ({ everyDays, sameCountry }) => { const s = H().state; s.pool.every_days = everyDays; s.pool.same_country = sameCountry; },
+    pool_account: ({ id, on }) => { const s = H().state; const a = s.accounts.find((x) => x.id === id); const free = s.pool.exits.find((e) => !e.taken_by); if (on && free) { free.taken_by = id; a.pool = { exit: free.id, name: free.name, country: free.country, seen: free.seen, since: Math.floor(Date.now() / 1000), next: Math.floor(Date.now() / 1000) + 7 * 86400, short: null, waiting: null }; } else a.pool = null; },
+    pool_rotate: () => new Promise((ok) => setTimeout(() => ok(true), 500)),
+    pool_check: () => null,
     net_check: () => new Promise((ok, no) => setTimeout(() => (/netfail/.test(H().scen) ? no('Прокси не принял логин или пароль') : ok(184)), 400)),
     net_status: () => ({ a1: { state: 'up', handshake_ago: 14, rx: 0, tx: 0 }, a2: { state: 'connecting', rx: 0, tx: 0 }, a4: { state: 'failed', error: 'Не нашёл сервер WireGuard «203.0.113.9:51820»', rx: 0, tx: 0 } }),
     account_move: ({ id, to }) => { const l = H().state.accounts; const i = l.findIndex((x) => x.id === id); const [a] = l.splice(i, 1); l.splice(to, 0, a); },

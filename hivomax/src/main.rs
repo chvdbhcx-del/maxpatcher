@@ -35,6 +35,7 @@ mod guard;
 mod media;
 mod net;
 mod night;
+mod pool;
 mod update;
 mod wg;
 
@@ -125,6 +126,10 @@ struct Account {
     /// A WireGuard config from the first test build: becomes `net`.
     #[serde(default, rename = "wg", skip_serializing)]
     legacy_wg: Option<String>,
+    /// Takes an exit from «Пул VPN и прокси» (pool.rs), which changes every few days; wins over
+    /// `net` while on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pool: bool,
 }
 
 /// Settings shared by all accounts.
@@ -187,6 +192,9 @@ struct Store {
     /// follow it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     net: Option<Net>,
+    /// «Пул VPN и прокси»: the exits and which account has which.
+    #[serde(default)]
+    pool: pool::Pool,
 }
 
 /// What only lives while the app runs.
@@ -240,6 +248,12 @@ struct State {
     /// Fixed for the run: the shared browser goes through `net::APP_LANE` (the app had a proxy or
     /// WireGuard when it started), and how its calls go.
     root: Mutex<Root>,
+    /// Pool accounts whose change is due but waits (account → why), and those the pool has no exit
+    /// for. Only for the settings page.
+    pool_wait: Mutex<HashMap<String, String>>,
+    pool_short: Mutex<HashMap<String, pool::Short>>,
+    /// One check of exits' IPs at a time.
+    pool_probe: Mutex<()>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -272,6 +286,8 @@ struct AccountView {
     net_restart: bool,
     /// The AI auto-reply in this account (`None` = off).
     ai: Option<autoreply::Badge>,
+    /// It takes part in «Пул VPN и прокси»: its exit and when it changes (`None` = not in the pool).
+    pool: Option<pool::Badge>,
 }
 
 #[derive(Clone, Serialize)]
@@ -289,6 +305,8 @@ struct Snapshot {
     app_net: net::View,
     /// How calls go in this run (the setting applies after a restart).
     calls_direct_now: bool,
+    /// «Пул VPN и прокси», without passwords or keys.
+    pool: pool::View,
     version: String,
     build: u64,
 }
@@ -350,10 +368,21 @@ fn own_root<R: Runtime>(app: &AppHandle<R>, id: &str) -> PathBuf {
     dir
 }
 
+/// The account's own network: its exit from the pool when it takes part and has one, else what
+/// was set for it by hand.
+fn own_net<'a>(store: &'a Store, a: &'a Account) -> Option<&'a Net> {
+    if a.pool {
+        if let Some(n) = store.pool.net_of(&a.id) {
+            return Some(n);
+        }
+    }
+    a.net.as_ref()
+}
+
 /// What the account uses now: its own setting, else the app's.
 fn effective(store: &Store, a: &Account) -> Net {
-    a.net
-        .clone()
+    own_net(store, a)
+        .cloned()
         .or_else(|| store.net.clone())
         .unwrap_or(Net::Direct)
 }
@@ -362,7 +391,7 @@ fn effective(store: &Store, a: &Account) -> Net {
 /// when the app started with a proxy, else straight: an account that differs from that has its own.
 fn wants_own(store: &Store, a: &Account, root: Root) -> bool {
     if root.port.is_some() {
-        a.net.is_some()
+        own_net(store, a).is_some()
     } else {
         !effective(store, a).is_direct()
     }
@@ -1642,6 +1671,8 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
     let panel_ai = *state.panel_ai.lock().unwrap();
     let net_restart = state.net_restart.lock().unwrap().clone();
     let root = *state.root.lock().unwrap();
+    let pool_wait = state.pool_wait.lock().unwrap().clone();
+    let pool_short = state.pool_short.lock().unwrap().clone();
     let now = Instant::now();
     Snapshot {
         accounts: store
@@ -1665,6 +1696,13 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
                     net_waiting: cfg!(windows) && wants_own(&store, a, root) != a.own_home,
                     net_restart: net_restart.contains(&a.id),
                     ai: ai.get(&a.id).cloned(),
+                    pool: a.pool.then(|| {
+                        store.pool.badge(
+                            &a.id,
+                            pool_short.get(&a.id).copied(),
+                            pool_wait.get(&a.id).map(String::as_str),
+                        )
+                    }),
                 }
             })
             .collect(),
@@ -1677,6 +1715,7 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
         broadcasting,
         app_net: store.net.clone().unwrap_or(Net::Direct).view(),
         calls_direct_now: root.calls_direct,
+        pool: store.pool.view(),
         version: update::current_version().to_string(),
         build: update::current_build(),
     }
@@ -1778,9 +1817,11 @@ fn account_add<R: Runtime>(
     app: AppHandle<R>,
     net: Option<Net>,
     name: Option<String>,
+    pool: Option<bool>,
 ) -> Result<String, String> {
     from_ui(&webview)?;
     let net = net.map(Net::normalized).transpose()?;
+    let pool = pool.unwrap_or(false);
     let name: Option<String> = name
         .map(|n| n.trim().chars().take(40).collect())
         .filter(|n: &String| !n.is_empty());
@@ -1801,7 +1842,12 @@ fn account_add<R: Runtime>(
             net,
             own_home: false,
             legacy_wg: None,
+            pool,
         });
+        if pool {
+            // its exit before the first sign-in: Max sees that IP from the start
+            pool_take(&app, &mut store, &id, "");
+        }
         save_store(&app, &store);
         id
     };
@@ -1938,10 +1984,13 @@ fn net_set<R: Runtime>(
                 let Some(a) = store.accounts.iter_mut().find(|a| &a.id == id) else {
                     return Err("unknown account".into());
                 };
-                if a.net == net {
+                if a.net == net && !a.pool {
                     return Ok(());
                 }
                 a.net = net;
+                // a network chosen by hand: the account leaves the pool
+                a.pool = false;
+                store.pool.leave(id);
                 vec![id.clone()]
             }
             None => {
@@ -1953,7 +2002,7 @@ fn net_set<R: Runtime>(
                 store
                     .accounts
                     .iter()
-                    .filter(|a| a.net.is_none())
+                    .filter(|a| own_net(&store, a).is_none())
                     .map(|a| a.id.clone())
                     .collect()
             }
@@ -2079,6 +2128,433 @@ fn net_status<R: Runtime>(
         .collect())
 }
 
+// ---------- «Пул VPN и прокси» (pool.rs) ----------
+
+/// The lane that checks an exit's IP. It shares the tunnel with an account that uses the same
+/// exit, so a check never opens a second tunnel with the same key.
+const PROBE_LANE: &str = "pool-probe";
+/// Who says which IP and country a request came from.
+const IP_INFO: &str = "https://ipinfo.io/json";
+
+fn roll() -> u64 {
+    let mut b = [0u8; 8];
+    let _ = getrandom::getrandom(&mut b);
+    u64::from_le_bytes(b)
+}
+
+/// Gives a pool account its next exit (or a first one). True when it got one. `prefer`: the country
+/// a first exit should come from ("" = the pool's most common one).
+fn pool_take<R: Runtime>(app: &AppHandle<R>, store: &mut Store, id: &str, prefer: &str) -> bool {
+    let prefer = if prefer.is_empty() {
+        store
+            .pool
+            .view()
+            .countries
+            .into_iter()
+            .map(|(c, _)| c)
+            .find(|c| c != "?")
+            .unwrap_or_default()
+    } else {
+        prefer.to_string()
+    };
+    let state = app.state::<State>();
+    match store.pool.choose(id, &prefer, roll()) {
+        Ok(exit) => {
+            store.pool.assign(id, &exit, now_secs());
+            state.pool_short.lock().unwrap().remove(id);
+            true
+        }
+        Err(short) => {
+            state
+                .pool_short
+                .lock()
+                .unwrap()
+                .insert(id.to_string(), short);
+            false
+        }
+    }
+}
+
+/// Why the account's exit must not change right now, if it must not.
+fn pool_busy<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<&'static str> {
+    let state = app.state::<State>();
+    if state.page_jobs.lock().unwrap().contains_key(id) {
+        return Some("рассылка или ИИ-ответ работает в этом аккаунте");
+    }
+    if let Some(l) = state.live.lock().unwrap().get(id) {
+        if l.broadcast {
+            return Some("с этого аккаунта идёт рассылка");
+        }
+        if l.audio && !l.asleep {
+            return Some("в аккаунте идёт звонок");
+        }
+    }
+    let focused = app
+        .get_window("main")
+        .and_then(|w| w.is_focused().ok())
+        .unwrap_or(false);
+    if focused && is_shown(app, id) {
+        return Some(USER_IN_IT);
+    }
+    None
+}
+const USER_IN_IT: &str = "вы сейчас в этом аккаунте";
+
+/// Changes the account's exit. `asked`: the user pressed «Сменить сейчас» (being in the account
+/// is then no reason to wait). Ok(false) = nothing to change to.
+fn pool_change<R: Runtime>(app: &AppHandle<R>, id: &str, asked: bool) -> Result<bool, String> {
+    let has_exit = {
+        let state = app.state::<State>();
+        let store = state.store.lock().unwrap();
+        store.pool.net_of(id).is_some()
+    };
+    // a first exit is taken at once; a change waits for a quiet moment
+    if has_exit {
+        if let Some(why) = pool_busy(app, id).filter(|w| !(asked && *w == USER_IN_IT)) {
+            app.state::<State>()
+                .pool_wait
+                .lock()
+                .unwrap()
+                .insert(id.to_string(), why.to_string());
+            return Err(format!(
+                "Сейчас нельзя: {why}. Смена пройдёт, когда закончится."
+            ));
+        }
+    }
+    let changed = {
+        let state = app.state::<State>();
+        let mut store = state.store.lock().unwrap();
+        if !store.accounts.iter().any(|a| a.id == id && a.pool) {
+            return Ok(false);
+        }
+        let ok = pool_take(app, &mut store, id, "");
+        if ok {
+            save_store(app, &store);
+        }
+        ok
+    };
+    app.state::<State>().pool_wait.lock().unwrap().remove(id);
+    if changed {
+        apply_net(app, id);
+        // what the new exit shows to the internet, once its tunnel is up
+        let exit = app
+            .state::<State>()
+            .store
+            .lock()
+            .unwrap()
+            .pool
+            .slots
+            .get(id)
+            .map(|s| s.exit.clone());
+        if let Some(exit) = exit {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(4));
+                pool_probe_one(&app, &exit);
+            });
+        }
+    }
+    Ok(changed)
+}
+
+/// Once a minute: accounts whose exit is due change it, accounts without one get one.
+fn pool_tick<R: Runtime>(app: &AppHandle<R>) {
+    let now = now_secs();
+    let todo: Vec<String> = {
+        let state = app.state::<State>();
+        let store = state.store.lock().unwrap();
+        store
+            .accounts
+            .iter()
+            .filter(|a| a.pool && !store.pool.exits.is_empty())
+            .filter(|a| store.pool.net_of(&a.id).is_none() || store.pool.due(&a.id, now))
+            .map(|a| a.id.clone())
+            .collect()
+    };
+    let before = (
+        app.state::<State>().pool_wait.lock().unwrap().clone(),
+        app.state::<State>().pool_short.lock().unwrap().clone(),
+    );
+    let mut changed = false;
+    for id in todo {
+        changed |= pool_change(app, &id, false).unwrap_or(false);
+    }
+    let after = (
+        app.state::<State>().pool_wait.lock().unwrap().clone(),
+        app.state::<State>().pool_short.lock().unwrap().clone(),
+    );
+    if changed || before != after {
+        notify_changed(app);
+    }
+}
+
+/// Which IP and country the exit shows: through a lane of ours, the way an account's browser goes.
+fn probe_net(net: &Net) -> Result<pool::Seen, String> {
+    let rt = tauri::async_runtime::handle();
+    let port = net::set_lane(rt.inner(), PROBE_LANE, Some(net))?;
+    let got = (|| {
+        let proxy =
+            ureq::Proxy::new(format!("socks5://127.0.0.1:{port}")).map_err(|e| e.to_string())?;
+        let agent = ureq::AgentBuilder::new()
+            .proxy(proxy)
+            .timeout_connect(Duration::from_secs(30))
+            .timeout(Duration::from_secs(45))
+            .user_agent("HivoMax")
+            .build();
+        let body = agent
+            .get(IP_INFO)
+            .call()
+            .map_err(|e| match e {
+                ureq::Error::Status(c, _) => format!("сервис проверки IP ответил {c}"),
+                ureq::Error::Transport(_) => {
+                    "выход не отвечает: сайты через него не открываются".into()
+                }
+            })?
+            .into_string()
+            .map_err(|e| e.to_string())?;
+        pool::read_seen(&body, now_secs())
+            .ok_or_else(|| "непонятный ответ сервиса проверки IP".to_string())
+    })();
+    let _ = net::set_lane(rt.inner(), PROBE_LANE, None);
+    got
+}
+
+/// Checks one exit and keeps what it showed; a country found this way fills an unknown one.
+fn pool_probe_one<R: Runtime>(app: &AppHandle<R>, exit: &str) {
+    let state = app.state::<State>();
+    let _one = state.pool_probe.lock().unwrap();
+    let Some(net) = state
+        .store
+        .lock()
+        .unwrap()
+        .pool
+        .exit(exit)
+        .map(|e| e.net.clone())
+    else {
+        return;
+    };
+    let seen = probe_net(&net).unwrap_or_else(|e| pool::Seen {
+        at: now_secs(),
+        error: Some(e),
+        ..Default::default()
+    });
+    {
+        let mut store = state.store.lock().unwrap();
+        if let Some(e) = store.pool.exits.iter_mut().find(|e| e.id == exit) {
+            if e.country.is_empty() && !seen.country.is_empty() {
+                e.country = seen.country.clone();
+            }
+            e.seen = Some(seen);
+        }
+        save_store(app, &store);
+    }
+    notify_changed(app);
+}
+
+#[derive(Deserialize)]
+struct PoolFile {
+    name: String,
+    text: String,
+}
+
+#[derive(Serialize)]
+struct PoolAdded {
+    added: usize,
+    /// already in the pool
+    same: usize,
+    errors: Vec<String>,
+}
+
+/// Adds exits: WireGuard config files and / or a list of proxies.
+#[tauri::command(async)]
+fn pool_add<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    files: Vec<PoolFile>,
+    list: Option<String>,
+) -> Result<PoolAdded, String> {
+    from_ui(&webview)?;
+    let mut exits = Vec::new();
+    let mut errors = Vec::new();
+    // a file or pasted text: WireGuard configs or a list of proxies, whichever it is
+    for f in files.iter().take(500) {
+        let (ex, bad) = pool::exits_from_text(&f.name, &f.text);
+        exits.extend(ex);
+        errors.extend(bad);
+    }
+    if let Some(list) = list {
+        let (ex, bad) = pool::exits_from_text("", &list);
+        exits.extend(ex);
+        errors.extend(bad);
+    }
+    let total = exits.len();
+    let new_ids: Vec<String> = exits.iter().map(|e| e.id.clone()).collect();
+    let added = {
+        let state = app.state::<State>();
+        let mut store = state.store.lock().unwrap();
+        let n = store.pool.add(exits);
+        save_store(&app, &store);
+        n
+    };
+    // accounts waiting for an exit get one; new exits of an unknown country are checked
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        pool_tick(&app2);
+        let unknown: Vec<String> = {
+            let state = app2.state::<State>();
+            let store = state.store.lock().unwrap();
+            store
+                .pool
+                .exits
+                .iter()
+                .filter(|e| new_ids.contains(&e.id) && e.country.is_empty())
+                .map(|e| e.id.clone())
+                .collect()
+        };
+        for id in unknown {
+            pool_probe_one(&app2, &id);
+        }
+    });
+    notify_changed(&app);
+    Ok(PoolAdded {
+        added,
+        same: total - added,
+        errors,
+    })
+}
+
+/// Removes one exit, or all of them (`exit` = None). Accounts that had it get another one.
+#[tauri::command(async)]
+fn pool_remove<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    exit: Option<String>,
+) -> Result<(), String> {
+    from_ui(&webview)?;
+    let lost: Vec<String> = {
+        let state = app.state::<State>();
+        let mut store = state.store.lock().unwrap();
+        let ids: Vec<String> = match &exit {
+            Some(e) => vec![e.clone()],
+            None => store.pool.exits.iter().map(|e| e.id.clone()).collect(),
+        };
+        let mut lost = Vec::new();
+        for e in ids {
+            lost.extend(store.pool.remove(&e));
+        }
+        for id in &lost {
+            store.pool.leave(id);
+        }
+        save_store(&app, &store);
+        lost
+    };
+    for id in &lost {
+        // another exit at once if there is one, else it follows its own setting / the app
+        if !pool_change(&app, id, true).unwrap_or(false) {
+            apply_net(&app, id);
+        }
+    }
+    notify_changed(&app);
+    Ok(())
+}
+
+/// How often exits change (days, 0 = only by hand) and whether only within the same country.
+#[tauri::command(async)]
+fn pool_config<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    every_days: u32,
+    same_country: bool,
+) -> Result<(), String> {
+    from_ui(&webview)?;
+    {
+        let state = app.state::<State>();
+        let mut store = state.store.lock().unwrap();
+        store.pool.every_days = every_days.min(90);
+        store.pool.same_country = same_country;
+        save_store(&app, &store);
+    }
+    notify_changed(&app);
+    Ok(())
+}
+
+/// The account takes part in the pool (gets an exit at once), or leaves it.
+#[tauri::command(async)]
+fn pool_account<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    id: String,
+    on: bool,
+) -> Result<(), String> {
+    from_ui(&webview)?;
+    {
+        let state = app.state::<State>();
+        let mut store = state.store.lock().unwrap();
+        let Some(a) = store.accounts.iter_mut().find(|a| a.id == id) else {
+            return Err("unknown account".into());
+        };
+        if a.pool == on {
+            return Ok(());
+        }
+        a.pool = on;
+        if !on {
+            store.pool.leave(&id);
+            state.pool_short.lock().unwrap().remove(&id);
+            state.pool_wait.lock().unwrap().remove(&id);
+        }
+        save_store(&app, &store);
+    }
+    if on {
+        if !pool_change(&app, &id, true)? {
+            notify_changed(&app);
+        }
+    } else {
+        apply_net(&app, &id);
+    }
+    notify_changed(&app);
+    Ok(())
+}
+
+/// «Сменить сейчас».
+#[tauri::command(async)]
+fn pool_rotate<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    id: String,
+) -> Result<bool, String> {
+    from_ui(&webview)?;
+    let r = pool_change(&app, &id, true);
+    notify_changed(&app);
+    r
+}
+
+/// Checks the IP of one exit, or of every exit (`exit` = None, one after another in the
+/// background). Results come with the next state.
+#[tauri::command(async)]
+fn pool_check<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    exit: Option<String>,
+) -> Result<(), String> {
+    from_ui(&webview)?;
+    match exit {
+        Some(e) => pool_probe_one(&app, &e),
+        None => {
+            let ids: Vec<String> = {
+                let state = app.state::<State>();
+                let store = state.store.lock().unwrap();
+                store.pool.exits.iter().map(|e| e.id.clone()).collect()
+            };
+            std::thread::spawn(move || {
+                for id in ids {
+                    pool_probe_one(&app, &id);
+                }
+            });
+        }
+    }
+    Ok(())
+}
+
 /// Moves the account to position `to` (drag-and-drop in the rail, arrows in settings).
 #[tauri::command(async)]
 fn account_move<R: Runtime>(
@@ -2114,6 +2590,7 @@ async fn account_remove<R: Runtime>(
         let state = app.state::<State>();
         let mut store = state.store.lock().unwrap();
         store.accounts.retain(|a| a.id != id);
+        store.pool.leave(&id);
         if store.active.as_deref() == Some(id.as_str()) {
             store.active = store.accounts.first().map(|a| a.id.clone());
         }
@@ -2963,6 +3440,18 @@ pub fn main() {
                 sleep_tick(&h, false);
             });
 
+            // «Пул VPN и прокси»: exits change when due, checked once a minute.
+            if !demo() {
+                let h = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(45));
+                    loop {
+                        pool_tick(&h);
+                        std::thread::sleep(Duration::from_secs(60));
+                    }
+                });
+            }
+
             // Cloud updates: 20 s after start, then every hour.
             let h = handle.clone();
             std::thread::spawn(move || {
@@ -2990,6 +3479,12 @@ pub fn main() {
             net_set,
             net_check,
             net_status,
+            pool_add,
+            pool_remove,
+            pool_config,
+            pool_account,
+            pool_rotate,
+            pool_check,
             account_remove,
             account_menu,
             panel_open,
@@ -3046,6 +3541,7 @@ mod tests {
             net: None,
             own_home: false,
             legacy_wg: None,
+            pool: false,
         }
     }
 
@@ -3157,6 +3653,7 @@ mod tests {
             },
             media_v: 1,
             net: None,
+            pool: Default::default(),
         };
         let mut l = HashMap::new();
         l.insert("a".to_string(), live(false, 5000, now));
