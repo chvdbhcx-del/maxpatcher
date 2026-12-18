@@ -51,7 +51,12 @@
     }));
     const none = $('#inNone');
     none.hidden = rows.length > 0;
-    none.textContent = !v.accounts.length ? 'Нет аккаунтов.' : filter === 'all' ? 'Все чаты прочитаны, отмеченных чатов нет.' : 'В этом фильтре пусто.';
+    // the family's empty state (as «Все чаты» in Hivo Space): icon, what is empty, what will show up here
+    const [title, line] = !v.accounts.length ? ['Аккаунтов пока нет', 'Добавьте аккаунт, и его чаты появятся здесь']
+      : filter === 'all' ? ['Всё прочитано', 'Здесь появятся непрочитанные чаты и чаты со статусом или меткой'] : ['В этом фильтре пусто', 'Выберите другой фильтр сверху'];
+    none.innerHTML = `${window.hvFamilyIcon ? hvFamilyIcon('inbox', 'fam') : ''}<b></b><span></span>`;
+    none.querySelector('b').textContent = title;
+    none.querySelector('span').textContent = line;
     const asleep = v.accounts.filter((a) => !a.on);
     $('#inAsleep').hidden = !asleep.length;
     $('#inAsleep').textContent = asleep.length ? `Спят и не показаны: ${asleep.map((a) => a.name).join(', ')}. Откройте аккаунт, чтобы его чаты появились здесь.` : '';

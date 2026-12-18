@@ -475,15 +475,15 @@
   });
   q('#bcRun').addEventListener('click', async () => {
     if (bc.campaign.phase === 'paused' && bc.campaign.stop_reason && bc.campaign.stop_reason !== 'Остановлено вами.'
-      && !confirm(`Рассылка остановилась сама: ${bc.campaign.stop_reason}\n\nТочно продолжить?`)) return;
+      && !(await hvDialog({ title: 'Продолжить рассылку?', text: `Она остановилась сама: ${bc.campaign.stop_reason}`, ok: 'Продолжить' }))) return;
     await invoke('bc_configure', { text: q('#bcText').value, accounts: chosen(), limits: limits() }).catch(fail);
     invoke('bc_start', { trial: false }).catch(fail);
   });
   q('#bcStop').addEventListener('click', () => invoke('bc_stop').catch(fail));
   q('#bcNotFound').addEventListener('click', () => invoke('bc_not_found_txt').then((p) => toast('Сохранено: ' + p + '. Загрузите файл в рассылку Hivogram через «Из файла…».')).catch(fail));
   q('#bcReport').addEventListener('click', () => invoke('bc_report').then((p) => toast('Отчёт сохранён: ' + p)).catch(fail));
-  q('#bcNew').addEventListener('click', () => {
-    if (bc.campaign.recipients.length && !confirm('Очистить список и начать новую рассылку? Текст и аккаунты останутся, номера, которым уже писали, по-прежнему будут пропускаться.')) return;
+  q('#bcNew').addEventListener('click', async () => {
+    if (bc.campaign.recipients.length && !(await hvDialog({ title: 'Начать новую рассылку?', text: 'Список очистится. Текст и аккаунты останутся, номера, которым уже писали, по-прежнему будут пропускаться.', ok: 'Начать заново' }))) return;
     invoke('bc_clear', { pendingOnly: false }).catch(fail);
   });
   q('#bcDropPending').addEventListener('click', () => invoke('bc_clear', { pendingOnly: true }).catch(fail));
