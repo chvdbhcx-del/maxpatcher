@@ -1,6 +1,7 @@
 package app.hivo.max
 
 import android.app.Activity
+import androidx.core.content.res.ResourcesCompat
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Canvas
@@ -8,7 +9,6 @@ import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -103,7 +103,7 @@ class Sheet(private val activity: Activity) {
             row.addView(TextView(activity).apply {
                 text = Rules.initials(avatarOf)
                 setTextColor(0xffffffff.toInt())
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                typeface = ResourcesCompat.getFont(context, R.font.nunito_semibold)
                 textSize = 15f
                 gravity = Gravity.CENTER
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color.toColorInt()) }
@@ -250,7 +250,7 @@ class Sheet(private val activity: Activity) {
         textSize = size
         setTextColor(color)
         ellipsize = TextUtils.TruncateAt.END
-        if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        if (bold) typeface = ResourcesCompat.getFont(context, R.font.nunito_semibold)
     }
 
     private fun ripple(content: Drawable?) =

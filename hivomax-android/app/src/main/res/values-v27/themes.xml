@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.HivoMax" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <!-- Hivo family: Nunito everywhere, as in Hivogram and Hivo Space -->
+        <item name="android:fontFamily">@font/nunito</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:colorPrimary">@color/accent</item>

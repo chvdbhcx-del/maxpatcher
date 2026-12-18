@@ -88,7 +88,8 @@ body { background: var(--rail-bg); color: var(--rail-fg); user-select: none; ove
   background: linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.08)), var(--c);
   transition: background var(--duration-slide) var(--ease-standard), box-shadow var(--duration-state); }
 .avatar[data-len="3"] { font-size: 0.8125rem; letter-spacing: 0; }
-.folder.active .avatar { box-shadow: 0 0 0 2px var(--rail-pill), 0 0 0 4px var(--rail-accent); }
+/* family: the current account is ringed in Hivo honey in every app */
+.folder.active .avatar { box-shadow: 0 0 0 2px var(--rail-pill), 0 0 0 4px var(--hv-honey); }
 .acct.asleep .avatar { filter: none; color: rgba(255, 255, 255, 0.9);
   background: linear-gradient(rgba(0,0,0,.38), rgba(0,0,0,.38)), linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.08)), color-mix(in srgb, var(--c) 40%, #808080); }
 .acct.checking .avatar::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid transparent;
