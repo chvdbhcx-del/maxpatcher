@@ -37,6 +37,7 @@ mod media;
 mod net;
 mod night;
 mod pool;
+mod remind;
 mod repeat;
 mod update;
 mod wg;
@@ -221,6 +222,9 @@ struct Store {
     /// working copy in the page): for the backup file, and to give a fresh profile its data back.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     meta: BTreeMap<String, serde_json::Value>,
+    /// Напоминания по чату already shown (remind.rs): "<account>|<chat>|<at>" → when
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    told: BTreeMap<String, u64>,
 }
 
 /// The chat list's order: rules applied top to bottom, then the time of the last message.
@@ -1863,6 +1867,45 @@ fn on_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) {
     }
     if previous != Some(n) || checking {
         notify_changed(app);
+    }
+}
+
+/// Напоминания по чату: a due reminder of any account becomes a notification, once (remind.rs).
+fn remind_tick<R: Runtime>(app: &AppHandle<R>) {
+    let now = now_secs() * 1000;
+    let shown: Vec<(String, String)> = {
+        let state = app.state::<State>();
+        let mut store = state.store.lock().unwrap();
+        let due = remind::due(&store.meta, &store.told, now);
+        if due.is_empty() {
+            return;
+        }
+        let mut shown = Vec::new();
+        for d in due {
+            let account = store
+                .accounts
+                .iter()
+                .find(|a| a.id == d.account)
+                .map(|a| a.name.clone())
+                .unwrap_or_default();
+            let title = format!(
+                "Напоминание · {}",
+                if d.chat.is_empty() { &account } else { &d.chat }
+            );
+            let body = if d.text.is_empty() {
+                format!("Пора вернуться к чату ({account})")
+            } else {
+                format!("{} ({account})", d.text)
+            };
+            store.told.insert(d.key, now);
+            shown.push((title, body));
+        }
+        remind::prune(&mut store.told, now);
+        save_store(app, &store);
+        shown
+    };
+    for (title, body) in shown {
+        let _ = app.notification().builder().title(title).body(body).show();
     }
 }
 
@@ -4123,6 +4166,7 @@ pub fn main() {
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(10));
                 sleep_tick(&h, false);
+                remind_tick(&h);
             });
 
             // «Пул VPN и прокси»: exits change when due, checked once a minute.
@@ -4454,6 +4498,7 @@ mod tests {
             templates: vec![],
             sort: SortConfig::default(),
             meta: BTreeMap::new(),
+            told: BTreeMap::new(),
         };
         let mut l = HashMap::new();
         l.insert("a".to_string(), live(false, 5000, now));

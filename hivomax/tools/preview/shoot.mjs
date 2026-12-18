@@ -16,6 +16,7 @@ const ALL = {
   // Метки, статусы, заметки (src/labels.js)
   'lb-1-chat-light': { s: 'main', scheme: 'light', dpr: 2 }, 'lb-2-chat-dark': { s: 'main', scheme: 'dark', dpr: 2 },
   'lb-3-status-light': { s: 'main', scheme: 'light', dpr: 2, lbclick: '#hv-lb span' }, 'lb-4-labels-dark': { s: 'main', scheme: 'dark', dpr: 2, lbclick: '#hv-lb span >> nth=1' },
+  'lb-5-remind-light': { s: 'main', scheme: 'light', dpr: 2, lbclick: '#hv-lb button:has-text("Напомнить")' },
   // «Автоповтор» (deviceScaleFactor 2)
   'rp-1-settings-light': { s: 'rppage', scheme: 'light', h: 1250, dpr: 2 }, 'rp-2-settings-dark': { s: 'rppage', scheme: 'dark', h: 1250, dpr: 2 },
   'rp-3-waiting-light': { s: 'rppage', scheme: 'light', click: 'pane:#rpTabWaiting', dpr: 2 }, 'rp-4-waiting-dark': { s: 'rppage', scheme: 'dark', click: 'pane:#rpTabWaiting', dpr: 2 },
