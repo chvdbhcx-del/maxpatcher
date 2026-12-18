@@ -1,0 +1,5 @@
+/* Hivo Max для iPhone: внутри Max. Max сам умеет узкий экран (список или чат), здесь только мелочи iPhone. */
+html,body{overscroll-behavior:none}
+footer{padding-bottom:env(safe-area-inset-bottom)!important}
+/* поля ввода не меньше 16px, иначе Safari увеличивает страницу при фокусе */
+[contenteditable="true"],input,textarea,select{font-size:16px!important}

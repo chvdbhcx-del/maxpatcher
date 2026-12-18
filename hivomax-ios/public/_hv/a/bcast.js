@@ -1,0 +1,276 @@
+// Hivo Max для iPhone: «Рассылка по базе» — как в Windows-версии (hivomax/src/broadcast.rs).
+// Одно сообщение каждому человеку из списка номеров (люди, которые сами обращались и согласились
+// получать сообщения), с ваших аккаунтов, медленно и с лимитами: пауза между сообщениями, лимит
+// в час и в сутки, сначала пробная партия. Каждый номер получает одно сообщение, никогда второе
+// (список отправленных хранится между рассылками). Рассылка сама останавливается на ошибках.
+//
+// Нарочно нет: смены и ротации номеров, автоматического перефразирования текста, чтобы обойти
+// фильтры, добавления людей в контакты. Варианты текста пишете вы сами.
+//
+// iPhone: отправка идёт, пока Hivo Max открыт. Сообщение отправляется через данные Max
+// (window.__hvBot.sendTo в app.js), чат на экране не открывается. Фото и файлы — пока только в
+// Windows-версии.
+(function () {
+  "use strict";
+  var H = window.__hvShell;
+  if (!H) return;
+  var S = H.S, esc = H.esc;
+  var KEY = "hv.bcast";
+  var MAX = 5000, NOT_FOUND_STOP = 5, COOLDOWN = 24 * 3600000;
+  var ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+  var DEF_LIMITS = { pmin: 35, pmax: 60, hour: 2, day: 20, trial: 3, errs: 3 }; // минуты; ~3–4 новых чата за 2–3 часа с аккаунта
+  var STATUS = { pending: ["в очереди", "mute"], sent: ["отправлено", "ok"], not_found: ["нет в Max", "bad"], failed: ["не отправлено", "bad"], unknown: ["проверить вручную", "hand"] };
+  var PHASE = {
+    draft: "Не запущена. Сначала — пробная партия.",
+    trial: "Идёт пробная партия…",
+    trial_done: "Пробная партия отправлена. Откройте эти чаты в аккаунтах, проверьте, как выглядят сообщения, и продолжайте.",
+    running: "Идёт рассылка…",
+    paused: "Остановлена.",
+    done: "Готово: очередь пуста.",
+  };
+
+  function load() {
+    var s = null;
+    try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+    s = s && typeof s === "object" ? s : {};
+    s.text = s.text || "";
+    s.list = Array.isArray(s.list) ? s.list : [];
+    s.accounts = Array.isArray(s.accounts) ? s.accounts : [];
+    s.limits = Object.assign({}, DEF_LIMITS, s.limits);
+    s.phase = s.phase || "draft";
+    s.stop = s.stop || "";
+    s.trialLeft = s.trialLeft || 0;
+    s.done = s.done || {};
+    s.log = s.log || {};
+    s.next = s.next || {};
+    s.errs = s.errs || {};
+    s.cool = s.cool || {};
+    s.out = s.out || {};
+    s.nf = s.nf || 0;
+    s.lastVar = s.lastVar == null ? -1 : s.lastVar;
+    return s;
+  }
+  var B = load();
+  var saveT = 0;
+  function save() { clearTimeout(saveT); saveT = setTimeout(function () { try { localStorage.setItem(KEY, JSON.stringify(B)); } catch (e) {} }, 150); }
+  var live = function () { return B.phase === "trial" || B.phase === "running"; };
+
+  // ---------- текст ----------
+  /** Варианты текста разделяются строкой «---». */
+  function variants() { return B.text.replace(/\r\n/g, "\n").split(/\n\s*-{3,}\s*(?:\n|$)/).map(function (v) { return v.trim(); }).filter(Boolean); }
+  /** {имя} / {имя|запасное слово}; **жирный**, __курсив__, ~~зачёркнутый~~ → разметка Max. */
+  function render(tpl, name) {
+    var out = tpl.replace(/(\*\*|__|~~)?\{([^{}|]*)(?:\|([^{}]*))?\}(\*\*|__|~~)?/g, function (m, a, key, fb, b) {
+      if (!/^(имя|name)$/i.test(key.trim())) return m;
+      var v = String(name || "").trim() || String(fb || "").trim();
+      return !v && a && a === b ? "" : (a || "") + v + (b || "");
+    });
+    [[" ,", ","], [", !", "!"], [", .", "."], [",!", "!"], ["  ", " "]].forEach(function (p) { while (out.indexOf(p[0]) >= 0) out = out.split(p[0]).join(p[1]); });
+    return out.trim();
+  }
+  function toWa(t) { return t; } // в Max форматы ставит app.js (__hvBot.marks), разметка остаётся как есть
+  function marked(t) { return esc(t).replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, "<b>$1</b>").replace(/__(?=\S)([^\n]*?\S)__/g, "<i>$1</i>").replace(/~~(?=\S)([^\n]*?\S)~~/g, "<s>$1</s>").replace(/\n/g, "<br>"); }
+
+  // ---------- список ----------
+  function phoneOf(raw) {
+    var d = String(raw).replace(/\D/g, "");
+    if (d.length === 11 && d[0] === "8") d = "7" + d.slice(1); // 8 900… → 7 900… (Россия, Казахстан)
+    if (d.length === 10 && d[0] === "9") d = "7" + d;
+    return d.length >= 10 && d.length <= 15 ? d : "";
+  }
+  /** Строки «номер, имя» (или «имя; номер»). */
+  function importText(text) {
+    var r = { added: 0, dup: 0, sent: 0, bad: [], many: 0 };
+    var have = {};
+    B.list.forEach(function (x) { have[x.phone] = 1; });
+    text.split(/\r?\n/).forEach(function (line) {
+      line = line.trim();
+      if (!line) return;
+      var m = /(\+?[\d][\d\s().-]{8,}\d)/.exec(line);
+      var phone = m ? phoneOf(m[1]) : "";
+      if (!phone) { r.bad.push(line.slice(0, 40)); return; }
+      var name = line.replace(m[1], "").replace(/^[\s,;:\t-]+|[\s,;:\t-]+$/g, "");
+      if (have[phone]) { r.dup++; return; }
+      if (B.done[phone]) { r.sent++; return; }
+      if (B.list.length >= MAX) { r.many++; return; }
+      have[phone] = 1;
+      B.list.push({ phone: phone, name: name.slice(0, 60), status: "pending" });
+      r.added++;
+    });
+    if (B.phase === "done" && r.added) B.phase = "paused";
+    save();
+    return r;
+  }
+  function counts() {
+    var c = { pending: 0, sent: 0, not_found: 0, failed: 0, unknown: 0 };
+    B.list.forEach(function (x) { c[x.status] = (c[x.status] || 0) + 1; });
+    return c;
+  }
+
+  // ---------- отправка ----------
+  function inWindow(id, ms, now) { return (B.log[id] || []).filter(function (t) { return t + ms > now; }).length; }
+  function ready(id, now) {
+    if ((B.cool[id] || 0) > now) return false;
+    if ((B.next[id] || 0) > now) return false;
+    if (inWindow(id, 3600000, now) >= B.limits.hour) return false;
+    if (inWindow(id, 86400000, now) >= B.limits.day) return false;
+    return true;
+  }
+  function stop(why) {
+    B.phase = "paused";
+    B.stop = why;
+    save();
+    refresh();
+  }
+  var sending = false;
+  async function tick() {
+    if (!live() || sending || document.hidden) return;
+    var now = Date.now();
+    var accs = B.accounts.filter(function (id) { return H.acc(id) && !B.out[id]; });
+    if (!accs.length) return stop("Нет аккаунтов для отправки: выберите аккаунты в настройках рассылки.");
+    if (!variants().length) return stop("Нет текста сообщения.");
+    var next = B.list.find(function (x) { return x.status === "pending"; });
+    if (!next) { B.phase = "done"; B.stop = ""; save(); return refresh(); }
+    var id = accs.find(function (a) { return ready(a, now) && H.awake(a); });
+    if (!id) return;
+    var w = H.win(id);
+    if (!w || !w.__hvBot || !w.__hvBot.ready()) return;
+    sending = true;
+    var vs = variants(), vi = vs.length > 1 ? Math.floor(Math.random() * vs.length) : 0;
+    if (vs.length > 1 && vi === B.lastVar) vi = (vi + 1) % vs.length; // не один и тот же вариант подряд
+    var text = render(vs[vi], next.name); // **…** __…__ ~~…~~ app.js превращает в форматы Max
+    B.done[next.phone] = 1; // ещё до отправки: второй раз этому номеру не пишем никогда
+    var res;
+    try { res = await w.__hvBot.sendTo(next.phone, text); } catch (e) { res = { r: "unknown", note: String((e && e.message) || e) }; }
+    // аккаунт сейчас на экране и человек в нём работает: этот номер ждёт следующего прохода
+    if (res.r === "busy") { delete B.done[next.phone]; sending = false; return; }
+    now = Date.now();
+    next.status = res.r === "sent" ? "sent" : res.r === "not_found" ? "not_found" : res.r === "failed" ? "failed" : "unknown";
+    next.acc = id; next.at = now; next.variant = vi; next.note = res.note || "";
+    if (next.status === "failed" || next.status === "not_found") delete B.done[next.phone]; // точно не ушло
+    B.lastVar = vi;
+    (B.log[id] = (B.log[id] || []).filter(function (t) { return t + 86400000 > now; })).push(now);
+    var p = B.limits;
+    B.next[id] = now + (p.pmin + Math.random() * Math.max(0, p.pmax - p.pmin)) * 60000;
+    if (next.status === "sent") { B.errs[id] = 0; B.nf = 0; }
+    else if (next.status === "not_found") B.nf++;
+    else B.errs[id] = (B.errs[id] || 0) + 1;
+    if (/limit|огранич|spam|спам|banned|заблок/i.test(next.note)) { B.cool[id] = now + COOLDOWN; B.out[id] = "Max ограничил аккаунт: отдыхает сутки"; }
+    if ((B.errs[id] || 0) >= p.errs) B.out[id] = p.errs + " ошибки подряд";
+    if (B.phase === "trial" && next.status === "sent" && --B.trialLeft <= 0) { B.phase = "trial_done"; B.stop = ""; }
+    if (B.nf >= NOT_FOUND_STOP) stop(NOT_FOUND_STOP + " номеров подряд нет в Max — проверьте список.");
+    if (B.accounts.every(function (a) { return B.out[a]; })) stop("Все аккаунты выбыли из рассылки: " + B.accounts.map(function (a) { var x = H.acc(a); return (x ? x.name : "?") + " — " + B.out[a]; }).join("; "));
+    sending = false;
+    save();
+    refresh();
+  }
+  setInterval(tick, 5000);
+
+  // ---------- отрисовка ----------
+  var tab = "main", importNote = "";
+  function refresh() { if (H.sheet() === "bcast") H.renderSheet(); H.renderTabs(); }
+  function human(ms) { var s = Math.max(0, Math.round(ms / 1000)); if (s < 60) return s + " с"; if (s < 3600) return Math.ceil(s / 60) + " мин"; var m = Math.floor((s % 3600) / 60); return Math.floor(s / 3600) + " ч" + (m ? " " + m + " мин" : ""); }
+  function renderSheet() {
+    var c = counts(), now = Date.now();
+    var h = H.head("Рассылка") + '<div class="seg">' + [["main", "Отправка"], ["list", "Номера · " + B.list.length], ["setup", "Текст"]].map(function (t) {
+      return '<button data-bc-tab="' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '">' + t[1] + "</button>";
+    }).join("") + '</div><div class="sh-body">';
+    if (tab === "main") {
+      h += '<div class="stat"><div><b>' + c.pending + "</b><small>в очереди</small></div><div><b>" + c.sent + "</b><small>отправлено</small></div><div><b>" + (c.not_found + c.failed + c.unknown) + "</b><small>не ушло / проверить</small></div></div>";
+      h += '<div class="card pad"><p class="phase">' + PHASE[B.phase] + (B.stop ? '<br><span class="bad-t">' + esc(B.stop) + "</span>" : "") + '</p><div class="btns">';
+      if (B.phase === "draft") h += '<button class="pill" data-bc="trial">Пробная партия (' + B.limits.trial + ")</button>";
+      else if (live()) h += '<button class="pill bad-t" data-bc="stop">Остановить</button>';
+      else if (B.phase !== "done") h += '<button class="pill" data-bc="run">Продолжить</button>';
+      if (!live() && B.list.length) h += '<button class="pill mute" data-bc="reset">Новая рассылка</button>';
+      h += "</div></div>";
+      h += '<div class="sec">Аккаунты</div><div class="card">' + (S.accounts.length ? S.accounts.map(function (a) {
+        var on = B.accounts.indexOf(a.id) >= 0, sub;
+        if (!on) sub = "○ не участвует";
+        else if (B.out[a.id]) sub = '<span class="bad-t">выбыл: ' + esc(B.out[a.id]) + "</span>";
+        else if (!H.awake(a.id)) sub = "спит — проснётся, когда подойдёт время";
+        else if ((B.next[a.id] || 0) > now) sub = "следующее через " + human(B.next[a.id] - now);
+        else sub = '<span class="on-dot">●</span> готов';
+        sub += on ? " · за сутки " + inWindow(a.id, 86400000, now) + " из " + B.limits.day : "";
+        return '<div class="row"><span class="av" style="background:' + esc(a.color) + '">' + esc(H.initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" + sub + "</small></div>" +
+          (B.out[a.id] ? '<button class="pill" data-bc-back="' + a.id + '">Вернуть</button>' : "") +
+          '<input type="checkbox" class="sw" data-bc-acc="' + a.id + '"' + (on ? " checked" : "") + "></div>";
+      }).join("") : '<p class="note">Сначала добавьте аккаунт.</p>') + "</div>";
+      var recent = B.list.filter(function (x) { return x.at; }).sort(function (a, b) { return b.at - a.at; }).slice(0, 15);
+      if (recent.length) h += '<div class="sec">Последние</div><div class="card">' + recent.map(item).join("") + "</div>";
+      h += '<div class="sec">На iPhone</div><div class="card"><p class="note">Отправка идёт, пока Hivo Max открыт. Пишите только тем, кто сам к вам обращался и согласился получать сообщения: на жалобы Max ограничивает номер. Фото и файлы в рассылке пока есть только в Windows-версии.</p></div>';
+    } else if (tab === "list") {
+      h += '<div class="card pad"><div class="lbl">Добавить номера</div><textarea id="bcImport" rows="5" placeholder="По одному в строке: номер, имя&#10;+7 900 123-45-67, Анна&#10;77011234567 Ерлан"></textarea>' +
+        '<div class="btns"><button class="pill" data-bc="import">Добавить</button>' + (B.list.length && !live() ? '<button class="pill mute" data-bc="clear">Очистить очередь</button>' : "") + "</div>" + (importNote ? '<p class="note">' + importNote + "</p>" : "") +
+        '<p class="note">Номера, которым уже писали в прошлых рассылках, не добавятся.</p></div>';
+      h += B.list.length ? '<div class="card">' + B.list.slice(0, 300).map(item).join("") + "</div>" + (B.list.length > 300 ? '<p class="hint">И ещё ' + (B.list.length - 300) + "…</p>" : "") : '<p class="empty">Список пуст.</p>';
+    } else {
+      var vs = variants();
+      h += '<div class="card pad"><div class="lbl">Текст</div><textarea data-bc-text rows="7" placeholder="Здравствуйте, {имя|друзья}! …">' + esc(B.text) + "</textarea>" +
+        '<p class="note" style="margin-top:-4px">{имя} — имя из списка, {имя|запасное слово} — если имени нет. **жирный**, __курсив__, ~~зачёркнутый~~. Несколько вариантов — через строку «---», каждому человеку достанется один случайный.</p></div>';
+      if (vs.length) h += '<div class="sec">Так увидит Анна' + (vs.length > 1 ? " · вариантов: " + vs.length : "") + '</div><div class="card pad"><p class="note" style="color:var(--t1);font-size:15px">' + marked(render(vs[0], "Анна")) + "</p></div>";
+      var L = B.limits;
+      var num = function (k, min, max, label, sub) { return '<label class="row"><div><b>' + label + "</b>" + (sub ? "<small>" + sub + "</small>" : "") + '</div><input type="number" min="' + min + '" max="' + max + '" data-bc-lim="' + k + '" value="' + L[k] + '"></label>'; };
+      h += '<div class="sec">Лимиты на аккаунт</div><div class="card">' + num("pmin", 1, 60, "Пауза от, мин") + num("pmax", 2, 180, "Пауза до, мин") + num("hour", 1, 30, "В час, не больше") + num("day", 1, 100, "В сутки, не больше") +
+        num("trial", 1, 20, "Пробная партия", "Сколько сообщений до проверки") + num("errs", 1, 10, "Ошибок подряд до остановки") + "</div>";
+    }
+    return h + "</div>";
+  }
+  function item(x) {
+    var s = STATUS[x.status] || [x.status, "mute"], a = x.acc && H.acc(x.acc);
+    return '<div class="item"><div class="top"><b>' + esc(x.name || "+" + x.phone) + '</b><span class="time">' + (x.at ? H.when(x.at) : "") + "</span></div>" +
+      '<div class="who">' + (x.name ? "+" + esc(x.phone) : "") + (a ? (x.name ? " · " : "") + '<i style="color:' + esc(a.color) + '">●</i> ' + esc(a.name) : "") + '</div><div class="res ' + s[1] + '">' + s[0] + (x.note ? ": " + esc(x.note) : "") + "</div></div>";
+  }
+  function click(e) {
+    var t = e.target.closest("[data-bc-tab],[data-bc],[data-bc-back]");
+    if (!t) return false;
+    if (t.dataset.bcTab) { tab = t.dataset.bcTab; importNote = ""; H.renderSheet(); return true; }
+    if (t.dataset.bcBack) { var id = t.dataset.bcBack; delete B.out[id]; B.errs[id] = 0; save(); H.renderSheet(); return true; }
+    var a = t.dataset.bc;
+    if (a === "trial" || a === "run") {
+      if (!variants().length) { alert("Сначала напишите текст на вкладке «Текст»."); return true; }
+      if (!B.accounts.length) { alert("Выберите аккаунты, с которых отправлять."); return true; }
+      if (!B.list.some(function (x) { return x.status === "pending"; })) { alert("В очереди нет номеров."); return true; }
+      if (a === "trial") { B.phase = "trial"; B.trialLeft = B.limits.trial; } else B.phase = "running";
+      B.stop = ""; B.nf = 0;
+      B.accounts.forEach(function (id) { if (!H.awake(id)) H.wake(id); });
+    } else if (a === "stop") stop("Остановлена вами.");
+    else if (a === "reset") {
+      if (!confirm("Начать новую рассылку? Очередь и статусы очистятся. Номера, которым уже писали, останутся в списке «не писать повторно».")) return true;
+      B.list = []; B.phase = "draft"; B.stop = ""; B.out = {}; B.errs = {};
+    } else if (a === "clear") {
+      if (!confirm("Убрать из очереди все номера, которым ещё не писали?")) return true;
+      B.list = B.list.filter(function (x) { return x.status !== "pending"; });
+    } else if (a === "import") {
+      var r = importText(document.getElementById("bcImport").value);
+      importNote = "Добавлено: " + r.added + (r.dup ? " · повторы: " + r.dup : "") + (r.sent ? " · уже писали: " + r.sent : "") + (r.many ? " · не влезло: " + r.many : "") + (r.bad.length ? " · не номер: " + esc(r.bad.slice(0, 3).join(", ")) + (r.bad.length > 3 ? "…" : "") : "");
+    }
+    save(); H.renderSheet(); H.renderTabs();
+    return true;
+  }
+  function change(e) {
+    var t = e.target;
+    if (t.dataset.bcAcc) {
+      var id = t.dataset.bcAcc;
+      B.accounts = B.accounts.filter(function (x) { return x !== id; });
+      if (t.checked) B.accounts.push(id);
+    } else if (t.hasAttribute("data-bc-text")) { B.text = t.value.slice(0, 4000 * 10); save(); H.renderSheet(); return; }
+    else if (t.dataset.bcLim) {
+      var L = B.limits, k = t.dataset.bcLim, v = Number(t.value) || L[k];
+      var lim = { pmin: [1, 60], pmax: [2, 180], hour: [1, 30], day: [1, 100], trial: [1, 20], errs: [1, 10] }[k];
+      L[k] = Math.max(lim[0], Math.min(lim[1], Math.round(v)));
+      if (L.pmax <= L.pmin) L.pmax = L.pmin + 1;
+    } else return;
+    save(); H.renderSheet();
+  }
+  H.ext.bcast = {
+    flush: function () { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify(B)); } catch (e) {} },
+    render: renderSheet, click: click, change: change,
+    open: function () { importNote = ""; },
+    tile: function () { return { icon: ICON, label: "Рассылка", on: live(), warn: B.phase === "paused" && !!B.stop && B.stop !== "Остановлена вами." }; },
+    // спящий аккаунт рассылки будим, когда ему пора отправлять
+    wantsPatrol: function (id, now) { return live() && B.accounts.indexOf(id) >= 0 && !B.out[id] && ready(id, now) && B.list.some(function (x) { return x.status === "pending"; }); },
+    patrol: function (id) { setTimeout(function () { H.patrolDone(id, "bcast"); }, 60000); },
+    forget: function (id) { B.accounts = B.accounts.filter(function (x) { return x !== id; }); delete B.out[id]; save(); },
+  };
+  window.__hvBc = { render: render, toWa: toWa, importText: importText, phoneOf: phoneOf, state: function () { return B; }, tick: tick };
+})();

@@ -1,0 +1,70 @@
+// Оболочка Hivo Max для iPhone на макете (tools/serve.cjs: во фреймах демо-страница Max):
+// приветствие без аккаунтов, два аккаунта, счётчик из заголовка Max, разделы нижней панели.
+// Запуск: node hivomax-ios/tools/shell-test.cjs  (SHOT_DIR=… — снимки)
+const { chromium } = require("playwright");
+const { spawn } = require("child_process");
+const path = require("path");
+const assert = require("assert");
+const PORT = 8792;
+
+(async () => {
+  const srv = spawn(process.execPath, [path.join(__dirname, "serve.cjs"), String(PORT)], { stdio: "ignore" });
+  await new Promise((r) => setTimeout(r, 700));
+  const b = await chromium.launch();
+  const errors = [];
+  const ok = (n) => console.log("ok  " + n);
+  try {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.SHOT_DIR ? 2 : 1, locale: "ru-RU" });
+    const p = await ctx.newPage();
+    p.on("pageerror", (e) => errors.push(e.message));
+
+    await p.goto(`http://localhost:${PORT}/`);
+    await p.waitForSelector("#home h1");
+    assert.strictEqual(await p.textContent("#home h1"), "Hivo Max");
+    assert.match(await p.textContent("#home"), /Добавить первый аккаунт/);
+    if (process.env.SHOT_DIR) await p.screenshot({ path: path.join(process.env.SHOT_DIR, "welcome.png") });
+    ok("без аккаунтов — приветствие Hivo Max");
+
+    // оболочка сохраняет себя при уходе со страницы: два аккаунта кладём до её запуска
+    await p.addInitScript(() => {
+      if (window.top !== window) return;
+      localStorage.setItem("hv.shell", JSON.stringify({
+        accounts: [{ id: "a1", name: "Работа", color: "#e0533d", repeatOn: true, repeatOnAt: 1 }, { id: "a2", name: "Магазин", color: "#2f9e6e", repeatOn: false, repeatOnAt: 0 }],
+        active: "a1",
+        repeat: { enabled: true, enabledAt: 1, delayHours: 24, mode: "same", customText: "", nightHold: false, nightFrom: 21, nightTo: 9, dailyLimit: 30 },
+        waiting: {}, unread: {}, journal: [],
+      }));
+    });
+    await p.goto(`http://localhost:${PORT}/?two`);
+    await p.waitForFunction(() => { const f = document.querySelector('iframe[name="hv:a1"]'); return f && f.contentWindow.__hvBot && f.contentWindow.__hvBot.ready(); }, null, { timeout: 20000 });
+    ok("аккаунт загружен во фрейме, модули Max готовы");
+
+    await p.waitForFunction(() => { try { const t = document.querySelector('iframe[name="hv:a1"]').contentWindow.document.title; const n = Number((/\((\d+)\)/.exec(t) || [])[1]); return n > 0 && JSON.parse(localStorage.getItem("hv.shell")).unread.a1 === n; } catch (e) { return false; } }, null, { timeout: 15000 });
+    ok("счётчик непрочитанных взят из заголовка Max «(N) …»");
+
+    for (const k of ["repeat", "ai", "bcast", "inbox", "settings"]) {
+      const has = await p.evaluate((k) => !!document.querySelector('#tabs [data-act="' + k + '"]'), k);
+      if (!has) continue;
+      await p.evaluate((k) => document.querySelector('#tabs [data-act="' + k + '"]').click(), k);
+      await p.waitForFunction(() => !document.getElementById("sheet").hidden);
+      const text = await p.textContent("#sheet");
+      assert.ok(text.length > 20, k + ": раздел пустой");
+      if (process.env.SHOT_DIR) await p.screenshot({ path: path.join(process.env.SHOT_DIR, k + ".png") });
+      await p.evaluate(() => { const x = document.querySelector('#sheet [data-act="close"]'); if (x) x.click(); });
+      ok("раздел «" + k + "» открывается");
+    }
+    const settings = await p.evaluate(() => { document.querySelector('#tabs [data-act="settings"]').click(); return document.getElementById("sheet").innerText; });
+    assert.ok(!/Сортировка чатов/.test(settings), "в Max нет сортировки чатов");
+    assert.ok(/Шаблоны/.test(settings));
+    ok("настройки: шаблоны есть, сортировки нет (как в Windows-версии Max)");
+
+    assert.deepStrictEqual(errors, []);
+    console.log("shell-test: passed");
+  } catch (e) {
+    console.error("FAIL shell-test:", e.message, errors);
+    process.exitCode = 1;
+  } finally {
+    await b.close();
+    srv.kill();
+  }
+})();

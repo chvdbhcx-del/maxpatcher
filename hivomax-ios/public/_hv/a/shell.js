@@ -1,0 +1,746 @@
+// Hivo Max для iPhone: оболочка приложения с экрана «Домой», как в Hovi Space (gemspaceallinone).
+// Для каждого «бодрствующего» аккаунта — фрейм с настоящим Max (его отдаёт Worker на этом же
+// адресе; boot.js даёт каждому фрейму своё хранилище). Вокруг: полоса аккаунтов сверху, спящий режим
+// (iPhone не потянет много копий Max сразу) и модуль «Автоповтор» на все аккаунты.
+// Всё, что хранит оболочка, лежит в localStorage этого iPhone под ключом «hv.shell».
+(function () {
+  "use strict";
+  var KEY = "hv.shell";
+  var COLORS = ["#e0533d", "#2f9e6e", "#3a8ee6", "#7a5af8", "#e08a1e", "#c0399b", "#0aa3b0", "#8d6e63"];
+  var PATROL_MS = 90000; // сколько спящий аккаунт может быть разбужен ради проверки повтора
+  var PATROL_EVERY = 10 * 60000; // не чаще раза в 10 минут на аккаунт
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
+  var I = {
+    rep: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    moon: '<svg viewBox="0 0 24 24"><path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3z"/></svg>',
+    edit: '<svg viewBox="0 0 24 24"><path d="M3 17.2V21h3.8l11-11-3.8-3.8zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8z"/></svg>',
+    reload: '<svg viewBox="0 0 24 24"><path d="M17.7 6.3A8 8 0 1 0 19.7 14h-2.1a6 6 0 1 1-1.4-6.2L13 11h7V4z"/></svg>',
+    trash: '<svg viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg>',
+    pin: '<svg viewBox="0 0 24 24"><path d="M16 3v2h-1v6l3 3v2h-5v5l-1 1-1-1v-5H6v-2l3-3V5H8V3z"/></svg>',
+    left: '<svg viewBox="0 0 24 24"><path d="M15.4 4.6 14 3.2 5.2 12l8.8 8.8 1.4-1.4L8 12z"/></svg>',
+    right: '<svg viewBox="0 0 24 24"><path d="M8.6 19.4 10 20.8l8.8-8.8L10 3.2 8.6 4.6 16 12z"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>',
+    person: '<svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z"/></svg>',
+    sleepi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3z"/></svg>',
+  };
+
+  // ---------- состояние ----------
+  var DEF_REPEAT = { enabled: false, enabledAt: 0, delayHours: 24, mode: "same", customText: "Здравствуйте! Напомню о своём сообщении выше 🙂", nightHold: false, nightFrom: 21, nightTo: 9, dailyLimit: 30 };
+  function load() {
+    var s = null;
+    try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+    s = s && typeof s === "object" ? s : {};
+    s.accounts = Array.isArray(s.accounts) ? s.accounts : [];
+    s.repeat = Object.assign({}, DEF_REPEAT, s.repeat);
+    s.waiting = s.waiting || {}; // id аккаунта → последний известный список «Ждут»
+    s.checked = s.checked || {}; // id аккаунта → когда повтор проверялся
+    s.unread = s.unread || {};
+    s.journal = Array.isArray(s.journal) ? s.journal : [];
+    s.maxAwake = s.maxAwake || 2;
+    if (!s.accounts.some(function (a) { return a.id === s.active; })) s.active = s.accounts.length ? s.accounts[0].id : null;
+    return s;
+  }
+  var S = load();
+  var saveTimer = 0;
+  function saveNow() {
+    clearTimeout(saveTimer);
+    if (S.journal.length > 300) S.journal.length = 300;
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  }
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 200);
+  }
+  var live = {}; // id → { frame, used, patrol, patrolAt, need }
+  // Модули оболочки (ai.js — автоответы, ночной автоответ, шаблоны; bcast.js — рассылка) регистрируются
+  // здесь: свой лист, своя кнопка в полосе, своя причина держать аккаунт загруженным.
+  var EXT = {};
+  function acc(id) { return S.accounts.find(function (a) { return a.id === id; }) || null; }
+  function initials(n) {
+    var w = String(n || "?").trim().split(/\s+/);
+    return ((w[0] || "?")[0] + (w[1] ? w[1][0] : (w[0] || "")[1] || "")).toUpperCase();
+  }
+
+  // ---------- связь со страницами аккаунтов (app.js в фрейме вызывает window.__hvHost) ----------
+  window.__hvHost = {
+    settings: function () { return S.repeat; },
+    layout: function (id, d) { chatOpen(id, d && d.chat); },
+    /** «Только личные сообщения» для аккаунта (shared/personal.js). */
+    personal: function (id) { var a = acc(id); return !!(a && a.personalOnly); },
+    /** Ссылка из Max: открываем в Safari (или в приложении), а не во фрейме аккаунта. */
+    open: function (id, url) { if (/^(https?:|mailto:|tel:)/i.test(url)) window.open(url, "_blank", "noopener"); },
+    /** Уведомление Max из аккаунта: баннер сверху, если это не открытый сейчас аккаунт. */
+    notify: function (id, n) { banner(id, n); },
+    sort: function () { return EXT.sort && EXT.sort.cfg ? EXT.sort.cfg() : { enabled: false, rules: [] }; },
+    templates: function () { return EXT.tpl && EXT.tpl.list ? EXT.tpl.list() : []; },
+    onAt: function (id) {
+      var a = acc(id);
+      if (!a || !S.repeat.enabled || !a.repeatOn) return 0;
+      return Math.max(S.repeat.enabledAt || 0, a.repeatOnAt || 0);
+    },
+    report: function (id, data) {
+      S.waiting[id] = data.waiting || [];
+      S.checked[id] = data.checkedAt || Date.now();
+      save();
+      renderStrip();
+      if (!$("sheet").hidden && sheetKind === "repeat") renderSheet();
+      patrolDone(id, "repeat");
+    },
+    log: function (id, entry) {
+      entry.acc = id;
+      entry.ts = Date.now();
+      S.journal.unshift(entry);
+      save();
+    },
+  };
+  function win(id) {
+    var l = live[id];
+    try { return l && l.frame && l.frame.contentWindow; } catch (e) { return null; }
+  }
+  /** Ждёт, пока страница аккаунта загрузит Max, и вызывает go(window фрейма). */
+  function whenReady(id, go, ms) {
+    var t0 = Date.now();
+    (function tick() {
+      var w = win(id);
+      var r = w && w.__hvRepeat;
+      if (r && r.ready()) { try { go(w); } catch (e) {} return; }
+      if (!live[id] || !live[id].frame) return;
+      if (Date.now() - t0 < (ms || 60000)) setTimeout(tick, 700);
+    })();
+  }
+
+  // ---------- фреймы аккаунтов и сон ----------
+  var pages = $("pages");
+  function wake(id) {
+    var l = live[id] || (live[id] = {});
+    if (l.frame) return l.frame;
+    var f = document.createElement("iframe");
+    f.name = "hv:" + id;
+    f.src = "/";
+    f.setAttribute("allow", "camera; microphone; clipboard-read; clipboard-write; fullscreen; autoplay");
+    pages.appendChild(f);
+    l.frame = f;
+    l.loadedAt = Date.now();
+    l.used = Date.now();
+    renderStrip();
+    return f;
+  }
+  function sleep(id) {
+    var l = live[id];
+    if (!l || !l.frame) return;
+    l.frame.remove();
+    l.frame = null;
+    l.patrol = false;
+    renderStrip();
+  }
+  function keeps(id) {
+    var a = acc(id);
+    return id === S.active || (a && a.pinned);
+  }
+  function enforce() {
+    var awake = S.accounts.filter(function (a) { return live[a.id] && live[a.id].frame && !live[a.id].patrol; });
+    var over = awake.length - S.maxAwake;
+    awake
+      .filter(function (a) { return !keeps(a.id); })
+      .sort(function (x, y) { return (live[x.id].used || 0) - (live[y.id].used || 0); })
+      .forEach(function (a) { if (over-- > 0) sleep(a.id); });
+  }
+  function show(id) {
+    S.active = id;
+    save();
+    $("home").hidden = !!id;
+    pages.hidden = !id;
+    if (id) {
+      var f = wake(id);
+      live[id].used = Date.now();
+      live[id].patrol = false;
+      Array.prototype.forEach.call(pages.children, function (x) { x.classList.toggle("on", x === f); });
+      var fb = null;
+      try { fb = f.contentDocument && f.contentDocument.body; } catch (e) {}
+      chatOpen(id, fb && fb.classList.contains("hv-chat") && !fb.classList.contains("hv-force-list"));
+    } else { renderHome(); chatOpen(null, false); document.body.classList.remove("chat-open"); }
+    enforce();
+    renderStrip();
+    var t = document.querySelector(".tile.on");
+    if (t && t.scrollIntoView) t.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }
+
+  // Спящие аккаунты с автоповтором по очереди ненадолго просыпаются (пока Hivo Max открыт), чтобы
+  // отправить подошедшие повторы. В фоне iPhone замораживает всё приложение, так что только так.
+  /** Модуль закончил свою проверку разбуженного аккаунта; когда все закончили — снова спать. */
+  function patrolDone(id, who) {
+    var l = live[id];
+    if (!l || !l.patrol) return;
+    if (l.need) delete l.need[who];
+    if (!l.need || !Object.keys(l.need).length) finishPatrol(id);
+  }
+  function finishPatrol(id) {
+    var l = live[id];
+    if (!l || !l.patrol) return;
+    l.patrol = false;
+    if (!keeps(id)) setTimeout(function () { if (!keeps(id) && !(live[id] || {}).patrol) sleep(id); }, 1500);
+  }
+  /** Кому из модулей нужно ненадолго разбудить спящий аккаунт сейчас. */
+  function patrolWho(a, now) {
+    var who = [];
+    if (S.repeat.enabled && a.repeatOn) {
+      var due = (S.waiting[a.id] || []).some(function (w) { return w.due <= now; });
+      if (due || now - (S.checked[a.id] || 0) > PATROL_EVERY) who.push("repeat");
+    }
+    Object.keys(EXT).forEach(function (k) { if (EXT[k].wantsPatrol && EXT[k].wantsPatrol(a.id, now)) who.push(k); });
+    return who;
+  }
+  setInterval(function () {
+    if (document.hidden) return;
+    var now = Date.now();
+    var busy = false;
+    Object.keys(live).forEach(function (id) {
+      var l = live[id];
+      if (l.patrol && l.frame) {
+        if (now - l.patrolAt > PATROL_MS) finishPatrol(id);
+        else busy = true;
+      }
+    });
+    if (busy) return;
+    var next = S.accounts
+      .filter(function (a) {
+        if (live[a.id] && live[a.id].frame) return false;
+        if (patrolWho(a, now).length) return true;
+        return false;
+      })
+      .sort(function (x, y) { return (S.checked[x.id] || 0) - (S.checked[y.id] || 0); })[0];
+    if (!next) return;
+    var who = patrolWho(next, now);
+    wake(next.id);
+    var l = live[next.id];
+    l.patrol = true;
+    l.patrolAt = now;
+    l.used = 0;
+    l.need = {};
+    who.forEach(function (x) { l.need[x] = 1; });
+    if (l.need.repeat) whenReady(next.id, function (w) { w.__hvRepeat.scan(); }, PATROL_MS);
+    Object.keys(EXT).forEach(function (k) { if (l.need[k] && EXT[k].patrol) EXT[k].patrol(next.id); });
+  }, 15000);
+
+  // Счётчики непрочитанных: Max пишет их в заголовок страницы, «(3) MAX» или «MAX (3)».
+  setInterval(function () {
+    var changed = false;
+    S.accounts.forEach(function (a) {
+      var w = win(a.id);
+      if (!w) return;
+      var t = "";
+      try { t = w.document.title || ""; } catch (e) { return; }
+      if (/^\u2063/.test(t)) return; // шаг модуля пишет в заголовок свой ответ (app.js)
+      var m = /\((\d+)\+?\)/.exec(t);
+      var n = m ? Number(m[1]) : 0;
+      if (S.unread[a.id] !== n) { S.unread[a.id] = n; changed = true; }
+    });
+    if (changed) { save(); renderStrip(); }
+  }, 3000);
+
+  // ---------- полоса аккаунтов ----------
+  function waitingCount() {
+    return S.accounts.reduce(function (n, a) { return n + (a.repeatOn ? (S.waiting[a.id] || []).length : 0); }, 0);
+  }
+  function renderStrip() {
+    var h = '<div class="accs">';
+    S.accounts.forEach(function (a) {
+      var l = live[a.id], asleep = !(l && l.frame) || l.patrol, u = S.unread[a.id] || 0;
+      h += '<button class="tile' + (S.active === a.id ? " on" : "") + (asleep ? " sleep" : "") + '" data-id="' + a.id + '">' +
+        '<span class="a" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) +
+        (u ? '<span class="badge">' + (u > 99 ? "99+" : u) + "</span>" : "") +
+        (asleep && !u ? '<span class="z">' + I.moon + "</span>" : "") +
+        '</span><span class="n">' + esc(a.name) + "</span></button>";
+    });
+    h += '<button class="tile add" data-act="add"><span class="ico">' + I.plus + '</span><span class="n">Добавить</span></button>';
+    h += "</div>";
+    $("strip").innerHTML = h;
+    renderTabs();
+  }
+  // Нижняя панель модулей, как вкладки iOS. Пока в аккаунте открыт чат, она прячется — чату нужна высота.
+  function renderTabs() {
+    var n = waitingCount(), cur = $("sheet").hidden ? "" : sheetKind;
+    var items = [];
+    var ib = EXT.inbox && EXT.inbox.tile && EXT.inbox.tile();
+    if (ib) items.push(["inbox", ib]);
+    items.push(["repeat", { icon: I.rep, label: "Автоповтор", on: S.repeat.enabled, badge: n ? String(n) : "" }]);
+    ["ai", "bcast"].forEach(function (k) { var x = EXT[k] && EXT[k].tile && EXT[k].tile(); if (x) items.push([k, x]); });
+    items.push(["settings", { icon: I.gear, label: "Настройки", on: true }]);
+    $("tabs").innerHTML = items.map(function (it) {
+      var x = it[1];
+      return '<button data-act="' + it[0] + '" class="' + (cur === it[0] || (it[0] === "settings" && /^(settings|tpl|night|sort)$/.test(cur)) ? "on" : "") + '"><span class="ti' + (x.on ? "" : " off") + '">' + x.icon +
+        (x.badge ? '<span class="badge' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : x.on && x.dot !== false && it[0] !== "settings" && it[0] !== "inbox" ? '<span class="dot' + (x.warn ? " warn" : "") + '"></span>' : "") +
+        "</span>" + x.label + "</button>";
+    }).join("");
+  }
+  /** Фрейм сообщает, открыт ли в нём чат (app.js) — тогда прячем нижнюю панель. */
+  function chatOpen(id, open) {
+    if (id !== S.active) return;
+    document.body.classList.toggle("chat-open", !!open);
+  }
+
+  var holdTimer = 0, held = false;
+  $("strip").addEventListener("touchstart", function (e) {
+    var t = e.target.closest("[data-id]");
+    held = false;
+    if (!t) return;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(function () { held = true; openMenu(t.dataset.id); }, 480);
+  }, { passive: true });
+  ["touchend", "touchmove", "touchcancel"].forEach(function (ev) {
+    $("strip").addEventListener(ev, function () { clearTimeout(holdTimer); }, { passive: true });
+  });
+  $("strip").addEventListener("contextmenu", function (e) {
+    var t = e.target.closest("[data-id]");
+    if (t) { e.preventDefault(); openMenu(t.dataset.id); }
+  });
+  $("strip").addEventListener("click", function (e) {
+    if (held) { held = false; return; }
+    var t = e.target.closest("[data-id],[data-act]");
+    if (!t) return;
+    if (t.dataset.id) {
+      if (t.dataset.id === S.active) openMenu(t.dataset.id);
+      else show(t.dataset.id);
+    } else if (t.dataset.act === "add") openSheet("add");
+    else if (t.dataset.act === "repeat") openSheet("repeat");
+    else if (t.dataset.act === "settings") openSheet("settings");
+    else if (EXT[t.dataset.act]) openSheet(t.dataset.act);
+  });
+
+  $("tabs").addEventListener("click", function (e) {
+    var t = e.target.closest("[data-act]");
+    if (!t) return;
+    var k = t.dataset.act;
+    if (!$("sheet").hidden && sheetKind === k) return closeSheet();
+    openSheet(k);
+  });
+
+  // ---------- первый запуск ----------
+  function renderHome() {
+    $("home").innerHTML =
+      '<div class="logo"><img src="/_hv/a/icon-180.png" alt=""></div><h1>Hivo Max</h1><p>Все ваши аккаунты Max в одном приложении</p>' +
+      '<div class="feat">' + I.shield + "<div><b>Отдельный вход</b><span>У каждого аккаунта свои данные, как в разных браузерах</span></div></div>" +
+      '<div class="feat">' + I.rep + "<div><b>Автоповтор</b><span>Клиент не ответил на первое сообщение — через сутки оно уйдёт ещё раз</span></div></div>" +
+      '<div class="feat">' + I.sleepi + "<div><b>Бережёт память</b><span>Давно не открытые аккаунты засыпают сами</span></div></div>" +
+      '<button class="btn" data-act="add">Добавить первый аккаунт</button>' +
+      '<p class="note" style="margin-top:12px">Откроется настоящий Max для браузера. Вход по номеру телефона и коду из СМС.</p>';
+  }
+  $("home").addEventListener("click", function (e) { if (e.target.closest("[data-act=add]")) openSheet("add"); });
+
+  // ---------- листы ----------
+  var sheetKind = "", tab = "settings", editId = null, pickColor = null;
+  function openSheet(kind, id) {
+    sheetKind = kind;
+    editId = id || null;
+    if (kind === "add" || kind === "edit") {
+      var a = id ? acc(id) : null;
+      pickColor = a ? a.color : COLORS[S.accounts.length % COLORS.length];
+    }
+    if (EXT[kind] && EXT[kind].open) EXT[kind].open(id);
+    $("sheet").hidden = false;
+    $("sheet").scrollTop = 0;
+    renderSheet();
+    renderTabs();
+    if (kind === "repeat") S.accounts.forEach(function (a) { var w = win(a.id); if (w && w.__hvRepeat && w.__hvRepeat.ready()) w.__hvRepeat.scan({ dry: true }); });
+  }
+  function closeSheet() { $("sheet").hidden = true; sheetKind = ""; renderTabs(); }
+  function left(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    if (s < 60) return "меньше минуты";
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return h ? h + " ч " + m + " мин" : m + " мин";
+  }
+  function when(ts) {
+    var d = new Date(ts), now = new Date();
+    var hm = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === now.toDateString()) return "сегодня в " + hm;
+    var y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return "вчера в " + hm;
+    return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) + " в " + hm;
+  }
+  var RESULT = { sent: ["повтор отправлен", "ok"], replied: ["клиент ответил", "hand"], own: ["вы написали сами", "hand"], cancel: ["отменено вами", "mute"], late: ["не отправлено: прошло больше 3 суток", "bad"], error: ["ошибка", "bad"] };
+  function head(title) { return '<div class="sh-head"><h1>' + title + '</h1><button class="x" data-act="close" aria-label="Закрыть">✕</button></div>'; }
+  function accDot(id) { var a = acc(id); return a ? '<span class="who"><i style="color:' + esc(a.color) + '">●</i> ' + esc(a.name) + "</span>" : ""; }
+
+  function renderSheet() {
+    var el = $("sheet"), s = S.repeat, h = "";
+    if (EXT[sheetKind]) h = EXT[sheetKind].render();
+    else if (sheetKind === "repeat") {
+      var all = [];
+      S.accounts.forEach(function (a) { if (a.repeatOn) (S.waiting[a.id] || []).forEach(function (w) { all.push(Object.assign({ acc: a.id }, w)); }); });
+      all.sort(function (x, y) { return x.due - y.due; });
+      h = head("Автоповтор") + '<div class="seg">' +
+        [["settings", "Настройки"], ["waiting", "Ждут" + (all.length ? " · " + all.length : "")], ["journal", "Журнал"]].map(function (t) {
+          return '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '">' + t[1] + "</button>";
+        }).join("") + '</div><div class="sh-body">';
+      if (tab === "settings") {
+        h += '<div class="card"><label class="row"><div><b>Включить автоповтор</b><small>' +
+          (s.enabled ? "Повтор через " + (s.delayHours === 24 ? "сутки" : s.delayHours + " ч") + ", если клиент не ответил" : "Выключен") +
+          '</small></div><input type="checkbox" class="sw" data-k="enabled"' + (s.enabled ? " checked" : "") + "></label>" +
+          '<p class="note">Только личные чаты, начатые после включения, где пока одно ваше сообщение и ни одного от клиента. Ответил клиент или вы написали сами — повтор отменяется.</p></div>';
+        h += '<div class="sec">Аккаунты</div><div class="card">' + (S.accounts.length ? S.accounts.map(function (a) {
+          var n = (S.waiting[a.id] || []).length;
+          return '<label class="row"><span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" +
+            (a.repeatOn ? '<span class="on-dot">●</span> ждут повтора: ' + n : "○ выключен") + '</small></div><input type="checkbox" class="sw" data-acc="' + a.id + '"' + (a.repeatOn ? " checked" : "") + "></label>";
+        }).join("") : '<p class="note">Сначала добавьте аккаунт.</p>') + "</div>";
+        h += '<div class="sec">Когда и что отправлять</div><div class="card">' +
+          '<label class="row"><div><b>Повторить, если нет ответа</b></div><select data-k="delayHours">' +
+          [[6, "через 6 ч"], [12, "через 12 ч"], [24, "через сутки"], [48, "через 2 суток"], [72, "через 3 суток"]].map(function (o) {
+            return '<option value="' + o[0] + '"' + (s.delayHours === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
+          }).join("") + "</select></label>" +
+          '<label class="row"><div><b>Что отправить</b></div><select data-k="mode"><option value="same"' + (s.mode === "same" ? " selected" : "") + '>то же сообщение</option><option value="custom"' + (s.mode === "custom" ? " selected" : "") + ">свой текст</option></select></label>" +
+          (s.mode === "custom" ? '<textarea data-k="customText" rows="3">' + esc(s.customText) + "</textarea>" : "") +
+          '<label class="row"><div><b>Не отправлять ночью</b><small>' + s.nightFrom + ":00–" + s.nightTo + ':00 → уйдёт утром</small></div><input type="checkbox" class="sw" data-k="nightHold"' + (s.nightHold ? " checked" : "") + "></label>" +
+          '<label class="row"><div><b>Повторов в сутки на аккаунт</b></div><input type="number" min="1" max="500" data-k="dailyLimit" value="' + s.dailyLimit + '"></label></div>';
+        h += '<div class="sec">Как это работает на iPhone</div><div class="card"><p class="note">iPhone не даёт сайтам работать в фоне, поэтому повтор отправляется, пока Hivo Max открыт. Спящие аккаунты с повтором по очереди ненадолго просыпаются, чтобы его отправить. Если срок прошёл, пока Hivo Max был закрыт, повтор уйдёт при следующем открытии, но не позже чем через 3 суток после срока.</p></div>';
+      } else if (tab === "waiting") {
+        h += all.length ? '<p class="hint">Клиент пока не ответил на ваше первое сообщение.</p><div class="card">' + all.map(function (w) {
+          var ms = w.due - Date.now();
+          return '<div class="item"><div class="top"><b>' + esc(w.name) + '</b><span class="' + (ms < 3600000 ? "soon" : "due") + '">' + (ms > 0 ? "через " + left(ms) : "при проверке") + "</span></div>" + accDot(w.acc) +
+            '<div class="prev">Вы, ' + when(w.sentAt) + ": " + esc(w.preview) + '</div><div class="acts"><button data-do="now" data-acc="' + w.acc + '" data-chat="' + esc(w.chatId) + '">Повторить сейчас</button><button class="mute" data-do="cancel" data-acc="' + w.acc + '" data-chat="' + esc(w.chatId) + '">Не повторять</button></div></div>';
+        }).join("") + "</div>" : '<p class="empty">' + (s.enabled ? "Сейчас никто не ждёт повтора." : "Автоповтор выключен.") + "</p>";
+      } else {
+        h += S.journal.length ? '<div class="card">' + S.journal.slice(0, 100).map(function (j) {
+          var r = RESULT[j.result] || [j.result, "mute"];
+          return '<div class="item"><div class="top"><b>' + esc(j.name) + '</b><span class="time">' + when(j.ts) + "</span></div>" + accDot(j.acc) +
+            '<div class="res ' + r[1] + '">' + r[0] + (j.manual ? " (вручную)" : "") + (j.reason ? ": " + esc(j.reason) : "") + "</div>" + (j.preview ? '<div class="prev">' + esc(j.preview) + "</div>" : "") + "</div>";
+        }).join("") + "</div>" : '<p class="empty">Журнал пуст.</p>';
+      }
+      h += "</div>";
+    } else if (sheetKind === "add" || sheetKind === "edit") {
+      var a = editId ? acc(editId) : null;
+      h = head(a ? "Изменить аккаунт" : "Новый аккаунт") + '<div class="sh-body"><div class="card" style="padding:14px 16px">' +
+        (a ? "" : '<p class="note" style="margin-top:0">Откроется Max для браузера. На экране входа выберите «Войти по номеру телефона» и введите код, который придёт в СМС или в Max на другом устройстве. (QR-код на том же iPhone не отсканировать.)</p>') +
+        '<div class="lbl">Название</div><input type="text" id="accName" maxlength="40" placeholder="Например, Работа" value="' + esc(a ? a.name : "") + '">' +
+        '<div class="lbl">Цвет</div><div class="colors">' + COLORS.map(function (c) { return '<button data-color="' + c + '" class="' + (c === pickColor ? "on" : "") + '" style="background:' + c + '" aria-label="Цвет"></button>'; }).join("") + "</div></div>" +
+        '<div style="padding:0 14px"><button class="btn" data-act="saveacc">' + (a ? "Сохранить" : "Добавить и войти") + '</button><button class="btn ghost" data-act="close">Отмена</button></div></div>';
+    } else if (sheetKind === "settings") {
+      h = head("Настройки") + '<div class="sh-body"><div class="sec">Аккаунты</div><div class="card">' + (S.accounts.map(function (a) {
+        return '<div class="row" data-menu="' + a.id + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" +
+          (live[a.id] && live[a.id].frame ? "загружен" : "спит") + (a.pinned ? " · не усыплять" : "") + '</small></div><span class="muted">›</span></div>';
+      }).join("") || '<p class="note">Аккаунтов пока нет.</p>') + "</div>" +
+        '<div class="sec">Чаты и ответы</div><div class="card">' + ["tpl", "night"].map(function (k) {
+          var x = EXT[k] && EXT[k].row && EXT[k].row();
+          return x ? '<div class="row" data-open="' + k + '"><span class="ic">' + x.icon + "</span><div><b>" + x.title + "</b><small>" + x.sub + '</small></div><span class="muted">›</span></div>' : "";
+        }).join("") + "</div>" +
+        '<div class="sec">Память</div><div class="card"><div class="row"><div><b>Загружено одновременно</b><small>Больше — быстрее переключение, но iPhone может выгрузить страницу</small></div>' +
+        '<div class="stepper"><button data-step="-1">−</button><span>' + S.maxAwake + '</span><button data-step="1">+</button></div></div></div>' +
+        '<div class="sec">Резервная копия</div><div class="card"><div class="row"><div><b>Сохранить в файл</b><small>Аккаунты, настройки, шаблоны, сортировка, метки и заметки. Без входов в Max и без ключа ИИ.</small></div><button class="pill" data-act="backup">Сохранить</button></div>' +
+        '<div class="row"><div><b>Восстановить из файла</b><small>Подходит и файл из Windows-версии. Новые аккаунты попросят войти заново.</small></div><button class="pill" data-act="restore">Открыть</button></div>' + (backupNote ? '<p class="note">' + backupNote + "</p>" : "") + "</div>" +
+        '<div class="sec">Hivo Max</div><div class="card"><div class="row"><div><b>Выйти из Hivo Max</b><small>Понадобится пароль. Входы в Max сохранятся.</small></div><button class="btn danger" style="width:auto;margin:0;padding:6px" data-act="logout">Выйти</button></div></div></div>';
+    }
+    el.innerHTML = h;
+  }
+  $("sheet").addEventListener("click", function (e) {
+    var x = EXT[sheetKind];
+    if (x && x.click && x.click(e)) return;
+    var o = e.target.closest("[data-open]");
+    if (o) return openSheet(o.dataset.open);
+    var t = e.target.closest("[data-tab],[data-act],[data-do],[data-color],[data-step],[data-menu]");
+    if (!t) return;
+    if (t.dataset.tab) { tab = t.dataset.tab; return renderSheet(); }
+    if (t.dataset.color) { pickColor = t.dataset.color; var nm = $("accName") ? $("accName").value : ""; renderSheet(); if ($("accName")) $("accName").value = nm; return; }
+    if (t.dataset.step) { S.maxAwake = Math.max(1, Math.min(4, S.maxAwake + Number(t.dataset.step))); save(); enforce(); return renderSheet(); }
+    if (t.dataset.menu) return openMenu(t.dataset.menu);
+    if (t.dataset.do) return chatAction(t.dataset.do, t.dataset.acc, t.dataset.chat, t);
+    var act = t.dataset.act;
+    if (act === "close") return closeSheet();
+    if (act === "logout") { location.href = "/_hv/logout"; return; }
+    if (act === "backup") return saveBackup();
+    if (act === "restore") return pickBackup();
+    if (act === "saveacc") {
+      var name = ($("accName").value || "").trim() || "Аккаунт " + (S.accounts.length + 1);
+      if (editId) {
+        var a = acc(editId);
+        a.name = name; a.color = pickColor;
+        save(); closeSheet(); renderStrip();
+      } else {
+        var id = "a" + Date.now().toString(36);
+        S.accounts.push({ id: id, name: name, color: pickColor, repeatOn: false, repeatOnAt: 0 });
+        save(); closeSheet(); show(id);
+      }
+    }
+  });
+  $("sheet").addEventListener("input", function (e) {
+    var x = EXT[sheetKind];
+    if (x && x.input) x.input(e);
+  });
+  $("sheet").addEventListener("change", function (e) {
+    var x = EXT[sheetKind];
+    if (x) { if (x.change) x.change(e); return; }
+    var t = e.target, s = S.repeat;
+    if (t.dataset.acc) {
+      var a = acc(t.dataset.acc);
+      a.repeatOn = t.checked;
+      if (t.checked) a.repeatOnAt = Date.now();
+      else S.waiting[a.id] = [];
+    } else if (t.dataset.k) {
+      var k = t.dataset.k;
+      if (k === "enabled") {
+        if (t.checked && !s.enabled) s.enabledAt = Date.now();
+        s.enabled = t.checked;
+      } else if (k === "nightHold") s.nightHold = t.checked;
+      else if (k === "delayHours" || k === "dailyLimit") s[k] = Math.max(1, Math.min(500, Number(t.value) || s[k]));
+      else s[k] = t.value;
+    } else return;
+    save();
+    renderSheet();
+    renderStrip();
+    S.accounts.forEach(function (x) { var w = win(x.id); if (w && w.__hvRepeat && w.__hvRepeat.ready()) w.__hvRepeat.scan({ dry: true }); });
+  });
+  /** «Повторить сейчас» / «Не повторять» из общего списка: будим аккаунт, если он спит. */
+  function chatAction(what, id, chatId, btn) {
+    if (btn) btn.disabled = true;
+    if (!(live[id] && live[id].frame)) {
+      wake(id);
+      live[id].patrol = true;
+      live[id].patrolAt = Date.now();
+    }
+    whenReady(id, function (w) {
+      var p = what === "now" ? w.__hvRepeat.now(chatId) : (w.__hvRepeat.cancel(chatId), Promise.resolve(true));
+      Promise.resolve(p).then(function () { renderSheet(); });
+    }, PATROL_MS);
+  }
+
+  // ---------- меню аккаунта ----------
+  function openMenu(id) {
+    var a = acc(id);
+    if (!a) return;
+    var i = S.accounts.indexOf(a), up = live[id] && live[id].frame;
+    var items = [
+      ["edit", I.edit, "Изменить"],
+      ["reload", I.reload, "Перезагрузить"],
+      up && id !== S.active ? ["sleep", I.moon, "Усыпить сейчас"] : null,
+      ["pin", I.pin, a.pinned ? "Можно усыплять" : "Не усыплять"],
+      ["personal", I.person, (a.personalOnly ? "✓ " : "") + "Только личные сообщения"],
+      i > 0 ? ["left", I.left, "Левее"] : null,
+      i < S.accounts.length - 1 ? ["right", I.right, "Правее"] : null,
+      ["del", I.trash, "Удалить", "danger"],
+    ].filter(Boolean);
+    $("menu").innerHTML = '<div class="box"><div class="ttl">' + esc(a.name) + "</div>" + items.map(function (x) {
+      return '<button data-m="' + x[0] + '" class="' + (x[3] || "") + '">' + x[1] + x[2] + "</button>";
+    }).join("") + "</div>";
+    $("menu").dataset.id = id;
+    $("menu").hidden = false;
+  }
+  $("menu").addEventListener("click", function (e) {
+    var id = $("menu").dataset.id, a = acc(id), b = e.target.closest("[data-m]");
+    $("menu").hidden = true;
+    if (!b || !a) return;
+    var i = S.accounts.indexOf(a);
+    switch (b.dataset.m) {
+      case "edit": return openSheet("edit", id);
+      case "reload": sleep(id); if (S.active === id) show(id); return;
+      case "sleep": return sleep(id);
+      case "pin": a.pinned = !a.pinned; break;
+      case "personal":
+        a.personalOnly = !a.personalOnly;
+        try { var pw = win(id); if (pw && pw.__hvPersonalSet) pw.__hvPersonalSet(a.personalOnly); } catch (e) {}
+        break;
+      case "left": S.accounts.splice(i, 1); S.accounts.splice(i - 1, 0, a); break;
+      case "right": S.accounts.splice(i, 1); S.accounts.splice(i + 1, 0, a); break;
+      case "del":
+        if (!confirm("Удалить аккаунт «" + a.name + "» из Hivo Max? Вход в Max на этом iPhone будет забыт.")) return;
+        forget(id);
+        S.accounts.splice(i, 1);
+        delete S.waiting[id]; delete S.unread[id]; delete S.checked[id];
+        if (S.active === id) S.active = S.accounts.length ? S.accounts[0].id : null;
+        save();
+        return show(S.active);
+    }
+    save();
+    renderStrip();
+    if (sheetKind === "settings") renderSheet();
+  });
+  /** Стирает данные аккаунта (его ключи localStorage и базы IndexedDB с меткой «hv:<id>:»). */
+  function forget(id) {
+    sleep(id);
+    Object.keys(EXT).forEach(function (k) { if (EXT[k].forget) EXT[k].forget(id); });
+    var P = "hv:" + id + ":";
+    try {
+      for (var k = localStorage.length - 1; k >= 0; k--) { var key = localStorage.key(k); if (key && key.indexOf(P) === 0) localStorage.removeItem(key); }
+    } catch (e) {}
+    try {
+      if (indexedDB.databases) indexedDB.databases().then(function (l) { l.forEach(function (d) { if (d.name && d.name.indexOf(P) === 0) indexedDB.deleteDatabase(d.name); }); });
+    } catch (e) {}
+  }
+
+  // ---------- баннер о новом сообщении в другом аккаунте (как в Hovi Space) ----------
+  var bannerTimer = 0;
+  function banner(id, n) {
+    var a = acc(id);
+    if (!a || (id === S.active && !document.hidden)) return;
+    var el = $("banner");
+    el.innerHTML = '<span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + '</span><div><b>' + esc(n.title || "Max") + "</b><small>" + esc(a.name) + " · " + esc(String(n.body || "").slice(0, 120)) + "</small></div>";
+    el.dataset.id = id;
+    el.dataset.nid = n.nid || "";
+    el.hidden = false;
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(function () { el.hidden = true; }, 5000);
+  }
+  $("banner").addEventListener("click", function () {
+    var el = $("banner"), id = el.dataset.id, nid = el.dataset.nid;
+    el.hidden = true;
+    if (!acc(id)) return;
+    closeSheet();
+    show(id);
+    if (nid) whenReady(id, function (w) { if (w.__hvNotifClick) w.__hvNotifClick(nid); }, 30000);
+  });
+
+  // ---------- клавиатура: iPhone сдвигает всё приложение вверх и не всегда возвращает ----------
+  if (window.visualViewport) {
+    var vv = window.visualViewport;
+    var fit = function () {
+      var kb = window.innerHeight - vv.height > 120;
+      document.body.classList.toggle("kb", kb);
+      if (!kb && (window.scrollY || document.documentElement.scrollTop)) window.scrollTo(0, 0);
+    };
+    document.addEventListener("focusout", function () { setTimeout(function () { if (!document.body.classList.contains("kb")) window.scrollTo(0, 0); }, 120); });
+    vv.addEventListener("resize", fit);
+    fit();
+  }
+
+  // ---------- резервная копия (тот же формат, что у Windows-версии: Backup {app, version, accounts, …}) ----------
+  var backupNote = "";
+  function metaOf(id) { try { return JSON.parse(localStorage.getItem("hv:" + id + ":hv-meta-v1")); } catch (e) { return null; } }
+  function backupData() {
+    flushAll();
+    var j = function (k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+    var ai = j("hv.ai") || {};
+    var meta = {};
+    S.accounts.forEach(function (a) { var m = metaOf(a.id); if (m) meta[a.id] = m; });
+    return {
+      app: "Hivo Max", version: 1, saved_at: Math.floor(Date.now() / 1000),
+      accounts: S.accounts.map(function (a) { return { id: a.id, name: a.name, color: a.color, keep_awake: !!a.pinned, personal_only: !!a.personalOnly }; }),
+      settings: null,
+      templates: j("hv.tpl") || [],
+      meta: meta,
+      // только у iPhone: модули оболочки (ключ ИИ и очередь рассылки не сохраняются)
+      ios: { repeat: S.repeat, maxAwake: S.maxAwake, repeatOn: S.accounts.filter(function (a) { return a.repeatOn; }).map(function (a) { return a.id; }), ai: { cfg: ai.cfg, night: ai.night } },
+    };
+  }
+  function saveBackup() {
+    var name = "hivo-max-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    var blob = new Blob([JSON.stringify(backupData(), null, 2)], { type: "application/json" });
+    var file = typeof File === "function" ? new File([blob], name, { type: "application/json" }) : null;
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: "Hivo Max" }).catch(function () {});
+    } else {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }
+    backupNote = "Файл готов: сохраните его в «Файлы» или отправьте себе.";
+    renderSheet();
+  }
+  function pickBackup() {
+    var inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = ".json,application/json";
+    inp.onchange = function () {
+      var f = inp.files && inp.files[0];
+      if (!f) return;
+      f.text().then(function (t) {
+        var b = null;
+        try { b = JSON.parse(t); } catch (e) {}
+        backupNote = restore(b);
+        renderSheet();
+      });
+    };
+    inp.click();
+  }
+  /** Как restore_into в Windows-версии: свои аккаунты (тот же id) обновляются, новые добавляются, чужие остаются. */
+  function restore(b) {
+    if (!b || b.app !== "Hivo Max" || b.version !== 1 || !Array.isArray(b.accounts)) return "Это не файл резервной копии Hivo Max.";
+    var added = 0, updated = 0;
+    b.accounts.forEach(function (x) {
+      var name = String(x.name || "").trim().slice(0, 40);
+      var color = /^#[0-9a-fA-F]{6}$/.test(x.color || "") ? x.color : COLORS[0];
+      var id = /^[A-Za-z0-9_-]{1,40}$/.test(x.id || "") ? x.id : "a" + Date.now().toString(36) + added;
+      var a = acc(id);
+      if (a) { if (name) a.name = name; a.color = color; a.pinned = !!x.keep_awake; a.personalOnly = !!x.personal_only; updated++; }
+      else { S.accounts.push({ id: id, name: name || "Аккаунт " + (S.accounts.length + 1), color: color, repeatOn: false, repeatOnAt: 0, pinned: !!x.keep_awake, personalOnly: !!x.personal_only }); added++; }
+    });
+    if (Array.isArray(b.templates) && b.templates.length) localStorage.setItem("hv.tpl", JSON.stringify(b.templates.slice(0, 200)));
+    Object.keys(b.meta || {}).forEach(function (id) {
+      var m = b.meta[id];
+      if (!acc(id) || !m || !m.chats) return;
+      localStorage.setItem("hv:" + id + ":hv-meta-v1", JSON.stringify({ chats: m.chats, labels: m.labels || [] }));
+      try { var w = win(id); if (w && w.__hvMetaRestore) w.__hvMetaRestore(m); } catch (e) {}
+    });
+    var io = b.ios;
+    if (io) {
+      if (io.repeat) S.repeat = Object.assign({}, S.repeat, io.repeat);
+      if (io.maxAwake) S.maxAwake = Math.max(1, Math.min(4, io.maxAwake));
+      (io.repeatOn || []).forEach(function (id) { var a = acc(id); if (a && !a.repeatOn) { a.repeatOn = true; a.repeatOnAt = Date.now(); } });
+      if (io.ai) {
+        var cur = {};
+        try { cur = JSON.parse(localStorage.getItem("hv.ai")) || {}; } catch (e) {}
+        if (io.ai.cfg) cur.cfg = io.ai.cfg;
+        if (io.ai.night) cur.night = io.ai.night;
+        localStorage.setItem("hv.ai", JSON.stringify(cur));
+      }
+    }
+    saveNow();
+    // модули перечитают свои настройки
+    setTimeout(function () { location.reload(); }, 1200);
+    return "Восстановлено: новых аккаунтов " + added + ", обновлено " + updated + ". Hivo Max сейчас перезапустится.";
+  }
+
+  // ---------- зависший аккаунт: Max не загрузился за 2 минуты — перезагружаем его фрейм ----------
+  setInterval(function () {
+    var now = Date.now();
+    Object.keys(live).forEach(function (id) {
+      var l = live[id];
+      if (!l.frame || document.hidden) return;
+      if (!l.loadedAt) l.loadedAt = now;
+      var w = win(id), ready = false, login = false;
+      try { ready = !!(w && w.__hvRepeat && w.__hvRepeat.ready()); login = !!(w && w.document.querySelector("canvas, [data-ref], input[type=tel]")); } catch (e) {}
+      if (ready || login) { l.loadedAt = now; return; }
+      if (now - l.loadedAt > 120000 && now - (l.reloadedAt || 0) > 600000) {
+        l.reloadedAt = now;
+        l.loadedAt = now;
+        try { l.frame.src = "/"; } catch (e) {}
+      }
+    });
+  }, 15000);
+
+  function flushAll() {
+    saveNow();
+    Object.keys(EXT).forEach(function (k) { if (EXT[k].flush) try { EXT[k].flush(); } catch (e) {} });
+  }
+  window.__hvShell = {
+    S: S, save: save, acc: acc, win: win, wake: wake, live: live, ext: EXT, keeps: keeps, show: show, renderTabs: function () { renderTabs(); },
+    awake: function (id) { var l = live[id]; return !!(l && l.frame); },
+    patrolDone: patrolDone, renderStrip: renderStrip, renderSheet: renderSheet, openSheet: openSheet, closeSheet: closeSheet,
+    sheet: function () { return $("sheet").hidden ? "" : sheetKind; },
+    backupData: backupData, restore: restore,
+    esc: esc, initials: initials, when: when, head: head, accDot: accDot, I: I,
+  };
+
+  // ---------- запуск ----------
+  function boot() {
+  renderStrip();
+  show(S.active);
+  // «Не усыплять» — такие аккаунты загружаются сразу
+  S.accounts.forEach(function (a) { if (a.pinned && a.id !== S.active) wake(a.id); });
+  // iPhone может закрыть приложение в любой момент: сохраняем сразу, не дожидаясь паузы
+  window.addEventListener("pagehide", function () { flushAll(); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) flushAll(); });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && S.active) {
+      var w = win(S.active);
+      if (w && w.__hvRepeat && w.__hvRepeat.ready()) w.__hvRepeat.scan();
+    }
+  });
+  }
+  // модули подключаются отдельными скриптами после этого; запуск — когда загрузилось всё
+  if (document.readyState === "complete") setTimeout(boot, 0);
+  else window.addEventListener("load", boot);
+})();

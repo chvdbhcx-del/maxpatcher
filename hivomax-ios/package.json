@@ -1,0 +1,13 @@
+{
+  "name": "hivomax-ios",
+  "private": true,
+  "type": "module",
+  "description": "Hivo Max для iPhone: Max через Cloudflare Worker + авто-повтор",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.136.1"
+  }
+}
