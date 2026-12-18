@@ -1,4 +1,4 @@
-// Авто-повтор in a Max page (web.max.ru), run by Hivo Max with webview.eval() about once a second
+// Автоповтор in a Max page (web.max.ru), run by Hivo Max with webview.eval() about once a second
 // until it reports (repeat.rs), as in Hivo WA. Like autoreply.js / broadcast.js it never waits on
 // its own timers (a hidden page gets them throttled) and reports through the page title (no IPC).
 //
@@ -7,7 +7,7 @@
 //            seen for the first time after job.since (chats already in the list when the feature
 //            was switched on are remembered as old and never repeated); plus the state of the
 //            chats in job.keys (the client answered when the last message is no longer ours; we
-//            wrote again when our last line changed). Also draws the strip «Авто-повтор через …»
+//            wrote again when our last line changed). Also draws the strip «Автоповтор через …»
 //            above the message field of an open chat from job.bar, and hands back what its
 //            buttons were pressed for. Changes nothing in Max.
 //   'send' — opens chat job.key from the list, checks on the open chat that every message there

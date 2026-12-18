@@ -43,9 +43,9 @@ class Hub(val app: HivoApp) {
     val pages = LinkedHashMap<String, Page>()
     val media = Media(this)
     val downloads = Downloads(this)
-    /** «ИИ-ответы» (AiEngine): its accounts stay awake, its reports in page titles are not titles. */
+    /** «Автоответы» (AiEngine): its accounts stay awake, its reports in page titles are not titles. */
     val ai = AiEngine(this)
-    /** «Авто-повтор» (RepeatEngine): its accounts stay awake too. */
+    /** «Автоповтор» (RepeatEngine): its accounts stay awake too. */
     val repeat = RepeatEngine(this)
     /** «Прокси»: one for the whole app (an Android WebView cannot have one per account). */
     val proxy = Proxy(app).also { p -> p.apply { Handler(Looper.getMainLooper()).post { reconcile() } } }
@@ -318,7 +318,7 @@ class Hub(val app: HivoApp) {
 
     private fun asset(name: String) = runCatching { app.assets.open(name).bufferedReader().use { it.readText() } }.getOrDefault("")
 
-    // ---------- «Шаблоны ответов» (the settings card hivomax/ui/templates.js) ----------
+    // ---------- «Шаблоны» (the settings card hivomax/ui/templates.js) ----------
 
     private val templatesFile = android.util.AtomicFile(java.io.File(app.filesDir, "templates.json"))
     /** [{title, text}], the same as the Windows app's store.templates. */

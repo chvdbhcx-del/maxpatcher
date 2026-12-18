@@ -1,4 +1,4 @@
-//! ИИ-автоответчик: answers people who write to an account first, in private chats, with the AI
+//! Автоответы: answers people who write to an account first, in private chats, with the AI
 //! provider the user set (ai.rs). Ported from the user's WhatsApp assistant (whatsaihelper): its
 //! rules, prompt, JSON answer with a handoff, reply pause, one reply in flight per chat, the pause
 //! after the owner writes by hand, the daily limit.

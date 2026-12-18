@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * «ИИ-ответы» at work: answers people who write to an account first, in private chats, with the AI service the
+ * «Автоответы» at work: answers people who write to an account first, in private chats, with the AI service the
  * user set ([Ai], [AiNet]); the rules are [AutoReply]. The same design as the desktop's hivomax/src/autoreply.rs:
  *
  * - every enabled account gets a worker thread that runs the desktop's page script (hivomax/src/autoreply.js,
@@ -160,14 +160,14 @@ class AiEngine(private val hub: Hub) {
             val sent = AutoReply.sentInDay(book.sent[id], n)
             val paused = book.paused[id]
             return when {
-                paused != null -> Bar(true, "ИИ-ответы на паузе в этом аккаунте", paused, "", id, k)
+                paused != null -> Bar(true, "Автоответы на паузе в этом аккаунте", paused, "", id, k)
                 rec != null && AutoReply.isQuiet(rec, n) -> Bar(
                     true, "Бот молчит в этом чате",
                     (rec.stopped ?: "пауза до ${hm(rec.pausedUntil)}${if (rec.pauseReason.isNotEmpty()) " · " + rec.pauseReason else ""}")
                         .replaceFirstChar { it.uppercase() },
                     "Вернуть боту", id, k,
                 )
-                else -> Bar(false, "Бот отвечает в этом чате", "ИИ-ответы · сегодня ответов: $sent из ${book.config.dailyLimit}", "Пауза", id, k)
+                else -> Bar(false, "Бот отвечает в этом чате", "Автоответы · сегодня ответов: $sent из ${book.config.dailyLimit}", "Пауза", id, k)
             }
         }
     }
@@ -273,9 +273,9 @@ class AiEngine(private val hub: Hub) {
                     val id = a.optString("id")
                     if (a.optBoolean("paused")) {
                         book.paused[id] = "поставлено вами"
-                        book.log(now(), id, "", "", "paused", "ИИ-ответы поставлены на паузу вручную")
+                        book.log(now(), id, "", "", "paused", "Автоответы поставлены на паузу вручную")
                     } else if (book.paused.remove(id) != null) {
-                        book.log(now(), id, "", "", "resumed", "ИИ-ответы снова отвечают")
+                        book.log(now(), id, "", "", "resumed", "Автоответы снова отвечают")
                     }
                     save()
                 }

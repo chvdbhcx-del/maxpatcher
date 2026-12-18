@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.net.URI
 
 /**
- * The AI provider of «ИИ-ответы» (AiEngine): one request to any OpenAI-compatible Chat Completions server
+ * The AI provider of «Автоответы» (AiEngine): one request to any OpenAI-compatible Chat Completions server
  * (Gemini, OpenAI, OpenRouter, Groq…) or the Anthropic Messages API, and the reply it gives. A port of the
  * desktop app's hivomax/src/ai.rs (key detection, model lists, request building, parsing), kept free of
  * Android classes so the JVM tests cover it (AiTest).

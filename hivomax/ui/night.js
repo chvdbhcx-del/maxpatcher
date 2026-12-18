@@ -76,7 +76,7 @@
     if (!c.enabled) return ['выключен', 'off'];
     if (!on) return ['не отвечает в этом аккаунте', 'off'];
     if (a.paused) return [`на паузе: ${a.paused}`, 'bad'];
-    if (v.config.enabled && v.config.accounts.includes(a.id) && (v.has_key || v.providers.find((p) => p.id === v.config.provider)?.keyless)) return ['здесь отвечает ИИ-автоответчик', 'ok'];
+    if (v.config.enabled && v.config.accounts.includes(a.id) && (v.has_key || v.providers.find((p) => p.id === v.config.provider)?.keyless)) return ['здесь работают автоответы', 'ok'];
     if (!v.night_now) return [`ждёт ${c.from}`, 'off'];
     if (a.status && /автоответ|отправляет|ждёт|загружается|не /.test(a.status)) return [a.status, /отправляет|ждёт|загружается/.test(a.status) ? 'wait' : /молчит/.test(a.status) ? 'off' : /не /.test(a.status) ? 'bad' : 'ok'];
     return [a.status || 'включён · следит за чатами', 'ok'];

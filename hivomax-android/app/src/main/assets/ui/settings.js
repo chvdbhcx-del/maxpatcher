@@ -9,7 +9,7 @@ const COLORS = ['#007AFF', '#F7891F', '#22B07D', '#E53935', '#8E44AD', '#00A3BF'
 let snap = null;
 let paletteFor = null;
 
-// ---- the «ИИ-ответы» module (hivomax/ui/autoreply.js, shared with the desktop) talks Tauri-style:
+// ---- the «Автоответы» module (hivomax/ui/autoreply.js, shared with the desktop) talks Tauri-style:
 // invoke(cmd, args) → Promise, listen(event, fn). Here both go through HivoNative: call('ai', {id, cmd, args})
 // and the app answers with hvAiResult(id, ok, value); hvAi(view) pushes the module's state.
 window.hvDevice = 'телефоне';
@@ -71,7 +71,7 @@ window.hvRpResult = window.hvAiResult;
 // the module page: «ai» when opened from its button in the account strip, '' for the settings
 let mode = '';
 const aiState = () => Object.assign({}, snap || { accounts: [] }, { panel_open: true, panel_ai: mode === 'ai', panel_repeat: mode === 'rp', panel_inbox: mode === 'in', panel_broadcast: mode === 'bc' });
-const TITLE = { ai: 'ИИ-ответы', rp: 'Авто-повтор', in: 'Входящие', bc: 'Рассылка', '': 'Настройки' };
+const TITLE = { ai: 'Автоответы', rp: 'Автоповтор', in: 'Входящие', bc: 'Рассылка', '': 'Настройки' };
 function setMode(m) {
   // a module starts on «Настройки» every time it is opened (autoreply.js / repeat.js see closed → open)
   emitAi('state', Object.assign(aiState(), { panel_open: false }));

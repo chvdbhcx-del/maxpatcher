@@ -178,7 +178,7 @@ class MainActivity : Activity(), AccountBar.Listener {
             // the open account's page stays under the settings panel, so closing the panel reveals it
             val show = p.account.id == active
             val was = w.isVisible
-            // a page «ИИ-ответы» works in keeps its size (laid out, not drawn): the page script measures Max's layout
+            // a page «Автоответы» works in keeps its size (laid out, not drawn): the page script measures Max's layout
             val hidden = if (hub.moduleWantsAwake(p.account.id)) View.INVISIBLE else View.GONE
             w.visibility = if (show) View.VISIBLE else hidden
             if (show && !was) {
@@ -217,7 +217,7 @@ class MainActivity : Activity(), AccountBar.Listener {
     }
 
     override fun onSettings() {
-        // from the «ИИ-ответы» page the gear goes to the settings
+        // from the «Автоответы» page the gear goes to the settings
         if (hub.panelOpen && hub.panelModule.isEmpty()) closeSettings() else openSettings()
     }
 
@@ -236,8 +236,8 @@ class MainActivity : Activity(), AccountBar.Listener {
         }
         Sheet(this).header("Модули", null, "Работают для выбранных аккаунтов, пока Hivo Max на связи")
             .item("inbox", "Входящие · все аккаунты") { openSettings("in") }
-            .item("bot", "ИИ-ответы · $ai") { openSettings("ai") }
-            .item("repeat", "Авто-повтор · $rp") { openSettings("rp") }
+            .item("bot", "Автоответы · $ai") { openSettings("ai") }
+            .item("repeat", "Автоповтор · $rp") { openSettings("rp") }
             .item("send", "Рассылка по базе · ${if (hub.broadcast.live) "идёт" else "не идёт"}") { openSettings("bc") }
             .show()
     }

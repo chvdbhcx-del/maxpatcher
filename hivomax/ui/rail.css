@@ -79,6 +79,8 @@ body { background: var(--rail-bg); color: var(--rail-fg); user-select: none; ove
 .folder:active .f-icon { transform: scale(0.92); }
 .folder.active .f-icon, .folder.active .f-title, .folder:hover .f-icon { color: var(--rail-fg); }
 .f-icon .icon { width: 1.75rem; height: 1.75rem; }
+/* Hivo family rail icons (family-icons.js): filled, the same shapes in every Hivo app */
+.f-icon .icon.fam { width: 2rem; height: 2rem; fill: currentColor; stroke: none; }
 .f-title { display: block; max-width: 100%; overflow: hidden; font-size: 0.625rem; font-weight: 500; line-height: 0.75rem;
   color: var(--rail-fg2); text-align: center; text-overflow: ellipsis; white-space: nowrap; transition: color var(--duration-state); }
 

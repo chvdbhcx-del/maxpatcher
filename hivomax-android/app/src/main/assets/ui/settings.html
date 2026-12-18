@@ -17,12 +17,12 @@
 <body>
   <header class="head">
     <h1 class="hv-titled">Настройки</h1>
-    <nav class="ai-tabs" id="aiTabs" role="tablist" aria-label="ИИ-ответы">
+    <nav class="ai-tabs" id="aiTabs" role="tablist" aria-label="Автоответы">
       <button class="ai-tab" role="tab" id="aiTabSettings" aria-controls="aiPaneSettings" aria-selected="true">Настройки</button>
       <button class="ai-tab" role="tab" id="aiTabChats" aria-controls="aiPaneChats" aria-selected="false" tabindex="-1">Чаты<i id="aiChatsN" hidden></i></button>
       <button class="ai-tab" role="tab" id="aiTabJournal" aria-controls="aiPaneJournal" aria-selected="false" tabindex="-1">Журнал</button>
     </nav>
-    <nav class="ai-tabs rp-tabs" id="rpTabs" role="tablist" aria-label="Авто-повтор">
+    <nav class="ai-tabs rp-tabs" id="rpTabs" role="tablist" aria-label="Автоповтор">
       <button class="ai-tab" role="tab" id="rpTabSettings" aria-controls="rpPaneSettings" aria-selected="true">Настройки</button>
       <button class="ai-tab" role="tab" id="rpTabWaiting" aria-controls="rpPaneWaiting" aria-selected="false" tabindex="-1">Ждут<i id="rpWaitN" hidden></i></button>
       <button class="ai-tab" role="tab" id="rpTabJournal" aria-controls="rpPaneJournal" aria-selected="false" tabindex="-1">Журнал</button>
@@ -39,16 +39,16 @@
     </section>
 
     <section class="card" style="--i:1" id="aiLink">
-      <button class="row ai-go ripple" id="aiGo"><span class="ai-go-ic" data-icon="bot"></span><span><b>ИИ-ответы</b><small id="aiGoNote">Выключен</small></span><span class="ai-go-open">Открыть</span></button>
+      <button class="row ai-go ripple" id="aiGo"><span class="ai-go-ic" data-icon="bot"></span><span><b>Автоответы</b><small id="aiGoNote">Выключен</small></span><span class="ai-go-open">Открыть</span></button>
     </section>
     <section class="card" style="--i:1" id="rpLink">
-      <button class="row ai-go ripple" id="rpGo"><span class="ai-go-ic" data-icon="repeat"></span><span><b>Авто-повтор</b><small id="rpGoNote">Выключен</small></span><span class="ai-go-open">Открыть</span></button>
+      <button class="row ai-go ripple" id="rpGo"><span class="ai-go-ic" data-icon="repeat"></span><span><b>Автоповтор</b><small id="rpGoNote">Выключен</small></span><span class="ai-go-open">Открыть</span></button>
     </section>
     <section class="card" style="--i:1" id="bcLink">
       <button class="row ai-go ripple" id="bcGo"><span class="ai-go-ic" data-icon="send"></span><span><b>Рассылка по базе</b><small id="bcGoNote">Не идёт</small></span><span class="ai-go-open">Открыть</span></button>
     </section>
     <section class="card" style="--i:1" id="tpl">
-      <h2 data-icon="doc">Шаблоны ответов</h2>
+      <h2 data-icon="doc">Шаблоны</h2>
       <p class="hint">Готовые ответы для всех аккаунтов. В чате Max наберите <b>/</b> в начале поля ввода и коснитесь нужного шаблона. <b>{имя}</b> заменится именем собеседника, <b>{дата}</b> и <b>{время}</b> — сегодняшней датой и временем.</p>
       <div id="tplList" role="list" aria-label="Шаблоны"></div>
       <p class="empty" id="tplNone">Шаблонов пока нет.</p>
@@ -185,13 +185,13 @@
       </section>
     </div>
 
-    <!-- The «ИИ-ответы» module (shared with the desktop: hivomax/ui/autoreply.js + autoreply.css), shown alone
+    <!-- The «Автоответы» module (shared with the desktop: hivomax/ui/autoreply.js + autoreply.css), shown alone
          when opened from its button in the account strip. -->
     <div class="aim" id="aimod">
       <div class="ai-pane" id="aiPaneSettings" role="tabpanel" aria-labelledby="aiTabSettings">
         <section class="card" style="--i:0">
           <p class="hint ai-lead">Отвечает людям, которые сами написали вам в личный чат Max, — по вашей базе знаний, через выбранный сервис ИИ. Группы и каналы не трогает, первым никому не пишет. На вопрос «вы бот?» честно отвечает, что он ИИ-ассистент. Если не знает ответа или человек просит живого специалиста — один раз пишет текст передачи и замолкает в этом чате.</p>
-          <label class="row sw"><span><b>Включить ИИ-ответы</b><small id="aiMainNote">Выключен: никто не получает ответов от ИИ.</small></span><input type="checkbox" id="aiOn"><i></i></label>
+          <label class="row sw"><span><b>Включить автоответы</b><small id="aiMainNote">Выключены: никто не получает ответов от ИИ.</small></span><input type="checkbox" id="aiOn"><i></i></label>
           <div class="ai-dep" id="aiDep">
             <h3 class="net-sub">Аккаунты</h3>
             <div id="aiAccounts"></div>
@@ -262,7 +262,7 @@
 
       <div class="ai-pane" id="aiPaneJournal" role="tabpanel" aria-labelledby="aiTabJournal" hidden>
         <section class="card" style="--i:0">
-          <div id="aiJournal" role="list" aria-label="Действия ИИ-ответов"></div>
+          <div id="aiJournal" role="list" aria-label="Действия автоответов"></div>
           <p class="empty" id="aiJournalNone">Пока пусто: здесь появятся ответы бота, передачи человеку и паузы.</p>
           <button class="row link ripple" id="aiClear" hidden><span class="ic" data-icon="trash"></span>Очистить журнал</button>
         </section>
@@ -281,7 +281,7 @@
       <div class="ai-pane" id="rpPaneSettings" role="tabpanel" aria-labelledby="rpTabSettings">
         <section class="card" style="--i:0">
           <p class="hint ai-lead">Вы первым написали новому клиенту, а он так и не ответил? Через заданное время Hivo Max один раз отправит в этот чат ваше сообщение ещё раз. Только личные чаты, где в переписке до сих пор одно ваше сообщение и ни одного от клиента. Если клиент ответил или вы написали ему сами, повтор отменяется.</p>
-          <label class="row sw"><span><b>Включить авто-повтор</b><small id="rpMainNote">Выключен: повторы никому не отправляются.</small></span><input type="checkbox" id="rpOn"><i></i></label>
+          <label class="row sw"><span><b>Включить автоповтор</b><small id="rpMainNote">Выключен: повторы никому не отправляются.</small></span><input type="checkbox" id="rpOn"><i></i></label>
           <div class="ai-dep" id="rpDep">
             <h3 class="net-sub">Аккаунты</h3>
             <div id="rpAccounts"></div>
@@ -302,7 +302,7 @@
 
         <section class="card" style="--i:2">
           <h2 data-icon="info">Как это работает</h2>
-          <p class="hint">Повтор только один на чат. Считаются только сообщения, отправленные после включения авто-повтора: старые чаты не трогаются. Группы, каналы и чаты, где клиент уже что-то писал, не трогаются никогда.</p>
+          <p class="hint">Повтор только один на чат. Считаются только сообщения, отправленные после включения автоповтора: старые чаты не трогаются. Группы, каналы и чаты, где клиент уже что-то писал, не трогаются никогда.</p>
           <p class="hint">Повтор отправляет сам телефон, поэтому включите «Работать в фоне» (ниже в настройках): тогда Hivo Max держит аккаунты на связи, даже когда приложение закрыто. Если телефон был выключен, когда подошло время, повтор уйдёт позже, но только если с вашего сообщения прошло не больше 3 суток.</p>
           <p class="hint">Сообщения, которые вы отправили из обычного приложения Max на телефоне, тоже считаются: Hivo Max видит их в веб-версии.</p>
         </section>
@@ -318,7 +318,7 @@
 
       <div class="ai-pane" id="rpPaneJournal" role="tabpanel" aria-labelledby="rpTabJournal" hidden>
         <section class="card" style="--i:0">
-          <div id="rpJournal" role="list" aria-label="Действия авто-повтора"></div>
+          <div id="rpJournal" role="list" aria-label="Действия автоповтора"></div>
           <p class="empty" id="rpJournalNone">Пока пусто: здесь появятся отправленные и отменённые повторы.</p>
         </section>
       </div>

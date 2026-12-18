@@ -15,13 +15,13 @@ let snap = { accounts: [], active: null, panel_open: false };
 let dragId = null;
 let pendingReveal = null; // id of a tile moved with Alt+↑/↓: scroll it into view on the next render
 
-document.querySelector('#add .f-icon').innerHTML = hvIcon('plus');
+document.querySelector('#add .f-icon').innerHTML = hvFamilyIcon('plus');
 upd.querySelector('.f-icon').innerHTML = hvIcon('up');
-settingsBtn.querySelector('.f-icon').innerHTML = hvIcon('gear');
-bcastBtn.querySelector('.f-icon').innerHTML = hvIcon('send');
-aiBtn.querySelector('.f-icon').innerHTML = hvIcon('bot');
-rpBtn.querySelector('.f-icon').innerHTML = hvIcon('repeat');
-inBtn.querySelector('.f-icon').innerHTML = hvIcon('inbox');
+settingsBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('settings');
+bcastBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('broadcast');
+aiBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('autoreply');
+rpBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('repeat');
+inBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('inbox');
 document.querySelectorAll('.ripple').forEach(hvRipple);
 
 function fmtTime(sec) {
@@ -167,13 +167,13 @@ function render() {
   bcastBtn.classList.toggle('live', !!snap.broadcasting);
   bcastBtn.title = snap.broadcasting ? 'Рассылка по базе — идёт отправка' : 'Рассылка по базе';
   bcastBtn.setAttribute('aria-label', bcastBtn.title);
-  // «ИИ-ответы»: a small dot — green while the bot answers somewhere, grey when all its accounts are paused
+  // «Автоответы»: a small dot — green while the bot answers somewhere, grey when all its accounts are paused
   aiBtn.classList.toggle('active', inAi);
   aiBtn.setAttribute('aria-pressed', String(inAi));
   const bots = snap.accounts.filter((a) => a.ai);
   const aiState = !bots.length ? 'off' : bots.some((a) => !a.ai.paused) ? 'on' : 'paused';
   aiBtn.dataset.state = aiState;
-  aiBtn.title = { off: 'ИИ-автоответчик — выключен', on: `ИИ-автоответчик — отвечает (${bots.filter((a) => !a.ai.paused).length})`, paused: 'ИИ-автоответчик — на паузе' }[aiState];
+  aiBtn.title = { off: 'Автоответы — выключены', on: `Автоответы — отвечают (${bots.filter((a) => !a.ai.paused).length})`, paused: 'Автоответы — на паузе' }[aiState];
   aiBtn.setAttribute('aria-label', aiBtn.title);
   // «Повтор»: green dot while auto-repeat is on, a count of chats waiting for their repeat
   const inRp = snap.panel_open && !!snap.panel_repeat;
@@ -181,7 +181,7 @@ function render() {
   rpBtn.setAttribute('aria-pressed', String(inRp));
   const rp = snap.repeat || { on: false, waiting: 0 };
   rpBtn.dataset.state = rp.on ? 'on' : 'off';
-  rpBtn.title = rp.on ? `Авто-повтор — включён, ждут повтора: ${rp.waiting}` : 'Авто-повтор — выключен';
+  rpBtn.title = rp.on ? `Автоповтор — включён, ждут повтора: ${rp.waiting}` : 'Автоповтор — выключен';
   rpBtn.setAttribute('aria-label', rpBtn.title);
   // «Входящие»: how many chats in all loaded accounts wait unread
   const inIn = snap.panel_open && !!snap.panel_inbox;

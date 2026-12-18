@@ -127,7 +127,7 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
             "repeat_open" -> activity.openSettings("rp")
             "inbox_open" -> activity.openSettings("in")
             "broadcast_open" -> activity.openSettings("bc")
-            // the «ИИ-ответы» module (hivomax/ui/autoreply.js): invoke(cmd, args) → hvAiResult(id, ok, value)
+            // the «Автоответы» module (hivomax/ui/autoreply.js): invoke(cmd, args) → hvAiResult(id, ok, value)
             "ai" -> {
                 val req = a.optInt("id")
                 hub.ai.command(a.optString("cmd"), a.optJSONObject("args") ?: JSONObject()) { ok, v ->
@@ -140,7 +140,7 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
                     view.evaluateJavascript("window.hvAiResult && hvAiResult($req, $ok, $value)", null)
                 }
             }
-            // «Авто-повтор» (hivomax/ui/repeat.js), answered the same way
+            // «Автоповтор» (hivomax/ui/repeat.js), answered the same way
             "rp" -> {
                 val req = a.optInt("id")
                 hub.repeat.command(a.optString("cmd"), a.optJSONObject("args") ?: JSONObject()) { ok, v ->

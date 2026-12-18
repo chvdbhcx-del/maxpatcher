@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * «ИИ-ответы»: the rules and the memory of the bot, a port of the desktop app's hivomax/src/autoreply.rs
+ * «Автоответы»: the rules and the memory of the bot, a port of the desktop app's hivomax/src/autoreply.rs
  * (decide, remember, the operator pause, the daily limit, the chats lists). Pure, JVM-tested (AutoReplyTest);
  * the worker that looks at the pages and sends is AiEngine.
  *

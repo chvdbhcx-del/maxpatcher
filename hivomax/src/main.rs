@@ -211,7 +211,7 @@ struct Store {
     /// «Пул VPN и прокси»: the exits and which account has which.
     #[serde(default)]
     pool: pool::Pool,
-    /// Шаблоны ответов: «/» in the message field of any account.
+    /// Шаблоны: «/» in the message field of any account.
     #[serde(default)]
     templates: Vec<Template>,
     /// Сортировка чатов: our order of Max's chat list (labels.js draws it).
@@ -623,7 +623,7 @@ struct Live {
     broadcast: bool,
     /// The AI auto-reply answers in this account: kept loaded while it is on (autoreply.rs).
     autoreply: bool,
-    /// Авто-повтор watches this account: kept loaded while it is on (repeat.rs).
+    /// Автоповтор watches this account: kept loaded while it is on (repeat.rs).
     repeat: bool,
 }
 
@@ -636,9 +636,9 @@ struct State {
     panel_open: Mutex<bool>,
     /// The panel shows «Рассылка по базе» (the rail button) instead of the settings.
     panel_broadcast: Mutex<bool>,
-    /// The panel shows «ИИ-автоответчик» (the rail's «ИИ-ответы») instead of the settings.
+    /// The panel shows «Автоответы» (the rail's «Автоответы») instead of the settings.
     panel_ai: Mutex<bool>,
-    /// The panel shows «Авто-повтор» (the rail's «Повтор»).
+    /// The panel shows «Автоповтор» (the rail's «Повтор»).
     panel_repeat: Mutex<bool>,
     /// The panel shows «Входящие» (the rail's «Входящие»).
     panel_inbox: Mutex<bool>,
@@ -654,9 +654,9 @@ struct State {
     ask_seq: AtomicU64,
     /// Рассылка по базе (broadcast.rs).
     broadcast: broadcast::Engine,
-    /// ИИ-автоответчик (autoreply.rs).
+    /// Автоответы (autoreply.rs).
     autoreply: autoreply::Engine,
-    /// Авто-повтор (repeat.rs).
+    /// Автоповтор (repeat.rs).
     repeat: repeat::Engine,
     /// «Входящие» (inbox.rs).
     inbox: inbox::Engine,
@@ -724,7 +724,7 @@ struct Snapshot {
     panel_inbox: bool,
     /// «Входящие»: unread chats in all loaded accounts.
     inbox_unread: u32,
-    /// Авто-повтор: on, chats waiting.
+    /// Автоповтор: on, chats waiting.
     repeat: repeat::Summary,
     /// A broadcast is sending (trial or full run).
     broadcasting: bool,
@@ -2747,7 +2747,7 @@ fn pool_take<R: Runtime>(app: &AppHandle<R>, store: &mut Store, id: &str, prefer
 fn pool_busy<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<&'static str> {
     let state = app.state::<State>();
     if state.page_jobs.lock().unwrap().contains_key(id) {
-        return Some("рассылка или ИИ-ответ работает в этом аккаунте");
+        return Some("рассылка или автоответ работает в этом аккаунте");
     }
     if let Some(l) = state.live.lock().unwrap().get(id) {
         if l.broadcast {
@@ -3388,12 +3388,12 @@ fn panel_open<R: Runtime>(
     Ok(())
 }
 
-/// The panel page showing one module (the rail's «Рассылка» / «ИИ-ответы») instead of the settings.
+/// The panel page showing one module (the rail's «Рассылка» / «Автоответы») instead of the settings.
 fn open_module<R: Runtime>(app: &AppHandle<R>, ai: bool) {
     open_module_as(app, if ai { "ai" } else { "bc" });
 }
 
-/// `which`: "bc" (Рассылка), "ai" (ИИ-ответы), "rp" (Повтор).
+/// `which`: "bc" (Рассылка), "ai" (Автоответы), "rp" (Повтор).
 fn open_module_as<R: Runtime>(app: &AppHandle<R>, which: &str) {
     let state = app.state::<State>();
     *state.panel_open.lock().unwrap() = true;
@@ -3416,7 +3416,7 @@ fn broadcast_open<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<
     Ok(())
 }
 
-/// The rail's «ИИ-ответы» button: the same panel page, showing only the AI auto-reply.
+/// The rail's «Автоответы» button: the same panel page, showing only the AI auto-reply.
 #[tauri::command(async)]
 fn ai_open<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
     from_ui(&webview)?;
@@ -3458,7 +3458,7 @@ fn inbox_go<R: Runtime>(
     inbox::go(&app, &account, &key)
 }
 
-// ---------- Авто-повтор ----------
+// ---------- Автоповтор ----------
 
 #[tauri::command(async)]
 fn rp_get<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<repeat::View, String> {
@@ -3700,7 +3700,7 @@ struct MenuAction {
 
 // ---------- рассылка по базе (broadcast.rs) ----------
 
-// ---------- ИИ-автоответчик ----------
+// ---------- Автоответы ----------
 
 #[tauri::command(async)]
 fn ai_get<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<autoreply::View, String> {

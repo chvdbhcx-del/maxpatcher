@@ -14,7 +14,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * «Авто-повтор» at work, the same design as the Windows app's hivomax/src/repeat.rs (the rules are [Repeat]):
+ * «Автоповтор» at work, the same design as the Windows app's hivomax/src/repeat.rs (the rules are [Repeat]):
  *
  * - every account with it on gets a worker that runs the shared page script (hivomax/src/repeat.js, copied into
  *   assets/inject/) in the account's page once a minute ('scan'): Max's own chat data, private chats where
@@ -328,7 +328,7 @@ class RepeatEngine(private val hub: Hub) {
         val job = synchronized(lock) {
             val w = book.waiting[id] ?: emptyMap()
             val bar = JSONObject()
-            for ((k, tr) in w) bar.put(k, "Авто-повтор через ${Repeat.left(Repeat.dueAt(tr, book.config) - t)}, если клиент не ответит")
+            for ((k, tr) in w) bar.put(k, "Автоповтор через ${Repeat.left(Repeat.dueAt(tr, book.config) - t)}, если клиент не ответит")
             JSONObject().put("mode", "scan").put("since", book.config.enabledAt).put("keys", JSONArray(w.keys.toList())).put("bar", bar)
         }
         val scan = watch(id, job, 8000) ?: return setStatus(id, "страница Max не отвечает")
@@ -415,7 +415,7 @@ class RepeatEngine(private val hub: Hub) {
                 "draft_present", "interrupted" -> {}
                 "limit" -> {
                     book.config.accounts.remove(id)
-                    book.log(nowSecs(), id, name, "", "error", "Max пишет об ограничении: «${res?.optString("text") ?: ""}». Авто-повтор в этом аккаунте выключен.")
+                    book.log(nowSecs(), id, name, "", "error", "Max пишет об ограничении: «${res?.optString("text") ?: ""}». Автоповтор в этом аккаунте выключен.")
                 }
                 "unclear", "timeout" -> {
                     // never twice: it may have gone

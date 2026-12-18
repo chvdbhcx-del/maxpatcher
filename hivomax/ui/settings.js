@@ -15,9 +15,9 @@ document.querySelectorAll('[data-icon]').forEach((el) => {
 $('#close').innerHTML = hvIcon('close');
 document.querySelectorAll('.ripple').forEach(hvRipple);
 
-// The rail's «Рассылка» and «ИИ-ответы» open this page with only that module (broadcast.js,
+// The rail's «Рассылка» and «Автоответы» open this page with only that module (broadcast.js,
 // autoreply.js); the gear — the settings without them.
-const MODES = { '': 'Настройки', bc: 'Рассылка по базе', ai: 'ИИ-автоответчик', rp: 'Авто-повтор', in: 'Входящие' };
+const MODES = { '': 'Настройки', bc: 'Рассылка по базе', ai: 'Автоответы', rp: 'Автоповтор', in: 'Входящие' };
 let panelMode = null;
 function applyMode(st) {
   const m = st && st.panel_open ? (st.panel_broadcast ? 'bc' : st.panel_ai ? 'ai' : st.panel_repeat ? 'rp' : st.panel_inbox ? 'in' : '') : panelMode ?? '';
