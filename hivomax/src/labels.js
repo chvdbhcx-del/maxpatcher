@@ -57,7 +57,7 @@
   const rec = (c) => meta.chats[c.key] || { name: c.name, status: '', labels: [], note: '' };
   const put = (c, r) => {
     r.name = c.name; r.at = Date.now();
-    if (!r.status && !r.labels.length && !r.note) delete meta.chats[c.key]; else meta.chats[c.key] = r;
+    if (!r.status && !r.labels.length && !r.note && !r.remind) delete meta.chats[c.key]; else meta.chats[c.key] = r;
     save();
   };
   const labelColor = (n) => (meta.labels.find((l) => l.name === n) || {}).color || '#546e7a';
@@ -139,6 +139,36 @@
     row.append(ok); box.append(t, row);
     setTimeout(() => t.focus(), 0);
   });
+  // ---- Напоминание по чату (as in Hivogram and Hivo Space): Hivo Max shows it as a Windows notification
+  // at its time (remind.rs), the strip keeps it until it is removed
+  const two = (n) => String(n).padStart(2, '0');
+  const whenText = (at) => {
+    const d = new Date(at); const now = new Date();
+    const day = d.toDateString() === now.toDateString() ? 'сегодня' : d.toDateString() === new Date(now.getTime() + 864e5).toDateString() ? 'завтра' : `${d.getDate()}.${two(d.getMonth() + 1)}`;
+    return `${day} ${d.getHours()}:${two(d.getMinutes())}`;
+  };
+  const remindEdit = (a, c) => popup(a, (box, p) => {
+    const r = rec(c);
+    box.style.width = '300px';
+    box.append(el('div', `padding:4px 6px 6px;font-size:12px;color:${p.mut}`, 'Напомнить об этом чате'));
+    const set = (at) => { r.remind = { at, text: norm(t.value).slice(0, 300) }; put(c, r); closePop(); };
+    const at = (h, m, addDays) => { const d = new Date(); d.setDate(d.getDate() + addDays); d.setHours(h, m, 0, 0); return d.getTime(); };
+    [['Через 1 час', () => Date.now() + 36e5], ['Через 3 часа', () => Date.now() + 3 * 36e5], ['Завтра в 10:00', () => at(10, 0, 1)], ['Через неделю', () => at(10, 0, 7)]]
+      .forEach(([n, f]) => box.append(item(p, n, '', false, () => set(f()))));
+    const row = el('div', 'display:flex;gap:6px;padding:6px 4px 2px');
+    const dt = el('input', `flex:1;min-width:0;height:30px;border:1px solid ${p.line};border-radius:8px;padding:0 6px;background:transparent;color:${p.fg};font:inherit;outline:0`);
+    dt.type = 'datetime-local';
+    const base = new Date(r.remind ? r.remind.at : Date.now() + 36e5);
+    dt.value = `${base.getFullYear()}-${two(base.getMonth() + 1)}-${two(base.getDate())}T${two(base.getHours())}:${two(base.getMinutes())}`;
+    const ok = el('button', 'border:0;border-radius:8px;padding:0 12px;background:#007aff;color:#fff;font:inherit;font-weight:500;cursor:pointer', 'OK');
+    ok.addEventListener('mousedown', (e) => { e.preventDefault(); const v = new Date(dt.value).getTime(); if (v > Date.now()) set(v); });
+    row.append(dt, ok);
+    const t = el('input', `display:block;width:100%;box-sizing:border-box;height:30px;margin-top:6px;border:1px solid ${p.line};border-radius:8px;padding:0 9px;background:transparent;color:${p.fg};font:inherit;outline:0`);
+    t.placeholder = 'О чём напомнить (необязательно)'; t.maxLength = 300; t.value = (r.remind && r.remind.text) || '';
+    [dt, t].forEach((x) => x.addEventListener('keydown', (e) => e.stopPropagation()));
+    box.append(row, t);
+    if (r.remind) box.append(item(p, 'Убрать напоминание', '', false, () => { delete r.remind; put(c, r); closePop(); }));
+  });
   const btn = (p, text) => {
     const b = el('button', `border:0;background:none;font:inherit;font-size:13px;font-weight:500;color:${p.mut};padding:4px 8px;border-radius:12px;cursor:pointer;white-space:nowrap`, text);
     b.onmouseenter = () => { b.style.background = p.hov; }; b.onmouseleave = () => { b.style.background = ''; };
@@ -167,6 +197,13 @@
     const lb = btn(p, '+ Метка');
     lb.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); labelMenu(lb, c); });
     row.append(lb);
+    if (r.remind) {
+      const late = r.remind.at <= Date.now();
+      const rc = chip('⏰ ' + whenText(r.remind.at) + (r.remind.text ? ' · ' + r.remind.text.slice(0, 40) : ''), late ? '#e53935' : '#1e88e5', late);
+      rc.title = 'Изменить напоминание';
+      rc.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); remindEdit(rc, c); });
+      row.append(rc);
+    } else { const rb = btn(p, '+ Напомнить'); rb.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); remindEdit(rb, c); }); row.append(rb); }
     if (!r.note) { const nb = btn(p, '+ Заметка'); nb.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); noteEdit(nb, c); }); row.append(nb); }
     bar.append(row);
     if (r.note) {
