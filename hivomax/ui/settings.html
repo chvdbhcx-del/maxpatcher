@@ -19,6 +19,7 @@
       <button class="ai-tab" role="tab" id="aiTabChats" aria-controls="aiPaneChats" aria-selected="false" tabindex="-1">Чаты<i id="aiChatsN" hidden></i></button>
       <button class="ai-tab" role="tab" id="aiTabJournal" aria-controls="aiPaneJournal" aria-selected="false" tabindex="-1">Журнал</button>
     </nav>
+    <span class="bc-state" id="bcState" role="status"><i></i><span>Не запущена</span></span>
     <button class="round ripple" id="close" title="Закрыть (Esc)"></button>
   </header>
   <main class="page" id="page" tabindex="-1">
@@ -114,65 +115,72 @@
     </section>
 
     <div class="bc" id="broadcast">
-      <section class="card" style="--i:0">
+      <section class="card bc-top" style="--i:0">
         <h2 data-icon="send">Рассылка по базе</h2>
-        <p class="hint">Одно сообщение каждому человеку из вашего списка — только тем, кто сам обращался к вам и согласен получить сообщение. Отправляют ваши аккаунты по очереди, медленно и с лимитами; при ошибках или признаках ограничения от Max рассылка останавливается сама. Одному номеру дважды не пишем никогда.</p>
+        <div class="bc-intro"><span class="bc-plane" data-icon="send"></span><span><b>Одно сообщение каждому из списка</b><small>Только тем, кто сам обращался к вам. Аккаунты пишут по очереди, медленно, никто не получит дважды. <button class="bc-link" id="bcMore" aria-expanded="false" aria-controls="bcMoreText">Подробнее</button></small></span></div>
+        <p class="bc-note" id="bcMoreText" hidden>Одно сообщение каждому человеку из вашего списка — только тем, кто сам обращался к вам и согласен получить сообщение. Отправляют ваши аккаунты по очереди, медленно и с лимитами; при ошибках или признаках ограничения от Max рассылка останавливается сама. Одному номеру дважды не пишем никогда. Пока аккаунт открыт у вас на экране, с него не отправляется — чтобы рассылка не печатала в ваш чат. Аккаунт, на котором Max показал ограничение, отдыхает сутки. Сначала уходит пробная партия: проверьте эти чаты и продолжайте.</p>
+        <div class="bc-tiles" id="bcTiles" aria-live="polite"></div>
         <div class="bc-status" id="bcStatus" role="status"></div>
-        <div class="bc-progress" id="bcProgress" hidden><i></i></div>
-        <div class="bc-counts bc-pad" id="bcCounts"></div>
         <div class="bc-btns">
-          <button class="btn ripple" id="bcTrial">Пробная партия</button>
-          <button class="btn ripple" id="bcRun" hidden>Продолжить рассылку</button>
-          <button class="btn ghost ripple" id="bcStop" hidden>Остановить</button>
+          <button class="btn bc-big ripple" id="bcTrial"><span class="ic" data-icon="play"></span><span class="t">Пробная партия</span></button>
+          <button class="btn bc-big ripple" id="bcRun" hidden><span class="ic" data-icon="play"></span>Продолжить рассылку</button>
+          <button class="btn soft bc-big ripple" id="bcStop" hidden><span class="ic" data-icon="pause"></span>Остановить</button>
           <span class="bc-sp"></span>
-          <button class="btn ghost ripple" id="bcReport">Отчёт (CSV)</button>
-          <button class="btn ghost ripple" id="bcNotFound" hidden title="Номера, которых нет в Max, по одному в строке — загрузите их в рассылку Hivogram (Telegram) через «Из файла…»">Нет в Max → .txt</button>
+          <button class="btn soft bc-big ripple" id="bcNotFound" hidden title="Номера, которых нет в Max, по одному в строке — загрузите их в рассылку Hivogram (Telegram) через «Из файла…»"><span class="ic" data-icon="download"></span><span class="t">Нет в Max → .txt</span></button>
+          <button class="btn soft bc-big ripple" id="bcReport"><span class="ic" data-icon="download"></span>Отчёт CSV</button>
+        </div>
+        <ol class="bc-steps" id="bcSteps">
+          <li><button data-go="bcCard1"><i>1</i>База</button></li>
+          <li><button data-go="bcCard2"><i>2</i>Текст</button></li>
+          <li><button data-go="bcCard3"><i>3</i>Фото</button></li>
+          <li><button data-go="bcCard4"><i>4</i>Аккаунты</button></li>
+        </ol>
+      </section>
+
+      <div class="bc-cols">
+      <section class="card bc-card" style="--i:1" id="bcCard1">
+        <h3 class="bc-h"><i>1</i><span>База номеров</span><small class="bc-n" id="bcListed">0 в списке</small></h3>
+        <textarea id="bcList" rows="4" spellcheck="false" placeholder="+7 999 123-45-67; Анна&#10;89991234568, Пётр&#10;89991234569 Ольга"></textarea>
+        <div class="bc-line">
+          <button class="btn bc-big ripple" id="bcAdd"><span class="ic" data-icon="plus"></span>В очередь</button>
+          <label class="btn soft bc-big ripple bc-file"><span class="ic" data-icon="file"></span>Из файла<input type="file" id="bcFile" accept=".csv,.txt,text/plain,text/csv" hidden></label>
+          <button class="bc-link bc-big" id="bcNew">Новая рассылка</button>
+        </div>
+        <div class="bc-info"><span class="ic" data-icon="info"></span><span>Строка = человек: номер, потом имя. CSV из таблицы подходит. <button class="bc-link" id="bcFormat" aria-expanded="false" aria-controls="bcFormatText">Формат</button><span id="bcFormatText" hidden><br>По одному человеку в строке: номер и имя через «;», «,» или табуляцию. Номера России можно писать как 8…, +7… или 9…; другие страны — с «+». Номерам, которым уже писали, повторно не пишем.</span></span></div>
+      </section>
+
+      <section class="card bc-card" style="--i:2" id="bcCard2">
+        <h3 class="bc-h"><i>2</i><span>Текст сообщения</span><button class="bc-n" id="bcVarN" title="Каждому человеку случайно достаётся один из вариантов. Нажмите, чтобы посмотреть следующий.">вариант 1 из 1</button></h3>
+        <textarea id="bcText" rows="4" placeholder="{имя|Здравствуйте}, у нас новая коллекция — первым клиентам скидка 15%."></textarea>
+        <div class="bc-tools" role="toolbar" aria-label="Оформление текста">
+          <button class="bc-chip accent" data-ins="{имя}" title="Имя из списка. {имя|Здравствуйте} — имя или слово после «|», если имени нет.">{имя}</button>
+          <button class="bc-chip" data-wrap="**" title="Жирный: **текст**. В сообщении звёздочек не видно."><b>Ж</b></button>
+          <button class="bc-chip" data-wrap="__" title="Курсив: __текст__"><i>К</i></button>
+          <button class="bc-chip" data-wrap="~~" title="Зачёркнутый: ~~текст~~"><s>З</s></button>
+          <button class="bc-chip" id="bcAddVar" title="Ещё один вариант текста (строка ---): каждому человеку случайно достаётся один из них, два сообщения подряд одним вариантом не уходят. Одинаковый текст всем похож на спам, лучше 3–5 разных."><span class="ic" data-icon="plus"></span>вариант</button>
+        </div>
+        <div class="bc-preview" id="bcPreview" hidden></div>
+      </section>
+
+      <section class="card bc-card" style="--i:3" id="bcCard3">
+        <h3 class="bc-h"><i>3</i><span>Фото и документы</span><small class="bc-n" id="bcAttN">0 из 60</small></h3>
+        <div class="bc-atts" id="bcAtts" role="list" aria-label="Фото и документы рассылки"></div>
+        <label class="bc-zone ripple bc-file" id="bcAttBtn"><span class="bc-zone-ic" data-icon="clip"></span><span><b>Прикрепить файлы</b><small id="bcAttSum">Фото уйдут альбомом, текст в подписи. До 10 в сообщении.</small></span><input type="file" id="bcAttFile" multiple hidden></label>
+        <div class="bc-photo-row" id="bcPhotoRow" hidden>
+          <label>Фото в одном сообщении
+            <select id="bcPhotos">
+              <option value="1">1 случайное</option><option value="2">2 случайных</option><option value="3">3 случайных</option><option value="4">4 случайных</option><option value="5">5 случайных</option><option value="0">все отмеченные</option>
+            </select>
+          </label>
+          <small id="bcPools" aria-live="polite"></small>
         </div>
       </section>
 
-      <section class="card" style="--i:1">
-        <h2 data-icon="user">1. База номеров</h2>
-        <p class="hint">По одному человеку в строке: номер и имя через «;», «,» или табуляцию (подходит CSV из таблицы). Номера России можно писать как 8…, +7… или 9…; другие страны — с «+».</p>
-        <div class="bc-pad">
-          <textarea id="bcList" rows="4" spellcheck="false" placeholder="+7 999 123-45-67; Анна&#10;89991234568, Пётр"></textarea>
-          <div class="bc-line">
-            <button class="btn ripple" id="bcAdd">Добавить в очередь</button>
-            <label class="btn ghost ripple bc-file">Из файла…<input type="file" id="bcFile" accept=".csv,.txt,text/plain,text/csv" hidden></label>
-            <span class="bc-sp"></span>
-            <button class="btn ghost ripple" id="bcDropPending">Убрать неотправленных</button>
-            <button class="btn ghost ripple" id="bcNew">Новая рассылка</button>
-          </div>
-        </div>
-      </section>
-
-      <section class="card" style="--i:2">
-        <h2 data-icon="info">2. Текст сообщения</h2>
-        <p class="hint">Уходит обычным новым сообщением от аккаунта, не пересылкой. <b>{имя}</b> заменяется именем из списка, <b>{имя|Здравствуйте}</b> — именем или словом после «|», если имени нет. Несколько своих вариантов текста разделяйте строкой <b>---</b>: каждому человеку случайно достаётся один из них, два сообщения подряд одним вариантом не уходят. <b>**жирный**</b>, <b>__курсив__</b>, <b>~~зачёркнутый~~</b> — выделяйте так, в сообщении звёздочки и черточки не видны. Жирный из Word или Telegram при вставке сохраняется сам. Фото и видео уходят вместе с текстом как фото, остальные файлы — как документы. Под каждым фото отметьте номера текстов, к которым оно подходит (например, фото компании А — к текстам 1 и 2): человеку уйдёт случайное фото только из тех, что отмечены для его текста. «Все» — фото подходит к любому тексту, у которого нет своих.</p>
-        <div class="bc-pad">
-          <textarea id="bcText" rows="6" placeholder="{имя|Здравствуйте}, вы оставляли заявку…&#10;---&#10;Добрый день, {имя}! …"></textarea>
-          <div class="bc-att-head">
-            <span><b>Фото и документы</b><small id="bcAttSum">необязательно</small></span>
-            <label class="btn ghost ripple bc-file" id="bcAttBtn"><span class="ic" data-icon="clip"></span>Прикрепить…<input type="file" id="bcAttFile" multiple hidden></label>
-          </div>
-          <div class="bc-atts" id="bcAtts" role="list" aria-label="Фото и документы рассылки"></div>
-          <div class="bc-photo-row" id="bcPhotoRow" hidden>
-            <label>Фото в одном сообщении
-              <select id="bcPhotos">
-                <option value="1">1 случайное</option><option value="2">2 случайных</option><option value="3">3 случайных</option><option value="4">4 случайных</option><option value="5">5 случайных</option><option value="0">все отмеченные</option>
-              </select>
-            </label>
-            <small id="bcPools" aria-live="polite"></small>
-          </div>
-          <div class="bc-preview" id="bcPreview" hidden></div>
-        </div>
-      </section>
-
-      <section class="card" style="--i:3">
-        <h2 data-icon="phone">3. Аккаунты и лимиты</h2>
+      <section class="card bc-card" style="--i:4" id="bcCard4">
+        <h3 class="bc-h"><i>4</i><span>Аккаунты</span><small class="bc-n" id="bcAccN">0 из 0</small></h3>
         <div id="bcAccounts"></div>
-        <p class="hint">Пока аккаунт открыт у вас на экране, с него не отправляется — чтобы рассылка не печатала в ваш чат. Аккаунт, на котором Max показал ограничение, отдыхает сутки.</p>
         <details class="bc-limits" id="bcLimits">
-          <summary><span><b>Скорость и лимиты на каждый аккаунт</b><small id="bcLimitsSum"></small></span></summary>
+          <summary><span class="bc-limchips" id="bcLimitsSum"></span><span class="bc-link">Изменить</span></summary>
           <div class="bc-grid">
             <label>Пауза от, мин<input type="number" id="bcPmin" min="0.5" max="60" step="0.5"></label>
             <label>Пауза до, мин<input type="number" id="bcPmax" min="1" max="180" step="0.5"></label>
@@ -181,12 +189,13 @@
             <label>Пробная партия<input type="number" id="bcTrialN" min="1" max="20"></label>
             <label>Стоп после ошибок подряд<input type="number" id="bcErr" min="1" max="10"></label>
           </div>
-          <p class="hint">Первые сообщения незнакомым с личного аккаунта Max ограничивает быстрее всего. По умолчанию — 3–4 новых чата за 2–3 часа с аккаунта (пауза 35–60 мин), до 20 в сутки. Жалобы «спам» от получателей опаснее любых лимитов — пишите только тем, кто вас ждёт.</p>
+          <p class="bc-note">Первые сообщения незнакомым с личного аккаунта Max ограничивает быстрее всего. По умолчанию — 3–4 новых чата за 2–3 часа с аккаунта (пауза 35–60 мин), до 20 в сутки. Жалобы «спам» от получателей опаснее любых лимитов — пишите только тем, кто вас ждёт.</p>
         </details>
       </section>
+      </div>
 
-      <section class="card" style="--i:4">
-        <h2 data-icon="download">Ход рассылки</h2>
+      <section class="card bc-card" style="--i:5">
+        <h3 class="bc-h"><span>Ход рассылки</span><button class="bc-link danger" id="bcDropPending">Убрать неотправленных</button></h3>
         <div class="bc-table" id="bcTable"></div>
       </section>
     </div>

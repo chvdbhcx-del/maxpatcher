@@ -129,35 +129,51 @@
     if (t) return `<span class="${cls} pic">${t.url ? '' : hvIcon('image')}<img data-att="${esc(a.id)}" alt="" ${t.url ? `src="${t.url}"` : 'hidden'}></span>`;
     return `<span class="${cls}">${hvIcon(isMedia(a) ? 'image' : 'doc')}<i>${esc(ext(a.name))}</i></span>`;
   }
+  // «с текстом 1», «с 1 и 2», «с любым».
+  const goesText = (mine) => !mine.length ? 'с любым' : mine.length === 1 ? `с текстом ${mine[0] + 1}`
+    : `с ${mine.slice(0, -1).map((v) => v + 1).join(', ')} и ${mine[mine.length - 1] + 1}`;
+  let picking = null; // the tile whose «Все 1 2 …» chips are open
   function renderAtts() {
     const list = atts();
     const box = q('#bcAtts');
     const vs = variants(q('#bcText').value);
     const total = list.reduce((s, a) => s + a.size, 0);
+    q('#bcAttN').textContent = `${list.length} из ${MAX_ATT}`;
     q('#bcAttSum').textContent = list.length
-      ? `${list.length} ${plural(list.length, 'вложение', 'вложения', 'вложений')} · ${mb(total)} · файл до 30 МБ`
-      : 'необязательно · файл до 30 МБ';
+      ? `${list.length} ${plural(list.length, 'вложение', 'вложения', 'вложений')} · ${mb(total)}. Фото уйдут альбомом, текст в подписи. До ${PER_MSG} в сообщении.`
+      : `Фото уйдут альбомом, текст в подписи. До ${PER_MSG} в сообщении, файл до 30 МБ.`;
     const focus = document.activeElement?.closest?.('#bcAtts') ? document.activeElement.dataset.f : null;
+    if (picking && !list.some((a) => a.id === picking)) picking = null;
     box.innerHTML = list.map((a) => {
       const mine = vsOf(a);
       const n = Math.max(vs.length, ...mine.map((v) => v + 1));
       const off = live() ? ' disabled' : '';
-      // Chips: «Все» or the numbers of the texts this file goes with.
+      // Chips: «Все» or the numbers of the texts this file goes with; shown on a click on the label.
       let chips = '';
-      if (n > 1 || mine.length) {
+      if (picking === a.id) {
         chips = `<span class="bc-chips" role="group" aria-label="С какими текстами отправлять «${esc(a.name)}»"><button class="chip${mine.length ? '' : ' on'}" data-f="all-${esc(a.id)}" data-id="${esc(a.id)}" data-v="all" aria-pressed="${!mine.length}" title="С любым текстом"${off}>Все</button>`;
-        for (let i = 0; i < n; i++) chips += `<button class="chip${mine.includes(i) ? ' on' : ''}${i >= vs.length ? ' gone' : ''}" data-f="v${i}-${esc(a.id)}" data-id="${esc(a.id)}" data-v="${i}" aria-pressed="${mine.includes(i)}" title="${i >= vs.length ? `Текста ${i + 1} больше нет` : `С текстом ${i + 1}`}"${off}>${i + 1}</button>`;
+        for (let i = 0; i < Math.max(n, 1); i++) chips += `<button class="chip${mine.includes(i) ? ' on' : ''}${i >= vs.length ? ' gone' : ''}" data-f="v${i}-${esc(a.id)}" data-id="${esc(a.id)}" data-v="${i}" aria-pressed="${mine.includes(i)}" title="${i >= vs.length ? `Текста ${i + 1} больше нет` : `С текстом ${i + 1}`}"${off}>${i + 1}</button>`;
         chips += '</span>';
       }
       const bad = mine.some((v) => v >= vs.length);
       const kind = isMedia(a) ? 'фото' : 'документ';
-      const goes = !mine.length ? (n > 1 ? ' · с любым текстом' : '') : ` · ${mine.length > 1 ? 'с текстами' : 'с текстом'} ${nums(mine)}`;
-      return `<div class="bc-att${bad ? ' bad' : ''}" role="listitem">${attFace(a, 'face')}
-        <span class="meta"><b title="${esc(a.name)}">${esc(a.name)}</b><small>${kind} · ${mb(a.size)}${goes}</small>${chips}</span>
-        <button class="round rm" data-f="rm-${esc(a.id)}" data-id="${esc(a.id)}" aria-label="Убрать «${esc(a.name)}»"${off}>${hvIcon('close')}</button></div>`;
+      const t = thumb(a);
+      const face = t
+        ? `<span class="face">${t.url ? '' : hvIcon('image')}<img data-att="${esc(a.id)}" alt="" ${t.url ? `src="${t.url}"` : 'hidden'}></span>`
+        : `<span class="face">${hvIcon(isMedia(a) ? 'image' : 'doc')}<i>${esc(ext(a.name))}</i><em>${esc(a.name)}</em></span>`;
+      return `<div class="bc-att${bad ? ' bad' : ''}" role="listitem" title="${esc(a.name)}\n${kind} · ${mb(a.size)}">${face}
+        <button class="rm" data-f="rm-${esc(a.id)}" data-id="${esc(a.id)}" aria-label="Убрать «${esc(a.name)}»"${off}>${hvIcon('close')}</button>
+        <button class="goes${mine.length ? ' some' : ''}" data-f="goes-${esc(a.id)}" data-id="${esc(a.id)}" aria-expanded="${picking === a.id}" title="К каким текстам подходит: человеку уйдёт фото только из тех, что отмечены для его текста"${off}>${goesText(mine)}</button>${chips}</div>`;
     }).join('');
     box.hidden = !list.length;
-    box.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => {
+    box.querySelectorAll('.goes').forEach((g) => g.addEventListener('click', (e) => {
+      e.stopPropagation();
+      picking = picking === g.dataset.id ? null : g.dataset.id;
+      renderAtts();
+      box.querySelector(`[data-f="goes-${g.dataset.id}"]`)?.focus();
+    }));
+    box.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', (e) => {
+      e.stopPropagation();
       const a = list.find((x) => x.id === c.dataset.id);
       if (!a) return;
       let next = [];
@@ -177,6 +193,8 @@
     if (focus) box.querySelector(`[data-f="${focus}"]`)?.focus();
     q('#bcAttBtn').setAttribute('aria-disabled', String(live() || list.length >= MAX_ATT));
   }
+  document.addEventListener('click', (e) => { if (picking && !e.target.closest?.('.bc-chips')) { picking = null; renderAtts(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picking) { e.stopPropagation(); const id = picking; picking = null; renderAtts(); q(`[data-f="goes-${id}"]`)?.focus(); } }, true);
   async function addFiles(fileList) {
     let have = atts().length;
     let total = atts().reduce((s, a) => s + a.size, 0);
@@ -194,17 +212,20 @@
     refresh();
   }
 
-  // Carousel of the variants: ‹ › flip through how each one reads for the next person.
+  // The variant shown in the preview; «вариант 1 из 3» in the card title flips through them.
   let shownVariant = 0;
+  const nowTime = () => new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   function renderPreview() {
     const vs = variants(q('#bcText').value);
     const box = q('#bcPreview');
+    const n = q('#bcVarN');
+    shownVariant = Math.min(shownVariant, Math.max(vs.length - 1, 0));
+    n.textContent = vs.length ? `вариант ${shownVariant + 1} из ${vs.length}` : 'нет текста';
+    n.disabled = vs.length < 2;
     if (!vs.length) { box.hidden = true; return; }
-    shownVariant = Math.min(shownVariant, vs.length - 1);
-    const had = box.contains(document.activeElement) ? document.activeElement.id : null;
     const first = bc?.campaign.recipients.find((r) => r.status === 'pending');
     const name = first ? first.name : 'Анна';
-    const who = first ? esc(first.phone) + (name ? ' (' + esc(name) + ')' : '') : 'человек по имени Анна';
+    const who = first ? (name ? esc(name) + ' · ' : '') + esc(first.phone) : 'Анна · +7 999 000-10-01';
     box.hidden = false;
     // One possible message: the first photos of the variant's set (random when it is sent).
     const all = atts();
@@ -213,13 +234,13 @@
     const pickNote = k && k < set.length ? ` · фото: ${k} ${plural(k, 'случайное', 'случайных', 'случайных')} из ${set.length}` : '';
     const mediaHtml = media.length ? `<div class="pics n${Math.min(media.length, 4)}">${media.slice(0, 4).map((a, i) => attFace(a, 'pf') .replace('</span>', i === 3 && media.length > 4 ? `<em>+${media.length - 4}</em></span>` : '</span>')).join('')}</div>` : '';
     const docsHtml = docs.map((a) => `<div class="pdoc">${attFace(a, 'df')}<span><b>${esc(a.name)}</b><small>${mb(a.size)}</small></span></div>`).join('');
-    box.innerHTML = `<div class="bc-car-head"><small>Так увидит ${who}${vs.length > 1 ? '' : pickNote}</small>${vs.length > 1 ? `<span class="bc-car"><button class="round" id="bcPrev" aria-label="Предыдущий вариант">‹</button><small aria-live="polite">Вариант ${shownVariant + 1} из ${vs.length} · выбирается случайно${pickNote}</small><button class="round" id="bcNext" aria-label="Следующий вариант">›</button></span>` : ''}</div><div class="msg${media.length ? ' has-pics' : ''}">${mediaHtml}${docsHtml}<div class="txt"></div></div>`;
+    box.innerHTML = `<small>Так увидит ${who}${pickNote}</small><div class="msg${media.length ? ' has-pics' : ''}">${mediaHtml}${docsHtml}<div class="txt"></div><time>${nowTime()}</time></div>`;
     box.querySelector('.msg .txt').innerHTML = marked(render(vs[shownVariant], name));
-    const flip = (d) => { shownVariant = (shownVariant + d + vs.length) % vs.length; renderPreview(); q(d > 0 ? '#bcNext' : '#bcPrev')?.focus(); };
-    box.querySelector('#bcPrev')?.addEventListener('click', () => flip(-1));
-    box.querySelector('#bcNext')?.addEventListener('click', () => flip(1));
-    if (had) q('#' + had)?.focus();
   }
+  q('#bcVarN').addEventListener('click', () => {
+    const n = variants(q('#bcText').value).length;
+    if (n > 1) { shownVariant = (shownVariant + 1) % n; renderPreview(); }
+  });
 
   function renderAccounts() {
     const box = q('#bcAccounts');
@@ -227,6 +248,7 @@
     const st = new Map(bc.accounts.map((a) => [a.id, a]));
     const focusId = document.activeElement?.closest?.('#bcAccounts') ? document.activeElement.value : null;
     box.innerHTML = '';
+    q('#bcAccN').textContent = `${(snap?.accounts || []).filter((a) => sel.has(a.id)).length} из ${snap?.accounts.length || 0}`;
     if (!snap?.accounts.length) { box.innerHTML = '<p class="empty">Сначала добавьте аккаунты.</p>'; return; }
     for (const a of snap.accounts) {
       const s = st.get(a.id);
@@ -239,7 +261,10 @@
       }
       const row = document.createElement('label');
       row.className = 'row sw';
-      row.innerHTML = `<span><b></b><small></small></span><input type="checkbox"><i></i>`;
+      row.innerHTML = `<em class="bc-ava"></em><span><b></b><small></small></span><input type="checkbox"><i></i>`;
+      const ava = row.querySelector('.bc-ava');
+      ava.textContent = [...(a.name || '?').trim()][0]?.toUpperCase() || '?';
+      if (a.color) ava.style.setProperty('--c', a.color);
       row.querySelector('b').textContent = a.name;
       row.querySelector('small').textContent = info || 'не участвует';
       const cb = row.querySelector('input');
@@ -255,10 +280,19 @@
   function renderTable() {
     const rs = bc.campaign.recipients;
     const done = rs.filter((r) => r.status !== 'pending').sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
-    const next = rs.filter((r) => r.status === 'pending').slice(0, 5);
-    if (!rs.length) { q('#bcTable').innerHTML = '<p class="empty">Список пуст.</p>'; return; }
-    const row = (r) => `<tr class="st-${r.status}${bc.current === r.phone ? ' now' : ''}"><td>${esc(r.phone)}</td><td>${esc(r.name)}</td><td>${bc.current === r.phone ? 'отправляется…' : STATUS[r.status]}</td><td>${r.account ? esc(accName(r.account)) : ''}</td><td>${time(r.at)}</td><td>${esc(r.note)}</td></tr>`;
-    q('#bcTable').innerHTML = `<table><thead><tr><th>Номер</th><th>Имя</th><th>Статус</th><th>Аккаунт</th><th>Время</th><th>Примечание</th></tr></thead><tbody>${done.map(row).join('')}${next.length ? `<tr class="sep"><td colspan="6">Дальше в очереди</td></tr>` + next.map(row).join('') : ''}</tbody></table>`;
+    const next = rs.filter((r) => r.status === 'pending').slice(0, 10);
+    q('#bcDropPending').hidden = !next.length;
+    if (!rs.length) { q('#bcTable').innerHTML = '<p class="empty">Пока пусто: добавьте базу номеров в очередь.</p>'; return; }
+    const today = new Date().toDateString();
+    const short = (sec) => { if (!sec) return ''; const d = new Date(sec * 1000); return d.toDateString() === today ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : time(sec); };
+    const row = (r) => {
+      const now = bc.current === r.phone;
+      const tip = [r.account ? 'Аккаунт: ' + accName(r.account) : '', r.note].filter(Boolean).join('\n');
+      return `<tr${tip ? ` title="${esc(tip)}"` : ''}><td>${esc(r.name) || '—'}</td><td class="k">${esc(r.phone)}</td><td><span class="bc-st ${now ? 'now' : esc(r.status)}">${now ? 'отправляется…' : STATUS[r.status]}</span></td><td class="a">${r.account && r.status !== 'pending' ? esc(accName(r.account)) : ''}</td><td class="t">${short(r.at)}</td></tr>`;
+    };
+    // Sending now first, then the handled ones (newest first), then the queue.
+    const sending = rs.filter((r) => bc.current === r.phone);
+    q('#bcTable').innerHTML = `<table><tbody>${[...sending, ...done.filter((r) => bc.current !== r.phone), ...next.filter((r) => bc.current !== r.phone)].map(row).join('')}</tbody></table>`;
   }
 
   function renderAll() {
@@ -266,23 +300,34 @@
     const c = bc.campaign;
     const count = (s) => c.recipients.filter((r) => r.status === s).length;
     const n = { pending: count('pending'), sent: count('sent'), not_found: count('not_found'), failed: count('failed'), unknown: count('unknown') };
-    q('#bcCounts').innerHTML = `В списке ${c.recipients.length}: в очереди <b>${n.pending}</b>, отправлено <b>${n.sent}</b>, нет в Max <b>${n.not_found}</b>, не отправлено <b>${n.failed}</b>${n.unknown ? `, проверить вручную <b>${n.unknown}</b>` : ''}. Всего номеров, которым уже писали: ${bc.history}.`;
+    const tiles = [[n.pending, 'в очереди', 'var(--bc-acc)'], [n.sent, 'отправлено', 'var(--bc-good)'], [n.not_found, 'нет в Max', 'var(--bc-warn)'], [n.failed + n.unknown, 'не отправлено', 'var(--bc-bad)']];
+    q('#bcTiles').innerHTML = tiles.map(([v, l, c]) => `<div class="bc-tile" style="--c:${c}"><b>${v}</b><span>${l}</span></div>`).join('');
+    q('#bcTiles').title = `Всего номеров, которым уже писали: ${bc.history}${n.unknown ? `. Проверить вручную: ${n.unknown}` : ''}`;
+    q('#bcListed').textContent = `${c.recipients.length} в списке`;
     q('#bcNotFound').hidden = !n.not_found;
-    q('#bcNotFound').textContent = `Нет в Max → .txt (${n.not_found})`;
-    const done = c.recipients.length - n.pending;
-    q('#bcProgress').hidden = !c.recipients.length;
-    q('#bcProgress i').style.width = c.recipients.length ? `${Math.round((done / c.recipients.length) * 100)}%` : '0';
-    q('#bcLimitsSum').textContent = `пауза ${human(c.limits.pause_min_s)}–${human(c.limits.pause_max_s)} · до ${c.limits.per_hour} в час · до ${c.limits.per_day} в сутки · пробная партия ${c.limits.trial}`;
+    q('#bcNotFound .t').textContent = `Нет в Max → .txt (${n.not_found})`;
+    // the header pill and the steps
+    const state = q('#bcState');
+    const stopped = c.phase === 'paused' && !!c.stop_reason && c.stop_reason !== 'Остановлено вами.';
+    state.className = 'bc-state' + (live() ? ' live' : stopped ? ' stop' : ['trial_done', 'paused'].includes(c.phase) ? ' pause' : '');
+    state.querySelector('span').textContent = c.phase === 'trial' ? 'Идёт пробная партия' : c.phase === 'running' ? 'Идёт рассылка'
+      : stopped ? 'Остановлена' : c.phase === 'trial_done' || c.phase === 'paused' ? 'Пауза' : c.phase === 'done' ? 'Готово' : 'Не запущена';
+    const steps = [c.recipients.length > 0, (editing ? variants(q('#bcText').value) : c.variants).length > 0, atts().length > 0, c.accounts.length > 0];
+    document.querySelectorAll('#bcSteps li').forEach((li, i) => li.classList.toggle('on', steps[i]));
+    const pause = c.limits.pause_max_s < 3600 ? `пауза ${Math.round(c.limits.pause_min_s / 60)}–${Math.round(c.limits.pause_max_s / 60)} мин` : `пауза ${human(c.limits.pause_min_s)}–${human(c.limits.pause_max_s)}`;
+    q('#bcLimitsSum').innerHTML = [pause, `${c.limits.per_hour} в час`, `${c.limits.per_day} в сутки`, `пробная ${c.limits.trial}`].map((t) => `<span>${esc(t)}</span>`).join('');
     let status = PHASE[c.phase] || '';
     if (c.phase === 'trial') status = `Идёт пробная партия: осталось ${c.trial_left}.`;
     if (c.stop_reason && c.phase === 'paused') status += ' ' + c.stop_reason;
     if (live() && bc.doing) status += ' ' + bc.doing;
-    q('#bcStatus').textContent = status;
+    // «Не запущена» is in the header pill; the line is for a run, a pause and a stop.
+    q('#bcStatus').textContent = c.phase === 'draft' ? '' : status;
     q('#bcStatus').classList.toggle('warn', c.phase === 'paused' && !!c.stop_reason && c.stop_reason !== 'Остановлено вами.');
     q('#bcTrial').hidden = live();
-    q('#bcTrial').textContent = `Пробная партия (${c.limits.trial})`;
+    q('#bcTrial .t').textContent = `Пробная партия · ${c.limits.trial}`;
     q('#bcRun').hidden = live() || c.phase === 'draft';
     q('#bcStop').hidden = !live();
+    document.querySelectorAll('.bc-tools button').forEach((b) => { b.disabled = live(); });
     for (const id of ['#bcList', '#bcText', '#bcAdd', '#bcFile', '#bcAttFile', '#bcNew', '#bcDropPending', '#bcPmin', '#bcPmax', '#bcHour', '#bcDay', '#bcTrialN', '#bcErr', '#bcPhotos']) q(id).disabled = live();
     q('.bc-file').setAttribute('aria-disabled', String(live()));
     if (!editing && document.activeElement !== q('#bcText')) q('#bcText').value = c.variants.join('\n---\n');
@@ -384,10 +429,39 @@
       t.dispatchEvent(new Event('input'));
     }
   });
+  // {имя}, Ж, К, З: put the marks around the selection (or the cursor between them).
+  const textArea = q('#bcText');
+  const typeIn = (before, after = '') => {
+    textArea.focus();
+    const a = textArea.selectionStart, b = textArea.selectionEnd;
+    const sel = textArea.value.slice(a, b);
+    if (!document.execCommand('insertText', false, before + sel + after)) {
+      textArea.value = textArea.value.slice(0, a) + before + sel + after + textArea.value.slice(b);
+      textArea.dispatchEvent(new Event('input'));
+    }
+    if (!sel && after) textArea.selectionStart = textArea.selectionEnd = a + before.length;
+  };
+  document.querySelectorAll('.bc-tools [data-ins]').forEach((b) => b.addEventListener('click', () => typeIn(b.dataset.ins)));
+  document.querySelectorAll('.bc-tools [data-wrap]').forEach((b) => b.addEventListener('click', () => typeIn(b.dataset.wrap, b.dataset.wrap)));
+  q('#bcAddVar').addEventListener('click', () => {
+    textArea.focus();
+    textArea.selectionStart = textArea.selectionEnd = textArea.value.length;
+    shownVariant = 1e9; // the new (last) variant is shown
+    typeIn(textArea.value.trim() ? '\n---\n' : '');
+  });
+  const toggle = (btn, box) => btn.addEventListener('click', () => { const open = box.hidden; box.hidden = !open; btn.setAttribute('aria-expanded', String(open)); });
+  toggle(q('#bcMore'), q('#bcMoreText'));
+  toggle(q('#bcFormat'), q('#bcFormatText'));
+  document.querySelectorAll('#bcSteps [data-go]').forEach((b) => b.addEventListener('click', () => {
+    const card = document.getElementById(b.dataset.go);
+    card.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    card.classList.add('focus');
+    setTimeout(() => card.classList.remove('focus'), 900);
+  }));
   q('#bcText').addEventListener('input', () => { editing = true; renderPreview(); renderAtts(); save(); });
   q('#bcAttFile').addEventListener('change', (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) addFiles(fs); });
   // Files dropped on the text card.
-  const textCard = q('#bcText').closest('.card');
+  const textCard = q('#bcAtts').closest('.card');
   const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
   textCard.addEventListener('dragover', (e) => { if (!hasFiles(e) || live()) return; e.preventDefault(); textCard.classList.add('drop'); });
   textCard.addEventListener('dragleave', (e) => { if (!textCard.contains(e.relatedTarget)) textCard.classList.remove('drop'); });
