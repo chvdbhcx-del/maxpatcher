@@ -144,6 +144,12 @@ class Page(private val hub: Hub, val account: Account) {
     }
 
     private inner class Client : WebViewClient() {
+        // the app-wide proxy asks for its login (Proxy.kt); anything else asking for one is refused
+        override fun onReceivedHttpAuthRequest(view: WebView, handler: android.webkit.HttpAuthHandler, host: String?, realm: String?) {
+            val c = hub.proxy.credentialsFor(host)
+            if (c != null) handler.proceed(c.first, c.second) else handler.cancel()
+        }
+
         // demo pages come from the app's assets and go nowhere
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
             if (hub.demo && request.url.host == Rules.ASSETS_HOST) hub.assets.shouldInterceptRequest(request.url) else null

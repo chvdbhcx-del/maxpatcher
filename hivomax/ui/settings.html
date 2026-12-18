@@ -10,6 +10,8 @@
 <link rel="stylesheet" href="net.css">
 <link rel="stylesheet" href="pool.css">
 <link rel="stylesheet" href="autoreply.css">
+<link rel="stylesheet" href="repeat.css">
+<link rel="stylesheet" href="inbox.css">
 </head>
 <body>
   <header class="head">
@@ -20,6 +22,11 @@
       <button class="ai-tab" role="tab" id="aiTabJournal" aria-controls="aiPaneJournal" aria-selected="false" tabindex="-1">Журнал</button>
     </nav>
     <span class="bc-state" id="bcState" role="status"><i></i><span>Не запущена</span></span>
+    <nav class="ai-tabs rp-tabs" id="rpTabs" role="tablist" aria-label="Авто-повтор">
+      <button class="ai-tab" role="tab" id="rpTabSettings" aria-controls="rpPaneSettings" aria-selected="true">Настройки</button>
+      <button class="ai-tab" role="tab" id="rpTabWaiting" aria-controls="rpPaneWaiting" aria-selected="false" tabindex="-1">Ждут повтора<i id="rpWaitN" hidden></i></button>
+      <button class="ai-tab" role="tab" id="rpTabJournal" aria-controls="rpPaneJournal" aria-selected="false" tabindex="-1">Журнал</button>
+    </nav>
     <button class="round ripple" id="close" title="Закрыть (Esc)"></button>
   </header>
   <main class="page" id="page" tabindex="-1">
@@ -34,6 +41,25 @@
 
     <section class="card" style="--i:1" id="aiLink">
       <button class="row ai-go ripple" id="aiGo"><span class="ai-go-ic" data-icon="bot"></span><span><b>ИИ-автоответчик</b><small id="aiGoNote">Выключен</small></span><span class="ai-go-open">Открыть</span></button>
+    </section>
+
+    <section class="card" style="--i:1" id="backup">
+      <h2 data-icon="doc">Резервная копия</h2>
+      <p class="hint">В файл записываются аккаунты (названия, цвета, порядок, «Не усыплять», «Только личные сообщения», прокси и WireGuard), настройки, шаблоны, сортировка, метки, статусы и заметки. Входы в Max в файл не попадают: на новом компьютере в каждый аккаунт нужно войти по QR-коду. Прокси записываются с паролями, поэтому храните файл как пароль.</p>
+      <div class="net-line bk-line"><button class="btn ripple" id="bkSave">Сохранить в файл</button><button class="btn ghost ripple" id="bkLoad">Восстановить из файла</button><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
+    </section>
+
+    <section class="card" style="--i:1" id="tpl">
+      <h2 data-icon="doc">Шаблоны ответов</h2>
+      <p class="hint">Готовые ответы для всех аккаунтов. В чате Max наберите <b>/</b> в начале поля ввода, выберите шаблон стрелками или мышью и нажмите Enter. <b>{имя}</b> заменится именем собеседника, <b>{дата}</b> и <b>{время}</b> — сегодняшней датой и временем.</p>
+      <div id="tplList" role="list" aria-label="Шаблоны"></div>
+      <p class="empty" id="tplNone">Шаблонов пока нет.</p>
+      <div class="tpl-form" id="tplForm" hidden>
+        <label class="ai-field"><span>Название</span><input type="text" class="net-field ai-plain" id="tplTitle" maxlength="80" placeholder="Доставка"></label>
+        <label class="ai-field"><span>Текст</span><textarea id="tplText" rows="3" maxlength="4000" placeholder="{имя|Здравствуйте}, доставка по городу — 300 ₽, бесплатно от 5000 ₽."></textarea></label>
+        <div class="net-line"><button class="btn ripple" id="tplSave">Сохранить</button><button class="btn ghost ripple" id="tplCancel">Отмена</button></div>
+      </div>
+      <button class="row link ripple" id="tplAdd"><span class="ic" data-icon="plus"></span>Добавить шаблон</button>
     </section>
 
     <section class="card" style="--i:1" id="night">
@@ -280,6 +306,60 @@
       </div>
     </div>
 
+    <div class="inm" id="inmod">
+      <p class="hint in-lead">Чаты всех открытых аккаунтов, где есть непрочитанные, и чаты со статусом «Новый», «В работе», «Ждёт клиента» или с меткой. Статус и метки ставятся в полосе под заголовком чата.</p>
+      <div class="in-filters" id="inFilters" role="toolbar" aria-label="Фильтр"></div>
+      <div class="in-list" id="inList" role="list" aria-label="Входящие"></div>
+      <p class="empty" id="inNone" hidden></p>
+      <p class="hint in-asleep" id="inAsleep" hidden></p>
+    </div>
+
+    <div class="rpm" id="rpmod">
+      <div class="ai-pane" id="rpPaneSettings" role="tabpanel" aria-labelledby="rpTabSettings">
+        <section class="card" style="--i:0">
+          <p class="hint ai-lead">Вы первым написали новому клиенту, а он так и не ответил? Через заданное время Hivo Max один раз отправит в этот чат ваше сообщение ещё раз. Только личные чаты, где в переписке до сих пор одно ваше сообщение и ни одного от клиента. Если клиент ответил или вы написали ему сами, повтор отменяется.</p>
+          <label class="row sw"><span><b>Включить авто-повтор</b><small id="rpMainNote">Выключен: повторы никому не отправляются.</small></span><input type="checkbox" id="rpOn"><i></i></label>
+          <div class="ai-dep" id="rpDep">
+            <h3 class="net-sub">Аккаунты</h3>
+            <div id="rpAccounts"></div>
+            <p class="hint" id="rpAccHint"></p>
+          </div>
+        </section>
+
+        <section class="card" style="--i:1">
+          <h2 data-icon="repeat">Когда и что отправлять</h2>
+          <label class="row sel"><span><b>Повторить, если нет ответа</b><small>Отсчёт от вашего сообщения.</small></span><select id="rpAfter">
+            <option value="12">через 12 ч</option><option value="24">через сутки</option><option value="36">через 36 ч</option><option value="48">через 2 суток</option><option value="72">через 3 суток</option></select></label>
+          <label class="row radio"><input type="radio" name="rpWhat" value="same" id="rpSame"><i></i><span><b>То же сообщение ещё раз</b><small>Текст вашего сообщения ещё раз. Если вы отправляли фото или файл без подписи, уйдёт текст напоминания.</small></span></label>
+          <label class="row radio"><input type="radio" name="rpWhat" value="own" id="rpOwn"><i></i><span><b>Свой текст напоминания</b><small>Например: «Здравствуйте! Напомню о своём сообщении выше 🙂»</small></span></label>
+          <div class="ai-pad" id="rpOwnBox"><label class="ai-field"><span>Текст напоминания</span><textarea id="rpText" rows="2" maxlength="1000"></textarea></label></div>
+          <label class="row sw"><span><b>Не отправлять ночью</b><small id="rpNightNote">Если время повтора выпало на 21:00–09:00, повтор уйдёт в 09:00.</small></span><input type="checkbox" id="rpNight"><i></i></label>
+          <label class="row sel"><span><b>Повторов в сутки на аккаунт</b><small>Остальные ждут следующих суток.</small></span><input type="number" class="ai-num" id="rpLimit" min="1" max="200"></label>
+        </section>
+
+        <section class="card" style="--i:2">
+          <h2 data-icon="info">Как это работает</h2>
+          <p class="hint">Повтор только один на чат. Считаются только сообщения, отправленные после включения авто-повтора: старые чаты не трогаются. Группы, каналы и чаты, где клиент уже что-то писал, не трогаются никогда.</p>
+          <p class="hint">Hivo Max должен быть запущен (окно можно свернуть). Если компьютер был выключен, когда подошло время, повтор уйдёт при следующем запуске, но только если с вашего сообщения прошло не больше 3 суток.</p>
+        </section>
+      </div>
+
+      <div class="ai-pane" id="rpPaneWaiting" role="tabpanel" aria-labelledby="rpTabWaiting" hidden>
+        <section class="card" style="--i:0">
+          <p class="hint ai-lead">Чаты, где клиент пока не ответил на ваше первое сообщение. «Не повторять» — повтор в этом чате отменяется.</p>
+          <div id="rpWaiting" role="list" aria-label="Чаты, которые ждут повтора"></div>
+          <p class="empty" id="rpWaitingNone">Сейчас никто не ждёт повтора.</p>
+        </section>
+      </div>
+
+      <div class="ai-pane" id="rpPaneJournal" role="tabpanel" aria-labelledby="rpTabJournal" hidden>
+        <section class="card" style="--i:0">
+          <div id="rpJournal" role="list" aria-label="Действия авто-повтора"></div>
+          <p class="empty" id="rpJournalNone">Пока пусто: здесь появятся отправленные и отменённые повторы.</p>
+        </section>
+      </div>
+    </div>
+
     <section class="card" style="--i:2">
       <h2 data-icon="moon">Спящий режим</h2>
       <label class="row sw"><span><b>Усыплять неактивные аккаунты</b><small>Экономит память: загружены только активный, последние и «Не усыплять». Спящие проверяются по очереди, счётчики обновляются. Для каждого аккаунта можно включить «Не усыплять».</small></span><input type="checkbox" data-k="sleep"><i></i></label>
@@ -353,6 +433,11 @@
   <script src="net.js"></script>
   <script src="pool.js"></script>
   <script src="autoreply.js"></script>
+  <script src="repeat.js"></script>
+  <script src="inbox.js"></script>
+  <script src="templates.js"></script>
+  <script src="switch.js"></script>
+  <script src="backup.js"></script>
   <script src="night.js"></script>
 </body>
 </html>

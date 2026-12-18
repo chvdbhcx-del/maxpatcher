@@ -70,5 +70,18 @@
 <script>window.__hvMotionDemo = true;</script>
 <script src="motion.js"></script>
 <script src="demo.js"></script>
+<script src="/src/maxdom.js"></script>
+<script src="/src/templates.js"></script>
+<script>
+  // demo: a few chats already marked (src/labels.js keeps this in the account page's storage)
+  if (!localStorage.getItem('hv-meta-v1')) localStorage.setItem('hv-meta-v1', JSON.stringify({
+    labels: [{ name: 'опт', color: '#1e88e5' }, { name: 'VIP', color: '#e53935' }, { name: 'доставка', color: '#f57c00' }],
+    chats: {
+      'n:Клиенты VIP': { name: 'Клиенты VIP', status: 'work', labels: ['VIP', 'опт'], note: 'Заказ #1042: счёт выставлен 17.12, ждём оплату. Доставка — СДЭК до двери.' },
+      'n:Ирина Соколова': { name: 'Ирина Соколова', status: 'new', labels: ['доставка'], note: '' },
+      'n:Олег Р.': { name: 'Олег Р.', status: 'wait', labels: [], note: '' },
+      'n:Поддержка': { name: 'Поддержка', status: 'done', labels: [], note: '' } } }));
+</script>
+<script src="/src/labels.js"></script>
 </body>
 </html>

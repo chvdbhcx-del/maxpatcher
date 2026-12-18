@@ -45,6 +45,46 @@ class Hub(val app: HivoApp) {
     val downloads = Downloads(this)
     /** «ИИ-ответы» (AiEngine): its accounts stay awake, its reports in page titles are not titles. */
     val ai = AiEngine(this)
+    /** «Авто-повтор» (RepeatEngine): its accounts stay awake too. */
+    val repeat = RepeatEngine(this)
+    /** «Прокси»: one for the whole app (an Android WebView cannot have one per account). */
+    val proxy = Proxy(app).also { p -> p.apply { Handler(Looper.getMainLooper()).post { reconcile() } } }
+    /** «Рассылка по базе» (BroadcastEngine): holds the account it sends from awake. */
+    val broadcast = BroadcastEngine(this)
+    /** «Входящие»: the chats that need an answer in all loaded accounts. */
+    val inbox = Inbox(this)
+    /** Which module drives an account's page right now (one job at a time: «ai», «repeat», «broadcast»). */
+    private val pageJobs = HashMap<String, String>()
+
+    /** Takes the account's page for one job; false = another module has it. Any thread. */
+    fun pageClaim(id: String, who: String): Boolean = synchronized(pageJobs) {
+        val w = pageJobs[id]
+        if (w == null) {
+            pageJobs[id] = who
+            true
+        } else {
+            w == who
+        }
+    }
+
+    fun pageRelease(id: String) = synchronized(pageJobs) { pageJobs.remove(id) }
+
+    /** A job other than [who] drives the page now. Any thread. */
+    fun pageBusyFor(id: String, who: String) = synchronized(pageJobs) { pageJobs[id]?.let { it != who } ?: false }
+
+    /** A module needs the account's page loaded. */
+    fun moduleWantsAwake(id: String) = ai.wantsAwake(id) || repeat.wantsAwake(id) || broadcast.wantsAwake(id)
+
+    /** The strip's «Модули» mark: "on" when one works, "paused" when the AI is paused and nothing else works. */
+    fun modulesMark(): String {
+        val a = ai.mark()
+        val (rpOn, _) = repeat.summary()
+        return when {
+            a == "on" || rpOn || broadcast.live -> "on"
+            a == "paused" -> "paused"
+            else -> "off"
+        }
+    }
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private val listeners = mutableListOf<() -> Unit>()
@@ -56,9 +96,10 @@ class Hub(val app: HivoApp) {
         private set
     var visible = false
         private set
+    @Volatile var touchedAt = 0L
     var panelOpen = false
-    /** The open panel is the «ИИ-ответы» module (from its button in the strip), not the settings. */
-    var panelAi = false
+    /** The open panel is a module page («ai», «rp»), not the settings (""). */
+    var panelModule = ""
 
     // updates
     var update: Updater.Update? = null
@@ -115,6 +156,7 @@ class Hub(val app: HivoApp) {
 
     fun select(id: String) {
         val a = store.account(id) ?: return
+        crashHeld -= id
         store.active = id
         a.lastUsed = System.currentTimeMillis()
         panelOpen = false
@@ -178,6 +220,11 @@ class Hub(val app: HivoApp) {
         if (patch.has("name")) patch.optString("name").trim().take(40).takeIf { it.isNotEmpty() }?.let { a.name = it }
         if (patch.has("color")) patch.optString("color").takeIf(Store::validColor)?.let { a.color = it.uppercase() }
         if (patch.has("keep_awake")) a.keepAwake = patch.optBoolean("keep_awake")
+        if (patch.has("personal_only")) {
+            a.personalOnly = patch.optBoolean("personal_only")
+            pages[id]?.installGuard()
+            pages[id]?.web?.evaluateJavascript("window.__hvPersonalSet && window.__hvPersonalSet(${a.personalOnly})", null)
+        }
         var mediaChanged = false
         if (patch.has("mic")) { a.mic = Access.of(patch.optString("mic"), a.mic); mediaChanged = true }
         if (patch.has("camera")) { a.camera = Access.of(patch.optString("camera"), a.camera); mediaChanged = true }
@@ -194,6 +241,20 @@ class Hub(val app: HivoApp) {
     }
 
     fun reload(id: String) = pages[id]?.reload()
+
+    /** Saves the app's proxy and reloads the loaded accounts through it; an error text for a bad one. */
+    fun setProxy(text: String, force: Boolean = false): String? {
+        proxy.set(text, force)?.let { return it }
+        main.post {
+            proxy.apply {
+                main.post {
+                    pages.values.filter { !it.asleep }.forEach { it.reload() }
+                    changed()
+                }
+            }
+        }
+        return null
+    }
 
     fun sleepNow(id: String) {
         if (id == store.active && visible) return
@@ -231,7 +292,7 @@ class Hub(val app: HivoApp) {
             id = a.id, name = a.name, color = a.color, unread = a.unread,
             selected = a.id == store.active && !panelOpen,
             asleep = p == null || p.asleep,
-            keep = (a.keepAwake || ai.wantsAwake(a.id)) && store.settings.sleep,
+            keep = (a.keepAwake || moduleWantsAwake(a.id)) && store.settings.sleep,
         )
     }
 
@@ -242,7 +303,193 @@ class Hub(val app: HivoApp) {
 
     fun guardScript(a: Account) = guardTemplate
         .replace("__FILES_OFF__", if (store.settings.files == FilesMode.OFF) "true" else "false")
-        .replace("__MEDIA__", mediaJson(a)) + "\n;" + motionScript
+        .replace("__MEDIA__", mediaJson(a)) + "\n;" + motionScript + "\n;" + maxdomScript + "\n;" +
+        templatesScript.replace("__TPL__", templates.toString()) + "\n;" + labelsScript.replace("__SORT__", sort.toString()).replace("__META__", meta[a.id]?.toString() ?: "null") +
+        "\n;" + personalScript.replace("__PERSONAL__", if (a.personalOnly) "true" else "false")
+
+    /** Max page helpers that the scripts below use (hivomax/src/maxdom.js, shared); top frame only. */
+    private val maxdomScript by lazy { asset("inject/maxdom.js") }
+    /** «/» templates in the message field (hivomax/src/templates.js, shared); top frame only. */
+    private val templatesScript by lazy { asset("inject/templates.js") }
+    /** Метки, статусы и заметки (hivomax/src/labels.js, shared): kept in the page's own storage; top frame only. */
+    private val labelsScript by lazy { asset("inject/labels.js") }
+    /** «Только личные сообщения» (hivomax/src/personal.js, shared): the title counts private chats; top frame only. */
+    private val personalScript by lazy { asset("inject/personal.js") }
+
+    private fun asset(name: String) = runCatching { app.assets.open(name).bufferedReader().use { it.readText() } }.getOrDefault("")
+
+    // ---------- «Шаблоны ответов» (the settings card hivomax/ui/templates.js) ----------
+
+    private val templatesFile = android.util.AtomicFile(java.io.File(app.filesDir, "templates.json"))
+    /** [{title, text}], the same as the Windows app's store.templates. */
+    var templates: JSONArray = runCatching { JSONArray(String(templatesFile.readFully())) }.getOrDefault(JSONArray())
+        private set
+
+    fun setTemplates(list: JSONArray): JSONArray {
+        val clean = JSONArray()
+        for (i in 0 until list.length()) {
+            if (clean.length() >= TEMPLATES_MAX) break
+            val t = list.optJSONObject(i) ?: continue
+            val text = t.optString("text").trim().take(TEMPLATE_TEXT_MAX)
+            if (text.isEmpty()) continue
+            clean.put(JSONObject().put("title", t.optString("title").trim().take(80)).put("text", text))
+        }
+        templates = clean
+        val out = templatesFile.startWrite()
+        try {
+            out.write(clean.toString(1).toByteArray())
+            templatesFile.finishWrite(out)
+        } catch (_: Exception) {
+            templatesFile.failWrite(out)
+        }
+        // every page now, and every page loaded later (the document-start script carries the list)
+        val js = "window.__hvTplSet && window.__hvTplSet($clean);"
+        for (p in pages.values) {
+            p.installGuard()
+            p.web?.evaluateJavascript(js, null)
+        }
+        return clean
+    }
+
+    // ---------- метки и заметки: the app's copy (for the backup file and a fresh profile) ----------
+
+    private val metaFile = android.util.AtomicFile(java.io.File(app.filesDir, "meta.json"))
+    /** Account → {chats, labels} as labels.js keeps it in the page (the same as the Windows app's store.meta). */
+    val meta = HashMap<String, JSONObject>().also { m ->
+        runCatching { JSONObject(String(metaFile.readFully())) }.getOrNull()?.let { o -> o.keys().forEach { k -> o.optJSONObject(k)?.let { m[k] = it } } }
+    }
+
+    private fun saveMeta() {
+        val o = JSONObject()
+        meta.forEach { (k, v) -> o.put(k, v) }
+        val out = metaFile.startWrite()
+        try {
+            out.write(o.toString().toByteArray())
+            metaFile.finishWrite(out)
+        } catch (_: Exception) {
+            metaFile.failWrite(out)
+        }
+    }
+
+    /** A page reported its labels and notes (title «\u2063HVM:<json>»): kept, nothing shown. */
+    private fun onMetaTitle(p: Page, json: String) {
+        val v = runCatching { JSONObject(json) }.getOrNull() ?: return
+        if (v.optJSONObject("chats") == null || store.account(p.account.id) == null) return
+        if (meta[p.account.id]?.toString() == v.toString()) return
+        meta[p.account.id] = v
+        saveMeta()
+        p.installGuard()
+    }
+
+    // ---------- «Резервная копия» (the same file as the Windows app's backup_export / backup_restore) ----------
+
+    fun backupJson(): JSONObject {
+        val accounts = JSONArray()
+        for (a in store.accounts) {
+            accounts.put(
+                JSONObject().put("id", a.id).put("name", a.name).put("color", a.color)
+                    .put("keep_awake", a.keepAwake).put("personal_only", a.personalOnly),
+            )
+        }
+        val m = JSONObject()
+        meta.forEach { (k, v) -> if (store.account(k) != null) m.put(k, v) }
+        // the settings of a phone differ from a computer's: Windows keeps its own, this phone reads android_settings
+        return JSONObject().put("app", "Hivo Max").put("version", 1).put("saved_at", System.currentTimeMillis() / 1000)
+            .put("accounts", accounts).put("settings", JSONObject.NULL).put("android_settings", store.settings.toJson())
+            .put("templates", templates).put("sort", sort).put("meta", m)
+    }
+
+    /** «Сохранить в файл»: into Загрузки/Hivo Max; where it went, or null. */
+    fun backupExport(): String? {
+        val c = java.util.Calendar.getInstance()
+        val name = "HivoMax-копия-%04d-%02d-%02d.json".format(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH))
+        return downloads.saveBytes(name, "application/json", backupJson().toString(1).toByteArray())
+    }
+
+    /**
+     * «Восстановить из файла». An account of the file that is here (same id) gets its name, colour and options; one
+     * that is not here is added (Max asks to link it again). Accounts here that are not in the file stay.
+     */
+    fun backupRestore(text: String): String {
+        if (text.length > 20 * 1024 * 1024) throw IllegalArgumentException("Файл слишком большой для резервной копии.")
+        val b = runCatching { JSONObject(text) }.getOrNull()
+        if (b == null || b.optString("app") != "Hivo Max" || b.optInt("version") != 1) throw IllegalArgumentException("Это не файл резервной копии Hivo Max.")
+        if (demo) throw IllegalStateException("В демо-режиме восстановление недоступно.")
+        var added = 0
+        var updated = 0
+        val ids = HashMap<String, String>() // the file's id → the id here (a computer's ids are longer)
+        val arr = b.optJSONArray("accounts") ?: JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val fid = o.optString("id")
+            val name = o.optString("name").trim().take(40)
+            val color = o.optString("color").takeIf(Store::validColor)?.uppercase()
+            val mine = store.account(fid)
+            if (mine != null) {
+                if (name.isNotEmpty()) mine.name = name
+                color?.let { mine.color = it }
+                mine.keepAwake = o.optBoolean("keep_awake")
+                mine.personalOnly = o.optBoolean("personal_only")
+                ids[fid] = mine.id
+                updated++
+            } else {
+                if (!multiProfile && store.accounts.isNotEmpty()) break
+                if (store.accounts.size >= MAX_ACCOUNTS) break
+                val a = Account(
+                    id = if (Store.validId(fid)) fid else Store.newId(),
+                    name = name.ifEmpty { "Аккаунт ${store.accounts.size + 1}" },
+                    color = color ?: Store.COLORS[store.accounts.size % Store.COLORS.size],
+                    keepAwake = o.optBoolean("keep_awake"),
+                    personalOnly = o.optBoolean("personal_only"),
+                )
+                store.accounts.add(a)
+                ids[fid] = a.id
+                added++
+            }
+        }
+        (b.optJSONObject("android_settings") ?: b.optJSONObject("settings"))?.let { store.settings.patch(it) }
+        b.optJSONArray("templates")?.takeIf { it.length() > 0 }?.let { setTemplates(it) }
+        b.optJSONObject("sort")?.let { setSort(it) }
+        b.optJSONObject("meta")?.let { m ->
+            m.keys().forEach { k ->
+                val v = m.optJSONObject(k) ?: return@forEach
+                val id = ids[k] ?: k.takeIf { store.account(it) != null } ?: return@forEach
+                if (v.optJSONObject("chats") == null) return@forEach
+                meta[id] = v
+                pages[id]?.web?.evaluateJavascript("window.__hvMetaRestore && window.__hvMetaRestore($v)", null)
+            }
+            saveMeta()
+        }
+        save()
+        pages.values.forEach { it.installGuard() }
+        reconcile()
+        changed()
+        return "Восстановлено. Новых аккаунтов: $added, обновлено: $updated. В новые аккаунты нужно войти заново (связать по номеру телефона или QR-коду)."
+    }
+
+    // ---------- «Сортировка чатов» (the settings card hivomax/ui/sort.js; labels.js draws the list) ----------
+
+    private val sortFile = android.util.AtomicFile(java.io.File(app.filesDir, "sort.json"))
+    /** {enabled, rules:[{id, on}]}, the same as the Windows app's store.sort. */
+    var sort: JSONObject = normalizeSort(runCatching { JSONObject(String(sortFile.readFully())) }.getOrDefault(JSONObject()))
+        private set
+
+    fun setSort(c: JSONObject): JSONObject {
+        sort = normalizeSort(c)
+        val out = sortFile.startWrite()
+        try {
+            out.write(sort.toString().toByteArray())
+            sortFile.finishWrite(out)
+        } catch (_: Exception) {
+            sortFile.failWrite(out)
+        }
+        val js = "window.__hvSortSet && window.__hvSortSet($sort);"
+        for (p in pages.values) {
+            p.installGuard()
+            p.web?.evaluateJavascript(js, null)
+        }
+        return sort
+    }
 
     /** What the guard script reports to Max for navigator.permissions: «granted», «denied» or «prompt». */
     fun mediaJson(a: Account): String {
@@ -265,20 +512,24 @@ class Hub(val app: HivoApp) {
     private fun awakeSet(now: Long): Set<String> {
         val s = store.settings
         val active = store.active
-        if (!s.sleep) return store.accounts.map { it.id }.toSet()
+        if (!s.sleep) return store.accounts.map { it.id }.filter { it !in crashHeld }.toSet()
         val set = mutableSetOf<String>()
         active?.let(set::add)
         store.accounts.filter { it.keepAwake }.forEach { set.add(it.id) }
         store.accounts.filter { it.id != active }.sortedByDescending { it.lastUsed }
             .take(s.keepRecent).forEach { set.add(it.id) }
         store.accounts.filter { now - it.lastUsed < s.sleepAfterMin * 60_000L }.forEach { set.add(it.id) }
-        // the bot answers only in a loaded page
-        store.accounts.filter { ai.wantsAwake(it.id) }.forEach { set.add(it.id) }
+        // the bot and the repeats work only in a loaded page
+        store.accounts.filter { moduleWantsAwake(it.id) }.forEach { set.add(it.id) }
+        // a page that keeps crashing waits until the user opens it
+        set.removeAll { it in crashHeld }
         return set
     }
 
     /** Loads and unloads pages to match the sleep rules and shows the active one. */
     fun reconcile() {
+        // with a proxy set, no page goes online before the proxy is in place (no leak of the phone's own address)
+        if (proxy.spec != null && proxy.supported && !proxy.applied) return
         val now = System.currentTimeMillis()
         val awake = awakeSet(now)
         val t = SystemClock.elapsedRealtime()
@@ -324,9 +575,40 @@ class Hub(val app: HivoApp) {
         changed()
     }
 
+    /**
+     * Android is short of memory: loaded accounts that may sleep (not the open one, not «Не усыплять», not one a
+     * module works in, no call) go to sleep, least recently used first; [all] = all of them, else about half.
+     */
+    fun trimMemory(all: Boolean) {
+        val inCall = (app.getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode == AudioManager.MODE_IN_COMMUNICATION
+        if (inCall || !store.settings.sleep) return
+        val may = store.accounts.filter { a ->
+            val p = pages[a.id]
+            p != null && !p.asleep && !(a.id == store.active && visible) && !a.keepAwake && !moduleWantsAwake(a.id)
+        }.sortedBy { it.lastUsed }
+        val n = if (all) may.size else (may.size + 1) / 2
+        if (n == 0) return
+        may.take(n).forEach { pages[it.id]?.destroy() }
+        changed()
+    }
+
+    /** Account → when its page crashed lately; more than 3 in 3 minutes and it sleeps until opened by hand. */
+    private val crashes = HashMap<String, MutableList<Long>>()
+    private val crashHeld = HashSet<String>()
+
     fun onPageGone(p: Page) {
         p.destroy()
-        if (p.account.id == store.active && visible) {
+        val id = p.account.id
+        val t = SystemClock.elapsedRealtime()
+        val list = crashes.getOrPut(id) { mutableListOf() }
+        list += t
+        list.removeAll { t - it > CRASH_WINDOW_MS }
+        if (list.size > 3) {
+            crashHeld += id
+            list.clear()
+            toast("«${p.account.name}» падает снова и снова: аккаунт усыплён. Нажмите на него в полосе, чтобы загрузить снова.")
+        } else {
+            // the renderer crashed or was killed for memory: the page comes back by itself
             main.postDelayed({ reconcile() }, 500)
         }
         changed()
@@ -336,7 +618,8 @@ class Hub(val app: HivoApp) {
 
     fun onTitle(p: Page, title: String?) {
         if (title.isNullOrBlank() || title.startsWith("about:") || title.startsWith("http")) return
-        // a report of the «ИИ-ответы» page script, not Max's title
+        if (title.startsWith("\u2063HVM:")) return onMetaTitle(p, title.substring(5))
+        // a report of a module's page script (or Ctrl+K of the desktop), not Max's title
         if (title.startsWith(AiEngine.TITLE_MARK)) return
         val a = p.account
         val n = Rules.parseUnread(title)
@@ -388,6 +671,12 @@ class Hub(val app: HivoApp) {
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setContentIntent(openIntent(a.id))
+            // on the lock screen: no account name, only that something came
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                Notification.Builder(app, CH_MESSAGES).setSmallIcon(R.drawable.ic_stat).setColor(a.color.toColorInt())
+                    .setContentTitle("Hivo Max").setContentText("Новые сообщения").build(),
+            )
             .build()
         nm.notify(notificationId(a.id), note)
     }
@@ -573,11 +862,33 @@ class Hub(val app: HivoApp) {
     }
 
     companion object {
+        /** pinned: Max's pinned first; unread; status: Новый → В работе → Ждёт клиента; labels; done to the end. */
+        val SORT_RULES = listOf("pinned" to true, "unread" to true, "status" to true, "labels" to false, "done" to true)
+
+        /** Known rules only, each once, in the user's order; a rule they never saw goes at the end with its default. */
+        fun normalizeSort(c: JSONObject): JSONObject {
+            val known = SORT_RULES.toMap()
+            val rules = JSONArray()
+            val seen = HashSet<String>()
+            val arr = c.optJSONArray("rules")
+            for (i in 0 until (arr?.length() ?: 0)) {
+                val r = arr!!.optJSONObject(i) ?: continue
+                val id = r.optString("id")
+                if (id in known && seen.add(id)) rules.put(JSONObject().put("id", id).put("on", r.optBoolean("on")))
+            }
+            for ((id, on) in SORT_RULES) if (seen.add(id)) rules.put(JSONObject().put("id", id).put("on", on))
+            return JSONObject().put("enabled", c.optBoolean("enabled", true)).put("rules", rules)
+        }
+
+        const val MAX_ACCOUNTS = 30
+        const val TEMPLATES_MAX = 200
+        const val TEMPLATE_TEXT_MAX = 4000
         const val CH_MESSAGES = "messages"
         const val CH_SERVICE = "service"
         const val CH_FILES = "files"
         private const val TICK_MS = 30_000L
         private const val CHECK_MS = 75_000L
+        private const val CRASH_WINDOW_MS = 3 * 60_000L
 
         fun unreadText(n: Int): String {
             val m10 = n % 10

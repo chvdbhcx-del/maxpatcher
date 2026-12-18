@@ -30,6 +30,8 @@ class Account(
     var name: String,
     var color: String,
     var keepAwake: Boolean = false,
+    /** «Только личные сообщения»: the counter and notifications count private chats only (hivomax/src/personal.js). */
+    var personalOnly: Boolean = false,
     var mic: Access = Access.ALLOW,
     var camera: Access = Access.ALLOW,
     /** Last known unread counter, kept while the account sleeps. */
@@ -40,7 +42,7 @@ class Account(
     val profile get() = "acc_$id"
 
     fun toJson() = JSONObject()
-        .put("id", id).put("name", name).put("color", color).put("keep_awake", keepAwake)
+        .put("id", id).put("name", name).put("color", color).put("keep_awake", keepAwake).put("personal_only", personalOnly)
         .put("media", JSONObject().put("mic", mic.key).put("camera", camera.key))
         .put("unread", unread).put("last_used", lastUsed)
 
@@ -54,6 +56,7 @@ class Account(
                 name = o.optString("name").ifBlank { "Аккаунт" }.take(40),
                 color = o.optString("color").takeIf { Store.validColor(it) } ?: Store.COLORS[0],
                 keepAwake = o.optBoolean("keep_awake"),
+                personalOnly = o.optBoolean("personal_only"),
                 mic = Access.of(media?.optString("mic")),
                 camera = Access.of(media?.optString("camera")),
                 unread = o.optInt("unread").coerceAtLeast(0),

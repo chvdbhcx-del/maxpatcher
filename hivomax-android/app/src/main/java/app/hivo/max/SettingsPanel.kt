@@ -55,6 +55,24 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
                 pendingSection?.let { opened(it) }
             }
         }
+        // the broadcast page picks its list and its photos, and asks before it clears the list
+        view.webChromeClient = object : android.webkit.WebChromeClient() {
+            override fun onShowFileChooser(
+                w: WebView,
+                cb: android.webkit.ValueCallback<Array<android.net.Uri>>,
+                params: FileChooserParams,
+            ) = activity.pickFiles(cb, params)
+
+            override fun onJsConfirm(w: WebView, url: String?, message: String?, result: android.webkit.JsResult): Boolean {
+                android.app.AlertDialog.Builder(activity)
+                    .setMessage(message)
+                    .setPositiveButton("Да") { _, _ -> result.confirm() }
+                    .setNegativeButton("Отмена") { _, _ -> result.cancel() }
+                    .setOnCancelListener { result.cancel() }
+                    .show()
+                return true
+            }
+        }
         view.addJavascriptInterface(SettingsBridge(), "HivoNative")
         view.loadUrl("https://$HOST/assets/ui/settings.html")
     }
@@ -63,6 +81,8 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
         if (!ready) return
         view.evaluateJavascript("window.hvState && hvState(${hub.stateJson()})", null)
         view.evaluateJavascript("window.hvAi && hvAi(${hub.ai.view()})", null)
+        view.evaluateJavascript("window.hvRp && hvRp(${hub.repeat.view()})", null)
+        view.evaluateJavascript("window.hvBc && hvBc(${hub.broadcast.view()})", null)
     }
 
     fun opened(section: String?) {
@@ -104,6 +124,9 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
                 hub.setDemo(a.optBoolean("on"))
             }
             "ai_open" -> activity.openSettings("ai")
+            "repeat_open" -> activity.openSettings("rp")
+            "inbox_open" -> activity.openSettings("in")
+            "broadcast_open" -> activity.openSettings("bc")
             // the «ИИ-ответы» module (hivomax/ui/autoreply.js): invoke(cmd, args) → hvAiResult(id, ok, value)
             "ai" -> {
                 val req = a.optInt("id")
@@ -115,6 +138,69 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
                         else -> v.toString()
                     }
                     view.evaluateJavascript("window.hvAiResult && hvAiResult($req, $ok, $value)", null)
+                }
+            }
+            // «Авто-повтор» (hivomax/ui/repeat.js), answered the same way
+            "rp" -> {
+                val req = a.optInt("id")
+                hub.repeat.command(a.optString("cmd"), a.optJSONObject("args") ?: JSONObject()) { ok, v ->
+                    if (gone) return@command
+                    val value = when (v) {
+                        null -> "null"
+                        is String -> JSONObject.quote(v)
+                        else -> v.toString()
+                    }
+                    view.evaluateJavascript("window.hvAiResult && hvAiResult($req, $ok, $value)", null)
+                }
+            }
+            // «Рассылка по базе» (hivomax/ui/broadcast.js); the sending runs on its own thread, so commands too
+            "bc" -> {
+                val req = a.optInt("id")
+                val cmd = a.optString("cmd")
+                val args = a.optJSONObject("args") ?: JSONObject()
+                Thread {
+                    hub.broadcast.command(cmd, args) { ok, v ->
+                        val value = when (v) {
+                            null -> "null"
+                            is String -> JSONObject.quote(v)
+                            else -> v.toString()
+                        }
+                        main.post { if (!gone) view.evaluateJavascript("window.hvAiResult && hvAiResult($req, $ok, $value)", null) }
+                    }
+                }.start()
+            }
+            // small commands of the shared pages answered by the app itself (templates)
+            "app" -> {
+                val req = a.optInt("id")
+                val args = a.optJSONObject("args") ?: JSONObject()
+                fun answer(ok: Boolean, value: String) {
+                    if (!gone) view.evaluateJavascript("window.hvAiResult && hvAiResult($req, $ok, $value)", null)
+                }
+                when (a.optString("cmd")) {
+                    "tpl_get" -> answer(true, hub.templates.toString())
+                    "tpl_set" -> answer(true, hub.setTemplates(args.optJSONArray("list") ?: org.json.JSONArray()).toString())
+                    "inbox_get" -> hub.inbox.get { answer(true, it.toString()) }
+                    "backup_export" -> {
+                        val where = hub.backupExport()
+                        answer(where != null, JSONObject.quote(where ?: "Не удалось сохранить файл."))
+                    }
+                    "backup_restore" -> {
+                        val r = runCatching { hub.backupRestore(args.optString("json")) }
+                        answer(r.isSuccess, JSONObject.quote(r.getOrNull() ?: r.exceptionOrNull()?.message ?: "Ошибка"))
+                    }
+                    "sort_get" -> answer(true, hub.sort.toString())
+                    "sort_set" -> answer(true, hub.setSort(args.optJSONObject("config") ?: JSONObject()).toString())
+                    "px_get" -> answer(true, hub.proxy.view().toString())
+                    // the proxy is tried over the net first: off the main thread
+                    "px_set" -> Thread {
+                        val err = hub.setProxy(args.optString("text"), args.optBoolean("force"))
+                        main.post { answer(err == null, if (err == null) hub.proxy.view().toString() else JSONObject.quote(err)) }
+                    }.start()
+                    "inbox_go" -> {
+                        val err = hub.inbox.go(args.optString("account"), args.optString("key"))
+                        answer(err == null, if (err == null) "null" else JSONObject.quote(err))
+                    }
+                    else -> answer(false, JSONObject.quote("unknown command"))
                 }
             }
             "check_sleeping_now" -> hub.checkSleeping(2)

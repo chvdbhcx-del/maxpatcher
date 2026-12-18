@@ -81,7 +81,7 @@ var AI_MODELS = {
       scen,
       listeners: [],
       state: {
-        accounts, active: accounts[0]?.id ?? null, panel_open: /settings|bcpage|aipage/.test(scen), panel_broadcast: /bcpage/.test(scen), panel_ai: /aipage/.test(scen), broadcasting: /bcpage/.test(scen) && !/bcempty|bcdraft|bcpaused|bctrial/.test(scen),
+        accounts, active: accounts[0]?.id ?? null, panel_open: /settings|bcpage|aipage|rppage|inpage/.test(scen), panel_repeat: /rppage/.test(scen), panel_inbox: /inpage/.test(scen), inbox_unread: 5, repeat: { on: /rp/.test(scen) && !/rpoff/.test(scen), waiting: /rp/.test(scen) && !/rpoff/.test(scen) ? 4 : 0 }, panel_broadcast: /bcpage/.test(scen), panel_ai: /aipage/.test(scen), broadcasting: /bcpage/.test(scen) && !/bcempty|bcdraft|bcpaused|bctrial/.test(scen),
         app_net: appNet, calls_direct_now: false, pool,
         update: /update/.test(scen) ? { version: '0.1.4', build: 42 } : null,
         version: '0.1.3', build: 17,
@@ -94,6 +94,7 @@ var AI_MODELS = {
         : /ask-system/.test(scen) ? [{ id: 4, account: 'a1', name: 'Работа', color: '#e5574d', device: 'mic', blocked: false, system: true }] : [],
       fail: /fail/.test(scen),
       ai: aiDemo(scen, now),
+      rp: rpDemo(scen, now),
       emit(ev, payload) { for (const l of this.listeners) if (l.ev === ev) try { l.cb({ payload }); } catch (e) { console.error(e); } },
       push() { this.emit('state', structuredClone(this.state)); if (this.onchange) this.onchange(this.state); },
     };
@@ -106,10 +107,27 @@ var AI_MODELS = {
       const s = H().state;
       if (intent && s.panel_open) setTimeout(() => H().emit('intent', { intent, solo: false }), 0);
       else if (intent) H().intent = 'solo:' + intent;
-      s.panel_open = true; s.panel_broadcast = false; s.panel_ai = false;
+      s.panel_open = true; s.panel_broadcast = false; s.panel_ai = false; s.panel_repeat = false; s.panel_inbox = false;
     },
-    broadcast_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: true, panel_ai: false }); },
-    ai_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: false, panel_ai: true }); },
+    broadcast_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: true, panel_ai: false, panel_repeat: false, panel_inbox: false }); },
+    ai_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: false, panel_ai: true, panel_repeat: false, panel_inbox: false }); },
+    repeat_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: false, panel_ai: false, panel_repeat: true, panel_inbox: false }); },
+    inbox_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: false, panel_ai: false, panel_repeat: false, panel_inbox: true }); },
+    inbox_get: () => inDemo(H().scen, H().state.accounts),
+    inbox_go: ({ account }) => { const s = H().state; s.active = account; s.panel_open = false; s.panel_inbox = false; },
+    backup_export: () => 'C:\\Users\\Andi\\Downloads\\Hivo Max\\HivoMax-копия-2026-12-18.json',
+    sort_get: () => structuredClone(H().sort || (H().sort = { enabled: true, rules: [{ id: 'pinned', on: true }, { id: 'unread', on: true }, { id: 'status', on: true }, { id: 'labels', on: false }, { id: 'done', on: true }] })),
+    sort_set: ({ config }) => { H().sort = structuredClone(config); return structuredClone(config); },
+    tpl_get: () => structuredClone(H().tpl || (H().tpl = [
+      { title: 'доставка', text: '{имя|Здравствуйте}, доставка по городу — 300 ₽, бесплатно от 5000 ₽. Самовывоз: ул. Садовая, 12.' },
+      { title: 'реквизиты', text: 'Реквизиты для оплаты: ИП Соколова А. В., ИНН 7700000000, р/с 40802810000000000000.' },
+      { title: 'часы', text: 'Мы работаем пн–сб с 9:00 до 20:00, в воскресенье выходной.' },
+    ])),
+    tpl_set: ({ list }) => { H().tpl = structuredClone(list); return structuredClone(list); },
+    rp_get: () => structuredClone(H().rp),
+    rp_set: ({ config }) => { const r = H().rp; r.config = { ...config, accounts: r.config.accounts }; rpSync(); return structuredClone(r); },
+    rp_account: ({ id, on }) => { const r = H().rp; r.config.accounts = on ? [...new Set([...r.config.accounts, id])] : r.config.accounts.filter((x) => x !== id); rpSync(); },
+    rp_chat: ({ key, action }) => { const r = H().rp; const w = r.waiting.find((x) => x.key === key); r.waiting = r.waiting.filter((x) => x.key !== key); if (w) r.journal.unshift({ at: Math.floor(Date.now() / 1000), account: w.account, chat: w.name, text: action === 'now' ? w.text : '', result: action === 'now' ? 'sent' : 'cancel', note: '' }); rpSync(); },
     panel_close: () => { H().state.panel_open = false; },
     account_update: ({ id, patch }) => { Object.assign(H().state.accounts.find((x) => x.id === id), patch); },
     net_set: ({ id, net }) => { const s = H().state; const v = !net ? null : net.kind === 'direct' ? { kind: 'direct', label: '', login: false } : net.kind === 'proxy' ? { kind: 'proxy', label: 'socks5://198.51.100.20:1080', login: true } : { kind: 'wg', label: '198.51.100.20:51820', login: false }; if (id == null) { s.app_net = v || { kind: 'direct', label: '', login: false }; s.accounts.forEach((a) => { if (!a.net) a.net_now = s.app_net; }); } else { const a = s.accounts.find((x) => x.id === id); a.net = v; a.net_now = v || s.app_net; } },
@@ -199,6 +217,12 @@ var AI_MODELS = {
     }
     setTimeout(() => h.emit('autoreply', structuredClone(a)), 0);
   }
+  function rpSync() {
+    const h = H(); const r = h.rp;
+    for (const a of r.accounts) a.on = r.config.accounts.includes(a.id);
+    h.state.repeat = { on: r.config.enabled, waiting: r.waiting.length };
+    setTimeout(() => h.emit('repeat', structuredClone(r)), 0);
+  }
   function bcAtts() {
     const h = H();
     if (!h.bcAtts) {
@@ -267,4 +291,47 @@ function aiDemo(scen, now) {
       { at: t(47), account: 'a2', chat: 'Анна', text: '', result: 'night', note: '' },
     ] : [],
   };
+}
+
+// «Авто-повтор» (repeat::View): scenarios with «rp»; «rpoff» — as after install (off)
+function rpDemo(scen, now) {
+  const on = /rp/.test(scen) && !/rpoff/.test(scen);
+  const h = (x) => now - Math.round(x * 3600);
+  const w = (account, key, name, color, text, sentH, media) => ({ account, key, name, color, text, media: media || '', sent_at: h(sentH), due_at: h(sentH) + 24 * 3600 });
+  return {
+    config: { enabled: on, after_h: 24, what: 'same', text: 'Здравствуйте! Напомню о своём сообщении выше 🙂', night: false, daily_limit: 30, accounts: on ? ['a1', 'a3'] : [] },
+    accounts: ['a1', 'a2', 'a3', 'a4', 'a5'].map((id) => ({ id, on: on && (id === 'a1' || id === 'a3'), sent_day: { a1: 3, a3: 1 }[id] || 0 })),
+    waiting: on ? [
+      w('a1', 'r1', 'Ирина Соколова', '#00a7b5', 'Здравствуйте, Ирина! Это «Сад и дом». Вы оставляли заявку на саженцы яблони — подскажите, на какой адрес доставить?', 23.4),
+      w('a1', 'r2', '+7 912 345-67-80', '#8696a0', 'Добрый вечер! Пишу по вашей заявке на сайте. Удобно сейчас обсудить заказ?', 20.8),
+      w('a3', 'r3', 'Пётр Волков', '#7b61ff', 'Прайс на декабрь во вложении. Если что-то заинтересует, напишите — подберём.', 14.2, '📄 Прайс-декабрь.pdf'),
+      w('a1', 'r4', 'Марина Л.', '#d1499b', 'Марина, здравствуйте! Ваш заказ собран, когда удобно получить?', 2.5),
+    ] : [],
+    journal: on ? [
+      { at: h(0.6), account: 'a1', chat: 'Олег Р.', text: 'Здравствуйте, Олег! Это «Сад и дом». Готовы оформить ваш заказ — подтвердите, пожалуйста, адрес доставки.', result: 'sent', note: 'Через сутки без ответа: отправлено то же сообщение.' },
+      { at: h(1.9), account: 'a3', chat: 'Денис К.', text: '', result: 'replied', note: 'Клиент ответил через 5 ч — повтор не нужен.' },
+      { at: h(4.3), account: 'a1', chat: 'Анна', text: '', result: 'own', note: 'Вы написали в чат ещё раз сами — повтор отменён.' },
+      { at: h(9.5), account: 'a1', chat: 'Сергей М.', text: 'Добрый день! Пишу по вашей заявке — когда удобно созвониться?', result: 'sent', note: 'Через сутки без ответа: отправлено то же сообщение.' },
+      { at: h(26), account: 'a3', chat: 'Ольга', text: '', result: 'cancel', note: '' },
+    ] : [],
+  };
+}
+
+// «Входящие»: chats of the loaded accounts (sleeping ones are not in it)
+function inDemo(scen, accs) {
+  const now = Math.floor(Date.now() / 1000);
+  const L = (name, color) => ({ name, color });
+  const r = (account, key, name, unread, last, ago, status, labels, note) => ({ account, key, name, unread, last, t: now - ago, status: status || '', labels: labels || [], note: !!note });
+  const rows = /inempty/.test(scen) ? [] : [
+    r('a1', 'k1', 'Клиенты VIP', 4, 'Новый заказ #1042', 120, 'work', [L('VIP', '#e53935'), L('опт', '#1e88e5')], true),
+    r('a4', 'k2', 'Анна Белова', 2, 'А можно с доставкой в субботу?', 560, 'new', [L('доставка', '#f57c00')]),
+    r('a1', 'k3', 'Ирина Соколова', 1, 'Здравствуйте! Сколько стоит доставка в Химки?', 900, 'new', [L('доставка', '#f57c00')]),
+    r('a2', 'k4', 'Мама', 3, 'Ты сегодня заедешь?', 1500),
+    r('a1', 'k5', 'Олег Р.', 1, 'Скинь прайс', 3600, 'wait'),
+    r('a4', 'k6', 'Сергей (сервис)', 0, 'Вы: Счёт отправил, жду оплату', 7200, 'wait', [L('опт', '#1e88e5')]),
+    r('a2', 'k7', '+7 916 555-12-34', 1, 'Фото', 86400 + 400),
+    r('a1', 'k8', 'ООО «Вектор»', 0, 'Вы: Договор во вложении', 86400 * 2, 'work', [L('VIP', '#e53935')], true),
+  ];
+  const accounts = accs.map((a) => ({ id: a.id, name: a.name, color: a.color, on: !a.asleep }));
+  return { accounts, rows };
 }

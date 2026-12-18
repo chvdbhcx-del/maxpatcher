@@ -60,7 +60,13 @@ The login of each account is kept after a restart, and Max pages have no access 
 |---|---|---|
 | Based on your knowledge base (OpenAI, Claude, Gemini and others), the service is detected from the key | One message to each person on the list who contacted you first: text variants, photos, documents, a CSV report | Proxy and WireGuard for the whole app or for any account, each account has its own exit |
 
-Windows version only: broadcast to a base, auto-reply outside working hours (a ready text once per night, 19:00–09:00 Kyiv time by default, no AI and no key), proxy and WireGuard without a driver and administrator rights, a VPN and proxy pool with the exit changing once a week.
+| Inbox | Working with clients | Auto-repeat |
+|---|---|---|
+| Unread chats and chats with a status from all accounts in one list, filtered by status and label. `Ctrl+K` jumps to an account | Statuses «New», «In progress», «Waiting for client», «Done», colour labels and a note about the contact; reply templates with `/`; «Private messages only» per account; backup to a file | You wrote to a new client and they are silent: after the set time the message goes once more. Not at night, a daily limit, off by default |
+
+As in [Hivo WA](https://github.com/chvdbhcx-del/whatsaihelper) and [Hivogram](https://github.com/chvdbhcx-del/hivogram-builds). Max has no page data to read, so the inbox and auto-repeat see the chats Max shows in its list.
+
+Windows version only: inbox, statuses, labels, templates and auto-repeat (for now), broadcast to a base, auto-reply outside working hours (a ready text once per night, 19:00–09:00 Kyiv time by default, no AI and no key), proxy and WireGuard without a driver and administrator rights, a VPN and proxy pool with the exit changing once a week.
 
 ## Limitations
 

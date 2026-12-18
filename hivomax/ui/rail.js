@@ -9,6 +9,8 @@ const upd = document.getElementById('update');
 const settingsBtn = document.getElementById('settings');
 const bcastBtn = document.getElementById('bcast');
 const aiBtn = document.getElementById('aiBtn');
+const rpBtn = document.getElementById('rpBtn');
+const inBtn = document.getElementById('inBtn');
 let snap = { accounts: [], active: null, panel_open: false };
 let dragId = null;
 let pendingReveal = null; // id of a tile moved with Alt+↑/↓: scroll it into view on the next render
@@ -18,6 +20,8 @@ upd.querySelector('.f-icon').innerHTML = hvIcon('up');
 settingsBtn.querySelector('.f-icon').innerHTML = hvIcon('gear');
 bcastBtn.querySelector('.f-icon').innerHTML = hvIcon('send');
 aiBtn.querySelector('.f-icon').innerHTML = hvIcon('bot');
+rpBtn.querySelector('.f-icon').innerHTML = hvIcon('repeat');
+inBtn.querySelector('.f-icon').innerHTML = hvIcon('inbox');
 document.querySelectorAll('.ripple').forEach(hvRipple);
 
 function fmtTime(sec) {
@@ -84,7 +88,7 @@ function update(b, a, i) {
   b.querySelector('.avatar').dataset.len = [...ini].length;
   b.querySelector('.f-title').textContent = a.name;
   const state = a.checking ? 'Проверяется…' : a.asleep ? `Спит${a.checked_at ? ' · проверено в ' + fmtTime(a.checked_at) : ''}` : '';
-  b.title = [a.name, a.unread ? `${a.unread} ${unreadWord(a.unread)}` : '', state, a.ai ? `Автоответчик: ${a.ai.note}` : a.keep_awake && snap.settings?.sleep ? 'Не усыплять' : '', a.net_now && a.net_now.kind === 'proxy' ? `Прокси: ${a.net_now.label}` : a.net_now && a.net_now.kind === 'wg' ? `WireGuard: ${a.net_now.label}` : '', 'Правый клик — меню · порядок: перетаскивание или Alt+↑/↓'].filter(Boolean).join('\n');
+  b.title = [a.name, a.unread ? `${a.unread} ${unreadWord(a.unread)}` : '', state, a.ai ? `Автоответчик: ${a.ai.note}` : a.keep_awake && snap.settings?.sleep ? 'Не усыплять' : '', a.personal_only ? 'Только личные сообщения: счётчик и уведомления без групп' : '', a.net_now && a.net_now.kind === 'proxy' ? `Прокси: ${a.net_now.label}` : a.net_now && a.net_now.kind === 'wg' ? `WireGuard: ${a.net_now.label}` : '', 'Правый клик — меню · порядок: перетаскивание или Alt+↑/↓'].filter(Boolean).join('\n');
   b.setAttribute('aria-selected', String(b.classList.contains('active')));
   b.setAttribute('aria-posinset', String(i + 1));
   b.setAttribute('aria-setsize', String(snap.accounts.length));
@@ -153,7 +157,7 @@ function render() {
   const tiles = tilesNow();
   const cur = tiles.find((t) => t === document.activeElement) || tiles.find((t) => t.dataset.id === snap.active) || tiles[0];
   tiles.forEach((t) => { t.tabIndex = t === cur ? 0 : -1; });
-  const inSettings = snap.panel_open && !snap.panel_broadcast && !snap.panel_ai;
+  const inSettings = snap.panel_open && !snap.panel_broadcast && !snap.panel_ai && !snap.panel_repeat && !snap.panel_inbox;
   const inBcast = snap.panel_open && !!snap.panel_broadcast;
   const inAi = snap.panel_open && !!snap.panel_ai;
   settingsBtn.classList.toggle('active', inSettings);
@@ -171,6 +175,24 @@ function render() {
   aiBtn.dataset.state = aiState;
   aiBtn.title = { off: 'ИИ-автоответчик — выключен', on: `ИИ-автоответчик — отвечает (${bots.filter((a) => !a.ai.paused).length})`, paused: 'ИИ-автоответчик — на паузе' }[aiState];
   aiBtn.setAttribute('aria-label', aiBtn.title);
+  // «Повтор»: green dot while auto-repeat is on, a count of chats waiting for their repeat
+  const inRp = snap.panel_open && !!snap.panel_repeat;
+  rpBtn.classList.toggle('active', inRp);
+  rpBtn.setAttribute('aria-pressed', String(inRp));
+  const rp = snap.repeat || { on: false, waiting: 0 };
+  rpBtn.dataset.state = rp.on ? 'on' : 'off';
+  rpBtn.title = rp.on ? `Авто-повтор — включён, ждут повтора: ${rp.waiting}` : 'Авто-повтор — выключен';
+  rpBtn.setAttribute('aria-label', rpBtn.title);
+  // «Входящие»: how many chats in all loaded accounts wait unread
+  const inIn = snap.panel_open && !!snap.panel_inbox;
+  inBtn.classList.toggle('active', inIn);
+  inBtn.setAttribute('aria-pressed', String(inIn));
+  const inN = snap.inbox_unread || 0;
+  let inBadge = inBtn.querySelector('.badge');
+  if (inN && !inBadge) { inBadge = document.createElement('span'); inBadge.className = 'badge'; inBadge.setAttribute('aria-hidden', 'true'); inBtn.querySelector('.f-icon').append(inBadge); }
+  if (inBadge) { if (inN) { inBadge.textContent = inN > 99 ? '99+' : String(inN); inBadge.classList.toggle('wide', inN > 99); } else inBadge.remove(); }
+  inBtn.title = inN ? `Входящие — непрочитанных чатов: ${inN}` : 'Входящие';
+  inBtn.setAttribute('aria-label', inBtn.title);
   settingsBtn.setAttribute('aria-disabled', String(snap.panel_open && !snap.accounts.length));
   document.getElementById('add').classList.toggle('cta', !snap.accounts.length);
   const u = snap.update;
@@ -257,7 +279,7 @@ document.getElementById('add').addEventListener('click', () => say('add'));
 settingsBtn.addEventListener('click', () => {
   // with no accounts the settings panel is the empty screen: closing it would leave a blank pane
   if (snap.panel_open && !snap.accounts.length) return;
-  invoke(snap.panel_open && !snap.panel_broadcast && !snap.panel_ai ? 'panel_close' : 'panel_open', {});
+  invoke(snap.panel_open && !snap.panel_broadcast && !snap.panel_ai && !snap.panel_repeat && !snap.panel_inbox ? 'panel_close' : 'panel_open', {});
 });
 bcastBtn.addEventListener('click', () => {
   if (snap.panel_open && snap.panel_broadcast) {
@@ -274,6 +296,22 @@ aiBtn.addEventListener('click', () => {
     return;
   }
   invoke('ai_open');
+});
+inBtn.addEventListener('click', () => {
+  if (snap.panel_open && snap.panel_inbox) {
+    if (snap.accounts.length) invoke('panel_close');
+    else invoke('panel_open', {});
+    return;
+  }
+  invoke('inbox_open');
+});
+rpBtn.addEventListener('click', () => {
+  if (snap.panel_open && snap.panel_repeat) {
+    if (snap.accounts.length) invoke('panel_close');
+    else invoke('panel_open', {});
+    return;
+  }
+  invoke('repeat_open');
 });
 // The download state is shared with the settings page through the 'install-busy' event,
 // so both controls agree and the update cannot be started twice.
@@ -320,3 +358,8 @@ invoke('state_get').then((s) => {
   render();
   if (!snap.accounts.length) invoke('account_add');
 });
+
+// Ctrl+K in the rail: the account finder opens in the panel (the rail is too narrow for it)
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyK') { e.preventDefault(); invoke('panel_open', { intent: 'switch' }); }
+}, true);

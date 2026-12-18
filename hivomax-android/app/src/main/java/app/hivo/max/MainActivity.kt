@@ -100,6 +100,11 @@ class MainActivity : Activity(), AccountBar.Listener {
         super.onDestroy()
     }
 
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        hub.touchedAt = android.os.SystemClock.elapsedRealtime()
+    }
+
     override fun onStart() {
         super.onStart()
         hub.setVisible(true)
@@ -174,7 +179,7 @@ class MainActivity : Activity(), AccountBar.Listener {
             val show = p.account.id == active
             val was = w.isVisible
             // a page «ИИ-ответы» works in keeps its size (laid out, not drawn): the page script measures Max's layout
-            val hidden = if (hub.ai.wantsAwake(p.account.id)) View.INVISIBLE else View.GONE
+            val hidden = if (hub.moduleWantsAwake(p.account.id)) View.INVISIBLE else View.GONE
             w.visibility = if (show) View.VISIBLE else hidden
             if (show && !was) {
                 // switching accounts: the page fades in
@@ -188,7 +193,7 @@ class MainActivity : Activity(), AccountBar.Listener {
 
     private fun render() {
         if (isDestroyed) return
-        bar.render(hub.tiles(), hub.panelOpen, hub.update != null, hub.ai.mark(), hub.panelOpen && hub.panelAi)
+        bar.render(hub.tiles(), hub.panelOpen, hub.update != null, hub.modulesMark(), hub.panelOpen && hub.panelModule.isNotEmpty())
         aiBar.render(if (hub.panelOpen || fullscreen != null) null else hub.ai.bar(hub.store.active))
         showPages()
         panel?.push()
@@ -197,7 +202,7 @@ class MainActivity : Activity(), AccountBar.Listener {
     // ---- account strip -----------------------------------------------------------------------------------
 
     override fun onOpen(id: String) {
-        if (id == hub.store.active && !hub.panelOpen) {
+        if (id == hub.store.active && !hub.panelOpen && hub.pages[id]?.asleep == false) {
             // a second tap on the open account scrolls Max to the top of its chat list
             hub.pages[id]?.web?.evaluateJavascript("window.scrollTo({top:0,behavior:'smooth'})", null)
             return
@@ -213,11 +218,28 @@ class MainActivity : Activity(), AccountBar.Listener {
 
     override fun onSettings() {
         // from the «ИИ-ответы» page the gear goes to the settings
-        if (hub.panelOpen && !hub.panelAi) closeSettings() else openSettings()
+        if (hub.panelOpen && hub.panelModule.isEmpty()) closeSettings() else openSettings()
     }
 
-    override fun onAi() {
-        if (hub.panelOpen && hub.panelAi) closeSettings() else openSettings("ai")
+    /** «Модули»: what each one does now, tap opens its page. */
+    override fun onModules() {
+        val ai = when (hub.ai.mark()) {
+            "on" -> "включены"
+            "paused" -> "на паузе"
+            else -> "выключены"
+        }
+        val (rpOn, rpWaiting) = hub.repeat.summary()
+        val rp = when {
+            !rpOn -> "выключен"
+            rpWaiting > 0 -> "ждут повтора: $rpWaiting"
+            else -> "включён"
+        }
+        Sheet(this).header("Модули", null, "Работают для выбранных аккаунтов, пока Hivo Max на связи")
+            .item("inbox", "Входящие · все аккаунты") { openSettings("in") }
+            .item("bot", "ИИ-ответы · $ai") { openSettings("ai") }
+            .item("repeat", "Авто-повтор · $rp") { openSettings("rp") }
+            .item("send", "Рассылка по базе · ${if (hub.broadcast.live) "идёт" else "не идёт"}") { openSettings("bc") }
+            .show()
     }
 
     override fun onMenu(id: String, anchor: View) {
@@ -236,6 +258,9 @@ class MainActivity : Activity(), AccountBar.Listener {
                 hub.update(id, org.json.JSONObject().put("keep_awake", !a.keepAwake))
             }
             if (id != hub.store.active && p != null && !p.asleep) sheet.item("moon", "Усыпить сейчас") { hub.sleepNow(id) }
+        }
+        sheet.item("inbox", "Только личные сообщения", on = a.personalOnly) {
+            hub.update(id, org.json.JSONObject().put("personal_only", !a.personalOnly))
         }
         sheet.item("phone", "Звонки и микрофон") { openSettings("calls") }
             .divider()
@@ -266,7 +291,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         }
         val wasOpen = hub.panelOpen
         hub.panelOpen = true
-        hub.panelAi = section == "ai"
+        hub.panelModule = if (section in MODULES) section!! else ""
         p.view.animate().cancel()
         p.view.visibility = View.VISIBLE
         p.view.bringToFront()
@@ -309,7 +334,15 @@ class MainActivity : Activity(), AccountBar.Listener {
             hub.panelOpen -> closeSettings()
             else -> {
                 val w = hub.store.active?.let { hub.pages[it]?.web }
-                if (w != null && w.canGoBack()) w.goBack() else moveTaskToBack(true)
+                if (w == null) {
+                    moveTaskToBack(true)
+                    return
+                }
+                // a page script that knows how to close what is open there goes first (none in Max yet)
+                w.evaluateJavascript("window.__hvBack ? window.__hvBack() : false") { v ->
+                    if (v == "true" || isDestroyed) return@evaluateJavascript
+                    if (w.canGoBack()) w.goBack() else moveTaskToBack(true)
+                }
             }
         }
     }
@@ -329,7 +362,17 @@ class MainActivity : Activity(), AccountBar.Listener {
         // the system picker: the app gets read access to the chosen files only, never to storage
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
         val types = params.acceptTypes.flatMap { it.split(',') }.map { it.trim().lowercase() }
-            .filter { Regex("^[a-z0-9.+-]+/[a-z0-9.+*-]+$").matches(it) }.distinct()
+            .filter { Regex("^[a-z0-9.+-]+/[a-z0-9.+*-]+$").matches(it) }
+            // a CSV from a table comes under several names on Android
+            .flatMap {
+                when (it) {
+                    "text/csv" -> listOf(it, "text/comma-separated-values", "application/vnd.ms-excel")
+                    // a .json file often has no type of its own on a phone
+                    "application/json" -> listOf(it, "application/octet-stream", "text/plain")
+                    else -> listOf(it)
+                }
+            }
+            .distinct()
         when (types.size) {
             0 -> i.type = "*/*"
             1 -> i.type = types[0]
@@ -474,6 +517,8 @@ class MainActivity : Activity(), AccountBar.Listener {
 
     companion object {
         const val EXTRA_ACCOUNT = "app.hivo.max.ACCOUNT"
+        /** The panel sections that are module pages, not the settings. */
+        val MODULES = setOf("ai", "rp", "in", "bc")
         private const val REQ_FILES = 1
         private const val REQ_INSTALLS = 2
     }
