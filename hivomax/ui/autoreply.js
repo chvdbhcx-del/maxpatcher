@@ -1,4 +1,4 @@
-// The «ИИ-ответы» module (the rail button → this panel page in AI mode): tabs «Настройки», «Чаты»,
+// The «Автоответы» module (the rail button → this panel page in AI mode): tabs «Настройки», «Чаты»,
 // «Журнал» (src/autoreply.rs, src/ai.rs), and the one-line link to it in the settings.
 // The page never gets the API key back: only whether one is saved.
 (() => {
@@ -407,9 +407,9 @@
     if (opt('#aiSkipMuted') && c.skip_muted !== undefined) opt('#aiSkipMuted').checked = !!c.skip_muted;
     document.querySelectorAll('.ai-dep').forEach((el) => el.classList.toggle('off', !c.enabled));
     const n = v.accounts.filter((a) => a.on).length;
-    $('#aiMainNote').textContent = !c.enabled ? 'Выключен: никто не получает ответов от ИИ.'
-      : !v.has_key && !keyless(c.provider) ? 'Включён, но нет ключа API: бот молчит.'
-        : n ? `Включён в аккаунтах: ${n}.` : 'Включён, но ни один аккаунт не выбран.';
+    $('#aiMainNote').textContent = !c.enabled ? 'Выключены: никто не получает ответов от ИИ.'
+      : !v.has_key && !keyless(c.provider) ? 'Включены, но нет ключа API: бот молчит.'
+        : n ? `Включены в аккаунтах: ${n}.` : 'Включены, но ни один аккаунт не выбран.';
     const paused = v.accounts.filter((a) => a.on && a.paused).length;
     $('#aiGoNote').textContent = $('#aiMainNote').textContent.replace(/[.:]$/, '') + (c.enabled && paused ? ` · на паузе: ${paused}` : '');
     $('#aiRules').textContent = `Всегда: отвечает только на новые входящие в личных чатах; если вы сами написали в чат — молчит там ${v.operator_pause_min} мин; ответ ИИ ждёт не дольше 45 с; при ошибке ИИ или предупреждении Max об ограничении ничего не отправляет и ставит аккаунт на паузу. Ключ хранится только на этом ${DEVICE}.`;

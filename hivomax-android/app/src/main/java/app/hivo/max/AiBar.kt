@@ -17,7 +17,7 @@ import androidx.core.graphics.PathParser
 import androidx.core.graphics.withTranslation
 
 /**
- * The slim «ИИ-ответы» bar above the open account's page while Max shows a chat the bot works in: whether the
+ * The slim «Автоответы» bar above the open account's page while Max shows a chat the bot works in: whether the
  * bot answers there or keeps quiet (and why), and «Пауза» / «Вернуть боту». The strip's surface colour, a
  * hairline under it, no outlines or coloured edges.
  */

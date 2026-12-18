@@ -293,7 +293,7 @@ function aiDemo(scen, now) {
   };
 }
 
-// «Авто-повтор» (repeat::View): scenarios with «rp»; «rpoff» — as after install (off)
+// «Автоповтор» (repeat::View): scenarios with «rp»; «rpoff» — as after install (off)
 function rpDemo(scen, now) {
   const on = /rp/.test(scen) && !/rpoff/.test(scen);
   const h = (x) => now - Math.round(x * 3600);

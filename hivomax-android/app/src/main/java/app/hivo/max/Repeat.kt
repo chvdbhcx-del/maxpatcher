@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * «Авто-повтор»: the rules and the memory, a port of the Windows app's hivomax/src/repeat.rs (the same cases in
+ * «Автоповтор»: the rules and the memory, a port of the Windows app's hivomax/src/repeat.rs (the same cases in
  * RepeatTest). If we wrote first to a new client and they did not answer within N hours (the chat still holds
  * only our one message), the message goes to the chat once more. Off by default. Pure: unit-tested on the JVM.
  */

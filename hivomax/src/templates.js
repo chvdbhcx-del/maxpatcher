@@ -1,4 +1,4 @@
-// Шаблоны ответов in a Max page (web.max.ru, as in Hivo WA; maxdom.js finds the field): «/» at the start of the message field opens the list of the
+// Шаблоны in a Max page (web.max.ru, as in Hivo WA; maxdom.js finds the field): «/» at the start of the message field opens the list of the
 // user's templates above the field (filtered by what follows the «/»); ↑/↓ choose, Enter or Tab or
 // a click puts the template in, Esc closes. {имя} becomes the chat's first name, {дата} and
 // {время} today's date and the time now. Injected into every account page at start (main.rs);

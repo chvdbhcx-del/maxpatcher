@@ -49,7 +49,7 @@
     const on = $('#rpOn').checked;
     if (on && !v.config.accounts.length && snapA && snapA.accounts.length === 1) await invoke('rp_account', { id: snapA.accounts[0].id, on: true });
     await save();
-    if (on) toast('Авто-повтор включён: считаются сообщения, отправленные с этой минуты');
+    if (on) toast('Автоповтор включён: считаются сообщения, отправленные с этой минуты');
   });
   for (const id of ['#rpAfter', '#rpNight', '#rpLimit', '#rpText']) $(id).addEventListener('change', () => save());
   for (const id of ['#rpSame', '#rpOwn']) $(id).addEventListener('change', () => save());
@@ -73,15 +73,15 @@
       const waiting = v.waiting.filter((w) => w.account === a.id).length;
       const st = el.querySelector('.ai-st');
       st.className = 'ai-st ' + (!a.on || !v.config.enabled ? 'off' : 'ok');
-      st.querySelector('span').textContent = !a.on ? 'выключен' : !v.config.enabled ? 'включится вместе с авто-повтором' : a.status || (waiting ? `ждут повтора: ${waiting}` : 'следит за новыми чатами');
+      st.querySelector('span').textContent = !a.on ? 'выключен' : !v.config.enabled ? 'включится вместе с автоповтором' : a.status || (waiting ? `ждут повтора: ${waiting}` : 'следит за новыми чатами');
       el.querySelector('.ai-count').textContent = a.on ? `${a.sent_day} / ${v.config.daily_limit}` : '';
       el.querySelector('.ai-count').title = 'Повторов за последние 24 часа / лимит';
-      const sw = el.querySelector('input'); sw.checked = a.on; sw.setAttribute('aria-label', `Авто-повтор в аккаунте ${hvQ(x.name)}`);
+      const sw = el.querySelector('input'); sw.checked = a.on; sw.setAttribute('aria-label', `Автоповтор в аккаунте ${hvQ(x.name)}`);
     }
     have.forEach((el) => el.remove());
     $('#rpAccHint').textContent = v.accounts.some((a) => a.on)
-      ? 'Аккаунты с авто-повтором не засыпают, чтобы повтор ушёл вовремя.'
-      : 'Включите авто-повтор для нужных аккаунтов.';
+      ? 'Аккаунты с автоповтором не засыпают, чтобы повтор ушёл вовремя.'
+      : 'Включите автоповтор для нужных аккаунтов.';
   }
 
   // ---------- waiting chats ----------

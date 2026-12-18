@@ -17,13 +17,13 @@
 <body>
   <header class="head">
     <h1 class="hv-titled">Настройки</h1>
-    <nav class="ai-tabs" id="aiTabs" role="tablist" aria-label="ИИ-автоответчик">
+    <nav class="ai-tabs" id="aiTabs" role="tablist" aria-label="Автоответы">
       <button class="ai-tab" role="tab" id="aiTabSettings" aria-controls="aiPaneSettings" aria-selected="true">Настройки</button>
       <button class="ai-tab" role="tab" id="aiTabChats" aria-controls="aiPaneChats" aria-selected="false" tabindex="-1">Чаты<i id="aiChatsN" hidden></i></button>
       <button class="ai-tab" role="tab" id="aiTabJournal" aria-controls="aiPaneJournal" aria-selected="false" tabindex="-1">Журнал</button>
     </nav>
     <span class="bc-state" id="bcState" role="status"><i></i><span>Не запущена</span></span>
-    <nav class="ai-tabs rp-tabs" id="rpTabs" role="tablist" aria-label="Авто-повтор">
+    <nav class="ai-tabs rp-tabs" id="rpTabs" role="tablist" aria-label="Автоповтор">
       <button class="ai-tab" role="tab" id="rpTabSettings" aria-controls="rpPaneSettings" aria-selected="true">Настройки</button>
       <button class="ai-tab" role="tab" id="rpTabWaiting" aria-controls="rpPaneWaiting" aria-selected="false" tabindex="-1">Ждут повтора<i id="rpWaitN" hidden></i></button>
       <button class="ai-tab" role="tab" id="rpTabJournal" aria-controls="rpPaneJournal" aria-selected="false" tabindex="-1">Журнал</button>
@@ -31,7 +31,7 @@
     <button class="round ripple" id="close" title="Закрыть (Esc)"></button>
   </header>
   <main class="page" id="page" tabindex="-1">
-    <section class="card" style="--i:0">
+    <section class="card" id="accCard" style="--i:0">
       <h2 data-icon="user">Аккаунты</h2>
       <div id="accounts"></div>
       <p class="empty" id="noAcc" hidden>Аккаунтов пока нет. Добавьте первый — откроется вход в Max.</p>
@@ -40,18 +40,30 @@
       <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база), вход сохраняется после перезагрузки.<span id="orderHint"> Порядок меняется перетаскиванием в левой полосе или клавишами Alt+↑/↓ на выбранном аккаунте.</span></p>
     </section>
 
-    <section class="card" style="--i:1" id="aiLink">
-      <button class="row ai-go ripple" id="aiGo"><span class="ai-go-ic" data-icon="bot"></span><span><b>ИИ-автоответчик</b><small id="aiGoNote">Выключен</small></span><span class="ai-go-open">Открыть</span></button>
+    <section class="card" id="generalCard" style="--i:1">
+      <h2 data-icon="bell">Общие</h2>
+      <label class="row sw"><span><b>Уведомления</b><small>Уведомления Max и сводки о новых сообщениях в спящих аккаунтах.</small></span><input type="checkbox" data-k="notifications"><i></i></label>
+      <label class="row sel"><span><b>Масштаб страниц Max</b></span><select data-k="zoom" data-num>
+        <option value="80">80%</option><option value="90">90%</option><option value="100">100%</option><option value="110">110%</option><option value="125">125%</option><option value="150">150%</option></select></label>
+      <label class="row sw"><span><b>Запускать вместе с Windows</b></span><input type="checkbox" data-k="autostart"><i></i></label>
     </section>
 
-    <section class="card" style="--i:1" id="backup">
-      <h2 data-icon="doc">Резервная копия</h2>
-      <p class="hint">В файл записываются аккаунты (названия, цвета, порядок, «Не усыплять», «Только личные сообщения», прокси и WireGuard), настройки, шаблоны, сортировка, метки, статусы и заметки. Входы в Max в файл не попадают: на новом компьютере в каждый аккаунт нужно войти по QR-коду. Прокси записываются с паролями, поэтому храните файл как пароль.</p>
-      <div class="net-line bk-line"><button class="btn ripple" id="bkSave">Сохранить в файл</button><button class="btn ghost ripple" id="bkLoad">Восстановить из файла</button><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
+    <section class="card" id="sleepCard" style="--i:2">
+      <h2 data-icon="moon">Спящий режим</h2>
+      <label class="row sw"><span><b>Усыплять неактивные аккаунты</b><small>Экономит память: загружены только активный, последние и «Не усыплять». Спящие проверяются по очереди, счётчики обновляются. Для каждого аккаунта можно включить «Не усыплять».</small></span><input type="checkbox" data-k="sleep"><i></i></label>
+      <div class="dep" data-dep="sleep">
+        <label class="row sel"><span><b>Не усыплять последние</b></span><select data-k="keep_recent" data-num>
+          <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option><option value="8">8</option><option value="12">12</option></select></label>
+        <label class="row sel"><span><b>Усыплять после</b></span><select data-k="sleep_after_min" data-num>
+          <option value="2">2 мин</option><option value="5">5 мин</option><option value="10">10 мин</option><option value="30">30 мин</option><option value="60">1 ч</option></select></label>
+        <label class="row sel"><span><b>Проверять спящие каждые</b></span><select data-k="check_every_min" data-num>
+          <option value="5">5 мин</option><option value="10">10 мин</option><option value="15">15 мин</option><option value="30">30 мин</option><option value="60">1 ч</option></select></label>
+        <button class="row link ripple" id="checkNow"><span class="ic" data-icon="reload"></span>Проверить спящие сейчас</button>
+      </div>
     </section>
 
-    <section class="card" style="--i:1" id="tpl">
-      <h2 data-icon="doc">Шаблоны ответов</h2>
+    <section class="card" style="--i:3" id="tpl">
+      <h2 data-icon="doc">Шаблоны</h2>
       <p class="hint">Готовые ответы для всех аккаунтов. В чате Max наберите <b>/</b> в начале поля ввода, выберите шаблон стрелками или мышью и нажмите Enter. <b>{имя}</b> заменится именем собеседника, <b>{дата}</b> и <b>{время}</b> — сегодняшней датой и временем.</p>
       <div id="tplList" role="list" aria-label="Шаблоны"></div>
       <p class="empty" id="tplNone">Шаблонов пока нет.</p>
@@ -63,7 +75,7 @@
       <button class="row link ripple" id="tplAdd"><span class="ic" data-icon="plus"></span>Добавить шаблон</button>
     </section>
 
-    <section class="card" style="--i:1" id="night">
+    <section class="card" style="--i:4" id="night">
       <h2 data-icon="moon">Автоответ в нерабочее время</h2>
       <p class="hint">Если клиент пишет в личный чат в нерабочие часы, а вас нет в Hivo Max, ему один раз за ночь уходит ваш готовый текст. Без ИИ и без ключа. Группы и каналы не трогает, первым никому не пишет.</p>
       <label class="row sw"><span><b>Включить автоответ</b><small id="nNote">Выключен.</small></span><input type="checkbox" id="nOn"><i></i></label>
@@ -91,7 +103,11 @@
       <p class="hint n-warn"><b>Важно:</b> автоответ работает, только пока Hivo Max запущен на этом компьютере (окно можно свернуть). Если компьютер выключен или спит, ответов не будет. Max помечает открытые чаты прочитанными — список «Кому ответил» показывает, кому ответить утром.</p>
     </section>
 
-    <section class="card" style="--i:1" id="net">
+    <section class="card" style="--i:5" id="aiLink">
+      <button class="row ai-go ripple" id="aiGo"><span class="ai-go-ic" data-icon="bot"></span><span><b>Автоответы</b><small id="aiGoNote">Выключены</small></span><span class="ai-go-open">Открыть</span></button>
+    </section>
+
+    <section class="card" style="--i:6" id="net">
       <h2 data-icon="tunnel">Прокси и WireGuard</h2>
       <p class="hint">Через что аккаунты выходят в интернет: напрямую, через прокси (SOCKS5 или HTTP, с логином) или через WireGuard. Можно задать для всего приложения и отдельно для любого аккаунта, в том числе до входа в Max. Всё работает внутри Hivo Max: Windows и другие программы этого не видят, права администратора не нужны.</p>
       <div id="netApp"></div>
@@ -102,7 +118,7 @@
       <p class="hint">Если прокси или туннель не работает, аккаунт остаётся без сети, а не выходит в интернет напрямую.</p>
     </section>
 
-    <section class="card" style="--i:1" id="pool">
+    <section class="card" style="--i:6" id="pool">
       <h2 data-icon="reload">Пул VPN и прокси</h2>
       <p class="hint">Загрузите много выходов (конфиги WireGuard от Surfshark или другого VPN, либо список прокси): каждый аккаунт из пула получит свой выход, ни с кем не общий, и сам сменит его на другой через заданное число дней. Смена не прерывает рассылку и звонок и не случается, пока вы в этом аккаунте: она подождёт. Страница аккаунта перезагрузится, вход в Max сохранится.</p>
       <div class="pool-sum" id="poolSum" role="status"></div>
@@ -139,6 +155,54 @@
         </ol>
         <p class="hint">У Surfshark нет программного способа выдавать конфиги, поэтому файлы скачиваются вручную один раз; дальше Hivo Max меняет их между аккаунтами сам. Подойдут и конфиги других VPN (Mullvad, Proton, свой сервер), и обычные прокси. Адреса VPN-сервисов часто общие для многих людей; домашние или мобильные прокси Max принимает спокойнее.</p>
       </details>
+    </section>
+
+    <section class="card" style="--i:6" id="calls">
+      <h2 data-icon="phone">Звонки и микрофон</h2>
+      <p class="hint">Звонки Max (голосовые и видео) работают прямо здесь, как в браузере на web.max.ru. Доступ к микрофону, камере и показу экрана у каждого аккаунта свой.</p>
+      <div class="media-head" aria-hidden="true"><span>Микрофон</span><span>Камера</span><span>Показ экрана</span></div>
+      <div id="media"></div>
+      <p class="hint" id="mediaHint">«Спрашивать» — когда Max начнёт звонок, сверху появится окошко Hivo Max с кнопками «Разрешить» и «Запретить».</p>
+      <div class="row test"><span><b>Проверка микрофона</b><small id="micState">Скажите что-нибудь — полоска должна двигаться.</small></span>
+        <button class="btn ghost ripple" id="micTest">Проверить</button></div>
+      <div class="meter" id="micMeter" hidden><select id="micDev" aria-label="Микрофон для проверки"></select><span class="bar" role="meter" aria-label="Громкость микрофона" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="micLevel"></i></span></div>
+      <div class="row test"><span><b>Проверка камеры</b><small id="camState">Покажет картинку с камеры здесь, Max её не получит.</small></span>
+        <button class="btn ghost ripple" id="camTest">Проверить</button></div>
+      <video id="camVideo" class="cam" muted playsinline hidden></video>
+      <details class="help" id="help">
+        <summary>Max пишет, что нет доступа к микрофону?</summary>
+        <ol>
+          <li>Выше у нужного аккаунта поставьте «Микрофон: разрешить» (или нажмите «Разрешить» в окошке запроса).</li>
+          <li>Нажмите «Проверить». Если проверка пишет, что Windows не даёт доступ, откройте параметры Windows и включите «Доступ к микрофону» и «Разрешить классическим приложениям доступ к микрофону».</li>
+          <li>Какой микрофон, камеру и динамики использовать в звонке, выбирают в самом Max, в настройках звонка.</li>
+          <li>Входящий звонок приходит только в загруженный аккаунт. Для аккаунта, где вы ждёте звонков, включите «Не усыплять» (молния). Во время звонка аккаунт сам не засыпает.</li>
+        </ol>
+        <div class="help-btns">
+          <button class="btn ghost ripple" id="privMic">Параметры Windows: микрофон</button>
+          <button class="btn ghost ripple" id="privCam">Параметры Windows: камера</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="card" id="storageCard" style="--i:6">
+      <h2 data-icon="shield">Файлы и память</h2>
+      <label class="row radio"><input type="radio" name="files" value="picker"><i></i><span><b>Только через окно выбора</b><small>Max видит только файл, который вы сами выбрали, перетащили или вставили. Папки, доступ к диску и файловой системе закрыты.</small></span></label>
+      <label class="row radio"><input type="radio" name="files" value="off"><i></i><span><b>Полностью запретить</b><small>Кнопка «прикрепить» ничего не откроет, перетаскивание и вставка файлов игнорируются. Исключение — фото и документы, которые вы сами прикрепили к рассылке.</small></span></label>
+      <p class="hint">При смене режима страницы Max перезагрузятся.</p>
+      <button class="row link ripple" id="downloads"><span class="ic" data-icon="folder"></span>Открыть папку загрузок (Загрузки\Hivo Max)</button>
+    </section>
+
+    <section class="card" style="--i:6" id="backup">
+      <h2 data-icon="doc">Резервная копия</h2>
+      <p class="hint">В файл записываются аккаунты (названия, цвета, порядок, «Не усыплять», «Только личные сообщения», прокси и WireGuard), настройки, шаблоны, сортировка, метки, статусы и заметки. Входы в Max в файл не попадают: на новом компьютере в каждый аккаунт нужно войти по QR-коду. Прокси записываются с паролями, поэтому храните файл как пароль.</p>
+      <div class="net-line bk-line"><button class="btn ripple" id="bkSave">Сохранить в файл</button><button class="btn ghost ripple" id="bkLoad">Восстановить из файла</button><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
+    </section>
+
+    <section class="card" id="updCard" style="--i:6">
+      <h2 data-icon="download">Обновления</h2>
+      <div class="row"><span><b id="ver"></b><small id="updState">Проверяются автоматически раз в час.</small></span>
+        <button class="btn ripple" id="install" aria-label="Установить обновление" aria-describedby="updState" hidden>Установить</button>
+        <button class="btn ghost ripple" id="check" aria-label="Проверить обновления" aria-describedby="updState">Проверить</button></div>
     </section>
 
     <div class="bc" id="broadcast">
@@ -232,7 +296,7 @@
       <div class="ai-pane" id="aiPaneSettings" role="tabpanel" aria-labelledby="aiTabSettings">
         <section class="card" style="--i:0">
           <p class="hint ai-lead">Отвечает людям, которые сами написали вам в личный чат Max, — по вашей базе знаний, через выбранный сервис ИИ. Группы и каналы не трогает, первым никому не пишет. На вопрос «вы бот?» честно отвечает, что он ИИ-ассистент. Если не знает ответа или человек просит живого специалиста — один раз пишет текст передачи и замолкает в этом чате.</p>
-          <label class="row sw"><span><b>Включить автоответчик</b><small id="aiMainNote">Выключен: никто не получает ответов от ИИ.</small></span><input type="checkbox" id="aiOn"><i></i></label>
+          <label class="row sw"><span><b>Включить автоответы</b><small id="aiMainNote">Выключены: никто не получает ответов от ИИ.</small></span><input type="checkbox" id="aiOn"><i></i></label>
           <div class="ai-dep" id="aiDep">
             <h3 class="net-sub">Аккаунты</h3>
             <div id="aiAccounts"></div>
@@ -319,7 +383,7 @@
       <div class="ai-pane" id="rpPaneSettings" role="tabpanel" aria-labelledby="rpTabSettings">
         <section class="card" style="--i:0">
           <p class="hint ai-lead">Вы первым написали новому клиенту, а он так и не ответил? Через заданное время Hivo Max один раз отправит в этот чат ваше сообщение ещё раз. Только личные чаты, где в переписке до сих пор одно ваше сообщение и ни одного от клиента. Если клиент ответил или вы написали ему сами, повтор отменяется.</p>
-          <label class="row sw"><span><b>Включить авто-повтор</b><small id="rpMainNote">Выключен: повторы никому не отправляются.</small></span><input type="checkbox" id="rpOn"><i></i></label>
+          <label class="row sw"><span><b>Включить автоповтор</b><small id="rpMainNote">Выключен: повторы никому не отправляются.</small></span><input type="checkbox" id="rpOn"><i></i></label>
           <div class="ai-dep" id="rpDep">
             <h3 class="net-sub">Аккаунты</h3>
             <div id="rpAccounts"></div>
@@ -340,7 +404,7 @@
 
         <section class="card" style="--i:2">
           <h2 data-icon="info">Как это работает</h2>
-          <p class="hint">Повтор только один на чат. Считаются только сообщения, отправленные после включения авто-повтора: старые чаты не трогаются. Группы, каналы и чаты, где клиент уже что-то писал, не трогаются никогда.</p>
+          <p class="hint">Повтор только один на чат. Считаются только сообщения, отправленные после включения автоповтора: старые чаты не трогаются. Группы, каналы и чаты, где клиент уже что-то писал, не трогаются никогда.</p>
           <p class="hint">Hivo Max должен быть запущен (окно можно свернуть). Если компьютер был выключен, когда подошло время, повтор уйдёт при следующем запуске, но только если с вашего сообщения прошло не больше 3 суток.</p>
         </section>
       </div>
@@ -355,75 +419,12 @@
 
       <div class="ai-pane" id="rpPaneJournal" role="tabpanel" aria-labelledby="rpTabJournal" hidden>
         <section class="card" style="--i:0">
-          <div id="rpJournal" role="list" aria-label="Действия авто-повтора"></div>
+          <div id="rpJournal" role="list" aria-label="Действия автоповтора"></div>
           <p class="empty" id="rpJournalNone">Пока пусто: здесь появятся отправленные и отменённые повторы.</p>
         </section>
       </div>
     </div>
 
-    <section class="card" style="--i:2">
-      <h2 data-icon="moon">Спящий режим</h2>
-      <label class="row sw"><span><b>Усыплять неактивные аккаунты</b><small>Экономит память: загружены только активный, последние и «Не усыплять». Спящие проверяются по очереди, счётчики обновляются. Для каждого аккаунта можно включить «Не усыплять».</small></span><input type="checkbox" data-k="sleep"><i></i></label>
-      <div class="dep" data-dep="sleep">
-        <label class="row sel"><span><b>Не усыплять последние</b></span><select data-k="keep_recent" data-num>
-          <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option><option value="8">8</option><option value="12">12</option></select></label>
-        <label class="row sel"><span><b>Усыплять после</b></span><select data-k="sleep_after_min" data-num>
-          <option value="2">2 мин</option><option value="5">5 мин</option><option value="10">10 мин</option><option value="30">30 мин</option><option value="60">1 ч</option></select></label>
-        <label class="row sel"><span><b>Проверять спящие каждые</b></span><select data-k="check_every_min" data-num>
-          <option value="5">5 мин</option><option value="10">10 мин</option><option value="15">15 мин</option><option value="30">30 мин</option><option value="60">1 ч</option></select></label>
-        <button class="row link ripple" id="checkNow"><span class="ic" data-icon="reload"></span>Проверить спящие сейчас</button>
-      </div>
-    </section>
-
-    <section class="card" style="--i:3">
-      <h2 data-icon="shield">Файлы и память устройства</h2>
-      <label class="row radio"><input type="radio" name="files" value="picker"><i></i><span><b>Только через окно выбора</b><small>Max видит только файл, который вы сами выбрали, перетащили или вставили. Папки, доступ к диску и файловой системе закрыты.</small></span></label>
-      <label class="row radio"><input type="radio" name="files" value="off"><i></i><span><b>Полностью запретить</b><small>Кнопка «прикрепить» ничего не откроет, перетаскивание и вставка файлов игнорируются. Исключение — фото и документы, которые вы сами прикрепили к рассылке.</small></span></label>
-      <p class="hint">При смене режима страницы Max перезагрузятся.</p>
-      <button class="row link ripple" id="downloads"><span class="ic" data-icon="folder"></span>Открыть папку загрузок (Загрузки\Hivo Max)</button>
-    </section>
-
-    <section class="card" style="--i:4" id="calls">
-      <h2 data-icon="phone">Звонки и микрофон</h2>
-      <p class="hint">Звонки Max (голосовые и видео) работают прямо здесь, как в браузере на web.max.ru. Доступ к микрофону, камере и показу экрана у каждого аккаунта свой.</p>
-      <div class="media-head" aria-hidden="true"><span>Микрофон</span><span>Камера</span><span>Показ экрана</span></div>
-      <div id="media"></div>
-      <p class="hint" id="mediaHint">«Спрашивать» — когда Max начнёт звонок, сверху появится окошко Hivo Max с кнопками «Разрешить» и «Запретить».</p>
-      <div class="row test"><span><b>Проверка микрофона</b><small id="micState">Скажите что-нибудь — полоска должна двигаться.</small></span>
-        <button class="btn ghost ripple" id="micTest">Проверить</button></div>
-      <div class="meter" id="micMeter" hidden><select id="micDev" aria-label="Микрофон для проверки"></select><span class="bar" role="meter" aria-label="Громкость микрофона" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="micLevel"></i></span></div>
-      <div class="row test"><span><b>Проверка камеры</b><small id="camState">Покажет картинку с камеры здесь, Max её не получит.</small></span>
-        <button class="btn ghost ripple" id="camTest">Проверить</button></div>
-      <video id="camVideo" class="cam" muted playsinline hidden></video>
-      <details class="help" id="help">
-        <summary>Max пишет, что нет доступа к микрофону?</summary>
-        <ol>
-          <li>Выше у нужного аккаунта поставьте «Микрофон: разрешить» (или нажмите «Разрешить» в окошке запроса).</li>
-          <li>Нажмите «Проверить». Если проверка пишет, что Windows не даёт доступ, откройте параметры Windows и включите «Доступ к микрофону» и «Разрешить классическим приложениям доступ к микрофону».</li>
-          <li>Какой микрофон, камеру и динамики использовать в звонке, выбирают в самом Max, в настройках звонка.</li>
-          <li>Входящий звонок приходит только в загруженный аккаунт. Для аккаунта, где вы ждёте звонков, включите «Не усыплять» (молния). Во время звонка аккаунт сам не засыпает.</li>
-        </ol>
-        <div class="help-btns">
-          <button class="btn ghost ripple" id="privMic">Параметры Windows: микрофон</button>
-          <button class="btn ghost ripple" id="privCam">Параметры Windows: камера</button>
-        </div>
-      </details>
-    </section>
-
-    <section class="card" style="--i:5">
-      <h2 data-icon="bell">Общие</h2>
-      <label class="row sw"><span><b>Уведомления</b><small>Уведомления Max и сводки о новых сообщениях в спящих аккаунтах.</small></span><input type="checkbox" data-k="notifications"><i></i></label>
-      <label class="row sel"><span><b>Масштаб страниц Max</b></span><select data-k="zoom" data-num>
-        <option value="80">80%</option><option value="90">90%</option><option value="100">100%</option><option value="110">110%</option><option value="125">125%</option><option value="150">150%</option></select></label>
-      <label class="row sw"><span><b>Запускать вместе с Windows</b></span><input type="checkbox" data-k="autostart"><i></i></label>
-    </section>
-
-    <section class="card" style="--i:6">
-      <h2 data-icon="download">Обновления</h2>
-      <div class="row"><span><b id="ver"></b><small id="updState">Проверяются автоматически раз в час.</small></span>
-        <button class="btn ripple" id="install" aria-label="Установить обновление" aria-describedby="updState" hidden>Установить</button>
-        <button class="btn ghost ripple" id="check" aria-label="Проверить обновления" aria-describedby="updState">Проверить</button></div>
-    </section>
     <p class="foot">Hivo Max — неофициальный клиент. Работает через веб-версию web.max.ru.</p>
   </main>
   <div class="toast" id="toast" hidden></div>
@@ -440,5 +441,6 @@
   <script src="switch.js"></script>
   <script src="backup.js"></script>
   <script src="night.js"></script>
+  <script src="family-nav.js"></script>
 </body>
 </html>

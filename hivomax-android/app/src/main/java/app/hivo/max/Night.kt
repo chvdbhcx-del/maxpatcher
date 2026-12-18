@@ -7,7 +7,7 @@ import org.json.JSONObject
  * «Автоответ в нерабочее время», a port of the Windows app's hivomax/src/night.rs (the same cases in NightTest):
  * from «с» till «до» (19:00–09:00 by default, Kyiv time), when a person writes to an account in a private chat and
  * the manager is not in Hivo Max, a ready text goes to that chat once per night. No AI and no key: the same watcher
- * and send step as «ИИ-ответы» ([AiEngine] drives it, this file holds the settings and the rules).
+ * and send step as «Автоответы» ([AiEngine] drives it, this file holds the settings and the rules).
  *
  * «Менеджер не в сети» on a phone = Hivo Max has not been on screen with someone touching it for `away_min`
  * minutes (another app in front, the screen off, or nobody touched it). `away_min` = 0: answer in these hours always.

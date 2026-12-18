@@ -14,7 +14,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 
-/** The rules of «ИИ-ответы», the same cases as the desktop's hivomax/src/autoreply.rs tests, and the shared files. */
+/** The rules of «Автоответы», the same cases as the desktop's hivomax/src/autoreply.rs tests, and the shared files. */
 class AutoReplyTest {
     private fun m(out: Boolean, text: String, t: String = "") = ChatMsg(out, text, t)
 

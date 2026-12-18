@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The rules of «Авто-повтор», the same cases as the Windows app's hivomax/src/repeat.rs tests. */
+/** The rules of «Автоповтор», the same cases as the Windows app's hivomax/src/repeat.rs tests. */
 class RepeatTest {
     private fun cand(key: String, outN: Int, inN: Int, t: Long) = Repeat.Cand(key, key, outN, inN, t, "Здравствуйте", "")
 

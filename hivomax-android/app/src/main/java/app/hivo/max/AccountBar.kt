@@ -24,7 +24,7 @@ import androidx.core.graphics.withTranslation
 /**
  * The Hivo account strip, at the bottom of the screen on a phone (the desktop has it on the left): a tile per
  * account with its colour and initials, unread badge, a pill under the open one, a moon on sleeping accounts
- * and a bolt on «Не усыплять»; then «+», «Модули» (four squares with a dot: green when ИИ-ответы, авто-повтор or a
+ * and a bolt on «Не усыплять»; then «+», «Модули» (four squares with a dot: green when автоответы, автоповтор or a
  * broadcast work, grey when they are paused; it opens a menu of the modules) and the settings gear (with a dot when an
  * update is ready).
  * Tap opens, long press opens the account menu.
@@ -47,7 +47,7 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
         fun onMenu(id: String, anchor: View)
         fun onAdd()
         fun onSettings()
-        /** «Модули»: the menu of ИИ-ответы, авто-повтор, рассылка. */
+        /** «Модули»: the menu of автоответы, автоповтор, рассылка. */
         fun onModules() {}
     }
 
