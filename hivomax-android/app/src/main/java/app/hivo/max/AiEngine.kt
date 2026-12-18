@@ -98,8 +98,35 @@ class AiEngine(private val hub: Hub) {
 
     private fun hasKey() = !key.isNullOrEmpty() || book.config.provider.keyless
 
-    /** The bot is on for this account and may run (not paused). Call with [lock] held. */
-    private fun active(id: String) = book.config.enabled && hasKey() && id in book.config.accounts && !book.paused.containsKey(id)
+    /** The AI bot is on for this account and may run (not paused). Call with [lock] held. */
+    private fun aiOn(id: String) = book.config.enabled && hasKey() && id in book.config.accounts && !book.paused.containsKey(id)
+
+    /** The after-hours text is on for this account (not paused), at any hour. Call with [lock] held. */
+    private fun nightOn(id: String) = book.night.enabled && id in book.night.accounts && !book.paused.containsKey(id)
+
+    /** The account needs its watcher now: the AI bot, or the after-hours text in its hours. Call with [lock] held. */
+    private fun active(id: String) = aiOn(id) || (nightOn(id) && book.night.keyAt(now()) != null)
+
+    /** The last time someone used Hivo Max on screen (elapsedRealtime); 0 = not since the start. */
+    @Volatile
+    private var presentAt = 0L
+    private val startedAt = SystemClock.elapsedRealtime()
+
+    /** Notes the moment someone uses Hivo Max (the app on screen and touched in the last minute; called every 2 s). */
+    private fun markPresent() {
+        val here = !hub.demo && hub.visible && SystemClock.elapsedRealtime() - hub.touchedAt < Night.INPUT_MS
+        if (here) presentAt = SystemClock.elapsedRealtime()
+    }
+
+    /** The manager is away: nobody used Hivo Max for `awayMin` minutes (0 = always). */
+    private fun away(awayMin: Int): Boolean {
+        if (awayMin == 0) return true
+        val since = if (presentAt == 0L) startedAt else presentAt
+        return SystemClock.elapsedRealtime() - since >= awayMin * 60_000L
+    }
+
+    /** Minutes since someone last used Hivo Max (for the settings page). */
+    private fun awayFor() = (SystemClock.elapsedRealtime() - (if (presentAt == 0L) startedAt else presentAt)) / 60_000
 
     /** The account should stay loaded for the bot. */
     fun wantsAwake(id: String) = !hub.demo && synchronized(lock) { active(id) }
@@ -108,6 +135,8 @@ class AiEngine(private val hub: Hub) {
     fun mark(): String = synchronized(lock) {
         val c = book.config
         when {
+            book.night.enabled && book.night.accounts.isNotEmpty() && (!c.enabled || c.accounts.isEmpty()) ->
+                if (book.night.accounts.all { book.paused.containsKey(it) }) "paused" else "on"
             !c.enabled || c.accounts.isEmpty() -> "off"
             !hasKey() || c.accounts.all { book.paused.containsKey(it) } -> "paused"
             else -> "on"
@@ -197,6 +226,10 @@ class AiEngine(private val hub: Hub) {
                 .put("idle_min", AutoReply.IDLE_MS / 60_000)
                 .put("operator_pause_min", book.config.operatorPauseMin)
                 .put("providers", Ai.catalog())
+                .put("night", book.night.toJson())
+                .put("night_now", book.night.keyAt(n) != null)
+                .put("away_for", awayFor())
+                .put("night_log", JSONArray().also { a -> book.journal.reversed().filter { it.result == "night" }.take(30).forEach { a.put(it.toJson()) } })
         }
     }
 
@@ -271,6 +304,21 @@ class AiEngine(private val hub: Hub) {
                 }
                 changed()
                 done(err == null, err)
+            }
+            // «Автоответ в нерабочее время» (hivomax/ui/night.js): the whole setting at once
+            "night_set" -> {
+                val err = try {
+                    val c = Night.Config.fromJson(a.optJSONObject("config")).clean()
+                    synchronized(lock) {
+                        book.night = c
+                        save()
+                    }
+                    null
+                } catch (e: IllegalArgumentException) {
+                    e.message ?: "ошибка"
+                }
+                changed()
+                if (err == null) done(true, view()) else done(false, err)
             }
             "ai_journal_clear" -> {
                 synchronized(lock) {
@@ -475,6 +523,7 @@ class AiEngine(private val hub: Hub) {
     /** Keeps one worker per account with the bot on (checked every 2 s on the main thread, run on their own). */
     private fun supervise() {
         main.postDelayed(::supervise, 2000)
+        markPresent()
         io.execute {
             for (id in wanted()) {
                 if (!synchronized(lock) { workers.add(id) }) continue
@@ -506,7 +555,27 @@ class AiEngine(private val hub: Hub) {
 
     /** One look at the account; answers one chat if one is due. */
     private fun turn(id: String) {
-        if (synchronized(lock) { book.paused.containsKey(id) }) return
+        // one module at a time drives the page (the repeat sends, the broadcast types)
+        if (!hub.pageClaim(id, "ai")) return setStatus(id, "ждёт: страницу занял другой модуль")
+        try {
+            turnClaimed(id)
+        } finally {
+            hub.pageRelease(id)
+        }
+    }
+
+    private fun turnClaimed(id: String) {
+        val (paused, ai, nightCfg) = synchronized(lock) { Triple(book.paused.containsKey(id), aiOn(id), if (nightOn(id)) book.night else null) }
+        if (paused) return
+        // The AI bot answers at any hour; without it, the after-hours text in its hours when the manager is away.
+        val nightKey: Long? = if (ai) {
+            null
+        } else {
+            val cfg = nightCfg ?: return
+            val k = cfg.keyAt(now()) ?: return setStatus(id, "автоответ ждёт ${cfg.from}")
+            if (!away(cfg.awayMin)) return setStatus(id, "автоответ молчит: вы в Hivo Max")
+            k
+        }
         if (!pageReady(id)) return setStatus(id, "загружается")
         val scan = watch(id, JSONObject().put("mode", "scan"), 8000) ?: return setStatus(id, "страница Max не отвечает")
         if (scan.optString("r") == "logged_out") return setStatus(id, "аккаунт не вошёл в Max")
@@ -538,7 +607,7 @@ class AiEngine(private val hub: Hub) {
             if (narrow && open != null) watch(id, JSONObject().put("mode", "list"), 8000)
             return
         }
-        answer(id, if (openDue) null else pick)
+        if (nightKey != null) answerNight(id, if (openDue) null else pick, nightKey) else answer(id, if (openDue) null else pick)
         if (narrow) watch(id, JSONObject().put("mode", "list"), 8000)
         setStatus(id, "следит за новыми сообщениями")
     }
@@ -665,6 +734,87 @@ class AiEngine(private val hub: Hub) {
             "interrupted" -> skip("Ответ не отправлен: во время отправки открыли другой чат")
             "recipient_blocked" -> skip("Человек не принимает сообщения")
             else -> pauseAccount(id, recName, "Не удалось отправить ответ ($r)")
+        }
+    }
+
+    /** The after-hours text: once per night per chat, no AI (night.rs: answer_night). */
+    private fun answerNight(id: String, pick: JSONObject?, nightKey: Long) {
+        val chat = (
+            if (pick == null) {
+                read(id)
+            } else {
+                watch(id, JSONObject().put("mode", "open").put("name", pick.optString("name")).put("href", pick.optString("href")), 14_000)
+                    ?.takeIf { it.optString("r") == "chat" }
+            }
+            ) ?: return
+        if (shown(id) && (chat.optLong("idle") < AutoReply.IDLE_MS || chat.optBoolean("draft"))) return
+        val href = chat.optString("href")
+        val name = chat.optString("name")
+        val messages = msgs(chat)
+        val ck = AutoReply.chatKey(href, name)
+        val n = now()
+        val lastIn = messages.lastOrNull { !it.out }?.text ?: ""
+        val clock = if (chat.has("clock") && !chat.isNull("clock")) chat.optInt("clock") else null
+        val (decision, recName, text) = synchronized(lock) {
+            val text = book.night.textFor(id)
+            val recs = book.recs(id)
+            if (!recs.containsKey(ck)) recs.remove(AutoReply.chatKey("", name))?.let { recs[ck] = it }
+            val d = Night.decide(recs[ck], chat.optString("kind"), messages, n, clock, nightKey)
+            val rec = recs.getOrPut(ck) { AutoReply.ChatRec() }
+            AutoReply.remember(rec, name, href, messages, n)
+            val nm = rec.name
+            when (d) {
+                Night.Decision.Group -> rec.group = true
+                is Night.Decision.Done -> rec.lastIn = AutoReply.hash(lastIn)
+                Night.Decision.OperatorPause -> {
+                    rec.pausedUntil = n + 60 * 60L
+                    rec.pauseReason = "вы написали в чат сами"
+                    book.log(n, id, nm, "", "operator", "Вы ответили в этом чате сами — автоответ молчит здесь 60 мин")
+                }
+                else -> {}
+            }
+            save()
+            Triple(d, nm, text)
+        }
+        if (decision != Night.Decision.Reply) return
+        // before sending: still on, still its hours, the same chat, nobody answered, no draft
+        if (!synchronized(lock) { nightOn(id) && !aiOn(id) && book.night.keyAt(now()) == nightKey }) return
+        val fresh = read(id) ?: return
+        fun skip(why: String) {
+            synchronized(lock) {
+                book.log(now(), id, recName, text, "skip", why)
+                save()
+            }
+            changed()
+        }
+        val freshMsgs = msgs(fresh)
+        if (fresh.optString("href") != href) return skip("Автоответ не отправлен: в аккаунте открыли другой чат")
+        if (freshMsgs.lastOrNull()?.out == true) return skip("Автоответ не отправлен: в чате уже ответили")
+        if (fresh.optBoolean("draft")) return skip("Автоответ не отправлен: в поле ввода есть недописанный текст")
+        if (shown(id) && fresh.optLong("idle") < AutoReply.IDLE_MS) return skip("Автоответ не отправлен: вы начали работать в этом аккаунте")
+        setStatus(id, "отправляет автоответ: $recName")
+        val res = sendHere(id, text)
+        when (val r = res.optString("r")) {
+            "ok", "limited_after_send" -> {
+                synchronized(lock) {
+                    val rec = book.recs(id).getOrPut(ck) { AutoReply.ChatRec() }
+                    rec.bot.add(AutoReply.botMark(text))
+                    while (rec.bot.size > 40) rec.bot.removeAt(0)
+                    rec.lastIn = AutoReply.hash(lastIn)
+                    rec.night = nightKey
+                    book.log(now(), id, recName, text, "night", if (res.optBoolean("appeared")) "" else "Отправлено, но сообщение не нашлось в чате — проверьте вручную")
+                    save()
+                }
+                if (r == "limited_after_send") {
+                    return pauseAccount(id, recName, "После отправки Max написал об ограничении: «${res.optString("text")}»")
+                }
+                changed()
+            }
+            "limited" -> pauseAccount(id, recName, "Max пишет об ограничении: «${res.optString("text")}»")
+            "draft_present" -> skip("Автоответ не отправлен: в поле ввода появился текст")
+            "interrupted" -> skip("Автоответ не отправлен: во время отправки открыли другой чат")
+            "recipient_blocked" -> skip("Человек не принимает сообщения")
+            else -> pauseAccount(id, recName, "Не удалось отправить автоответ ($r)")
         }
     }
 

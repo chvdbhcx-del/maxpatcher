@@ -111,11 +111,13 @@ object AutoReply {
         var seenAt: Long = 0,
         /** When the bot last sent a reply here; 0 = never. */
         var repliedAt: Long = 0,
+        /** The night (Night.windowKey) the after-hours text went here. */
+        var night: Long? = null,
     ) {
         fun toJson(): JSONObject = JSONObject().put("name", name).put("href", href).put("group", group)
             .put("stopped", stopped ?: JSONObject.NULL).put("paused_until", pausedUntil).put("pause_reason", pauseReason)
             .put("bot", JSONArray(bot)).put("known", JSONArray(known)).put("last_in", lastIn).put("seen_at", seenAt)
-            .put("replied_at", repliedAt)
+            .put("replied_at", repliedAt).put("night", night ?: JSONObject.NULL)
 
         companion object {
             fun fromJson(o: JSONObject) = ChatRec(
@@ -123,6 +125,7 @@ object AutoReply {
                 stopped = if (o.isNull("stopped")) null else o.optString("stopped"),
                 pausedUntil = o.optLong("paused_until"), pauseReason = o.optString("pause_reason"),
                 lastIn = o.optLong("last_in"), seenAt = o.optLong("seen_at"), repliedAt = o.optLong("replied_at"),
+                night = if (o.has("night") && !o.isNull("night")) o.optLong("night") else null,
             ).also { r ->
                 o.optJSONArray("bot")?.let { a -> for (i in 0 until a.length()) r.bot.add(a.optString(i)) }
                 o.optJSONArray("known")?.let { a -> for (i in 0 until a.length()) r.known.add(a.optLong(i)) }
@@ -145,6 +148,8 @@ object AutoReply {
     /** Everything the bot keeps (files/autoreply.json); the API key is kept apart, encrypted (Secret). */
     class Book {
         var config = Config()
+        /** «Автоответ в нерабочее время» (Night). */
+        var night = Night.Config()
         /** Account → chat key → what the bot knows about it. */
         val chats = HashMap<String, HashMap<String, ChatRec>>()
         /** Account → reply times (last 24 hours) for the daily limit. */
@@ -169,7 +174,7 @@ object AutoReply {
             chats.forEach { (acc, m) -> c.put(acc, JSONObject().also { o -> m.forEach { (k, r) -> o.put(k, r.toJson()) } }) }
             val s = JSONObject()
             sent.forEach { (acc, l) -> s.put(acc, JSONArray(l)) }
-            return JSONObject().put("version", 1).put("config", config.toJson()).put("chats", c).put("sent", s)
+            return JSONObject().put("version", 1).put("config", config.toJson()).put("night", night.toJson()).put("chats", c).put("sent", s)
                 .put("paused", JSONObject(paused as Map<*, *>)).put("journal", JSONArray().also { a -> journal.forEach { a.put(it.toJson()) } })
                 .put("limit_noted", JSONObject(limitNoted as Map<*, *>))
         }
@@ -179,6 +184,7 @@ object AutoReply {
                 val b = Book()
                 if (o == null) return b
                 b.config = Config.fromJson(o.optJSONObject("config"))
+                b.night = runCatching { Night.Config.fromJson(o.optJSONObject("night")).clean() }.getOrDefault(Night.Config())
                 o.optJSONObject("chats")?.let { c ->
                     c.keys().forEach { acc ->
                         val m = HashMap<String, ChatRec>()

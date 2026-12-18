@@ -159,7 +159,24 @@ class Downloads(private val hub: Hub) {
         null
     }
 
-    private fun saved(p: Pending) {
+    /** A file the app made itself (the broadcast's report): saved like a download; returns where, for the page. */
+    fun saveBytes(name: String, mime: String, bytes: ByteArray): String? {
+        val p = open(Rules.safeFileName(name), mime) ?: return null
+        return try {
+            p.out.use { it.write(bytes) }
+            if (p.uri != null && Build.VERSION.SDK_INT >= 29) {
+                hub.app.contentResolver.update(p.uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            }
+            saved(p, quiet = true)
+            (if (Build.VERSION.SDK_INT >= 29) "Загрузки/$FOLDER/" else "папку приложения/") + (p.file?.name ?: p.name)
+        } catch (_: Exception) {
+            if (p.uri != null) runCatching { hub.app.contentResolver.delete(p.uri, null, null) }
+            p.file?.delete()
+            null
+        }
+    }
+
+    private fun saved(p: Pending, quiet: Boolean = false) {
         val where = if (Build.VERSION.SDK_INT >= 29) "Загрузки/$FOLDER" else "папку приложения"
         val nm = hub.app.getSystemService(NotificationManager::class.java)
         val view = p.uri?.let {
@@ -179,7 +196,7 @@ class Downloads(private val hub: Hub) {
             if (view != null) b.setContentIntent(view)
             nm.notify(p.name.hashCode(), b.build())
         }
-        hub.toast("Сохранено в $where: ${p.name}")
+        if (!quiet) hub.toast("Сохранено в $where: ${p.name}")
     }
 
     companion object {

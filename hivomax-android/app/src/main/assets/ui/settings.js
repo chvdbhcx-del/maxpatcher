@@ -18,15 +18,46 @@ let aiReq = 0;
 const aiListeners = {};
 window.listen = (ev, fn) => { (aiListeners[ev] = aiListeners[ev] || []).push(fn); return Promise.resolve(() => {}); };
 const emitAi = (ev, payload) => (aiListeners[ev] || []).forEach((fn) => { try { fn({ payload }); } catch (e) { console.error(e); } });
-window.invoke = (cmd, args = {}) => {
+window.invoke = (cmd, args = {}, opts = {}) => {
   if (cmd === 'state_get') return Promise.resolve(aiState());
   if (cmd === 'ai_open') { call('ai_open'); return Promise.resolve(); }
+  if (cmd === 'repeat_open') { call('repeat_open'); return Promise.resolve(); }
+  if (cmd === 'inbox_open') { call('inbox_open'); return Promise.resolve(); }
+  if (cmd === 'broadcast_open') { call('broadcast_open'); return Promise.resolve(); }
+  // «Рассылка» hands a picked file over as bytes (Tauri's raw body): here it goes as base64
+  if (cmd === 'bc_attach_add' && args instanceof Uint8Array) {
+    const h = opts.headers || {};
+    args = { name: decodeURIComponent(h['x-name'] || ''), type: decodeURIComponent(h['x-type'] || ''), b64: toB64(args) };
+  }
+  // «Повтор» (hivomax/ui/repeat.js) answers the same way, through its own channel call('rp', …)
+  const ch = cmd.startsWith('rp_') ? 'rp' : cmd.startsWith('bc_') ? 'bc' : /^(tpl|inbox|px|sort|backup)_/.test(cmd) ? 'app' : 'ai';
+  if (cmd === 'bc_attach_data') {
+    // the preview's bytes come back as base64
+    return new Promise((resolve, reject) => {
+      const id = ++aiReq;
+      aiWaiting.set(id, { resolve: (b) => resolve(fromB64(b)), reject });
+      call(ch, { id, cmd, args });
+    });
+  }
   return new Promise((resolve, reject) => {
     const id = ++aiReq;
     aiWaiting.set(id, { resolve, reject });
-    call('ai', { id, cmd, args });
+    call(ch, { id, cmd, args });
   });
 };
+function toB64(u8) {
+  let out = '';
+  for (let i = 0; i < u8.length; i += 0x8000) out += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(out);
+}
+function fromB64(b) {
+  const bin = atob(b || '');
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return u8.buffer;
+}
+// the shared desktop pages that ask Tauri directly (broadcast.js) get the same invoke / listen
+window.__TAURI__ = { core: { invoke: (...a) => window.invoke(...a) }, event: { listen: (...a) => window.listen(...a), emit: () => Promise.resolve() } };
 window.hvAiResult = (id, ok, value) => {
   const w = aiWaiting.get(id);
   if (!w) return;
@@ -34,18 +65,60 @@ window.hvAiResult = (id, ok, value) => {
   if (ok) w.resolve(value); else w.reject(value);
 };
 window.hvAi = (view) => emitAi('autoreply', view);
+window.hvRp = (view) => emitAi('repeat', view);
+window.hvBc = (view) => emitAi('broadcast', view);
+window.hvRpResult = window.hvAiResult;
 // the module page: «ai» when opened from its button in the account strip, '' for the settings
 let mode = '';
-const aiState = () => Object.assign({}, snap || { accounts: [] }, { panel_open: true, panel_ai: mode === 'ai' });
+const aiState = () => Object.assign({}, snap || { accounts: [] }, { panel_open: true, panel_ai: mode === 'ai', panel_repeat: mode === 'rp', panel_inbox: mode === 'in', panel_broadcast: mode === 'bc' });
+const TITLE = { ai: 'ИИ-ответы', rp: 'Авто-повтор', in: 'Входящие', bc: 'Рассылка', '': 'Настройки' };
 function setMode(m) {
-  // the module starts on «Настройки» every time it is opened (autoreply.js sees closed → open)
+  // a module starts on «Настройки» every time it is opened (autoreply.js / repeat.js see closed → open)
   emitAi('state', Object.assign(aiState(), { panel_open: false }));
   mode = m;
   document.body.classList.toggle('only-ai', m === 'ai');
-  $('.head h1').textContent = m === 'ai' ? 'ИИ-ответы' : 'Настройки';
-  document.title = (m === 'ai' ? 'ИИ-ответы' : 'Настройки') + ' — Hivo Max';
+  document.body.classList.toggle('only-rp', m === 'rp');
+  document.body.classList.toggle('only-in', m === 'in');
+  document.body.classList.toggle('only-bc', m === 'bc');
+  $('.head h1').textContent = TITLE[m];
+  document.title = TITLE[m] + ' — Hivo Max';
   emitAi('state', aiState());
 }
+$('#rpGo').addEventListener('click', () => call('repeat_open'));
+$('#bcGo').addEventListener('click', () => call('broadcast_open'));
+listen('broadcast', (e) => {
+  const c = e.payload.campaign;
+  const pending = c.recipients.filter((r) => r.status === 'pending').length;
+  $('#bcGoNote').textContent = ['trial', 'running'].includes(c.phase) ? `Идёт · в очереди ${pending}` : c.recipients.length ? `Не идёт · в очереди ${pending}` : 'Не идёт';
+});
+// «Прокси»: one for the whole app (Proxy.kt); the saved password never comes back here
+function pxPaint(v) {
+  $('#pxNote').textContent = !v.supported ? 'Эта версия Android System WebView не умеет прокси. Обновите её в Google Play.'
+    : v.on ? `Через прокси ${v.label}${v.login ? ' (с логином)' : ''}${v.applied ? '' : ' · включается…'}` : 'Напрямую, без прокси.';
+  $('#pxOff').hidden = !v.on;
+  $('#pxText').placeholder = v.on ? 'Новый адрес, чтобы заменить' : 'http://логин:пароль@1.2.3.4:3128 или socks5://1.2.3.4:1080';
+}
+async function pxSet(text, force = false) {
+  if (text && !force) $('#pxNote').textContent = 'Проверяю прокси…';
+  try {
+    pxPaint(await invoke('px_set', { text, force }));
+    $('#pxText').value = '';
+    toast(text ? 'Прокси сохранён: аккаунты перезагружаются через него' : 'Прокси выключен');
+  } catch (e) {
+    invoke('px_get').then(pxPaint).catch(() => {});
+    // the address is fine, the proxy just does not reach Max now: the user may keep it anyway
+    if (String(e).startsWith('Прокси не пускает к') && confirm(String(e) + '\n\nСохранить всё равно? Пока прокси не заработает, Max не загрузится.')) return pxSet(text, true);
+    toast(String(e));
+  }
+}
+$('#pxSave').addEventListener('click', () => { const t = $('#pxText').value.trim(); if (t) pxSet(t); });
+$('#pxOff').addEventListener('click', () => pxSet(''));
+invoke('px_get').then(pxPaint).catch(() => {});
+listen('repeat', (e) => {
+  const c = e.payload.config;
+  const n = e.payload.waiting.length;
+  $('#rpGoNote').textContent = !c.enabled ? 'Выключен' : n ? `Включён · ждут повтора: ${n}` : 'Включён · следит за новыми чатами';
+});
 
 document.querySelectorAll('[data-icon]').forEach((el) => {
   const svg = hvIcon(el.dataset.icon);
@@ -293,8 +366,9 @@ $('#permCam button').addEventListener('click', () => call('request_permission', 
 window.hvState = (s) => { snap = s; render(); emitAi('state', aiState()); };
 window.hvOpened = (section) => {
   paletteFor = null;
-  setMode(section === 'ai' ? 'ai' : '');
-  if (section === 'ai') section = '';
+  const isModule = ['ai', 'rp', 'in', 'bc'].includes(section);
+  setMode(isModule ? section : '');
+  if (isModule) section = '';
   page.classList.remove('enter');
   void page.offsetWidth;
   page.classList.add('enter');
