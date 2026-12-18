@@ -73,6 +73,17 @@
 
 </details>
 
+## Семейство Hivo
+
+Все клиенты Hivo в одном стиле: шестиугольник-соты и символ мессенджера.
+
+<table><tr>
+<td align="center" width="25%"><a href="https://github.com/chvdbhcx-del/hivogram-builds"><img src="docs/brand/hivogram.png" width="72" alt="Hivogram"><br><b>Hivogram</b></a><br><sub>клиент Telegram</sub></td>
+<td align="center" width="25%"><a href="https://github.com/chvdbhcx-del/gemspaceallinone"><img src="docs/brand/hovi.png" width="72" alt="Hivo Space"><br><b>Hivo Space</b></a><br><sub>клиент GemSpace</sub></td>
+<td align="center" width="25%"><a href="#"><img src="docs/brand/hivomax.png" width="72" alt="Hivo Max"><br><b>Hivo Max</b></a><br><sub>клиент Max · <b>этот</b></sub></td>
+<td align="center" width="25%"><a href="https://github.com/chvdbhcx-del/whatsaihelper"><img src="docs/brand/hivowa.png" width="72" alt="Hivo WA"><br><b>Hivo WA</b></a><br><sub>клиент WhatsApp</sub></td>
+</tr></table>
+
 ## Лицензия
 
 Лицензия пока не указана.
