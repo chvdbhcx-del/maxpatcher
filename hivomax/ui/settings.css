@@ -11,7 +11,7 @@ body { background: var(--color-background-secondary); color: var(--color-text); 
 .page > * { max-width: 44rem; margin-left: auto; margin-right: auto; }
 .page.enter .card { animation: slide-up var(--duration-slide) var(--ease-slide) both; animation-delay: calc(var(--i) * 40ms); }
 .card { background: var(--color-background); border-radius: var(--border-radius-default); padding: 0.5rem 0 0.5rem; margin-bottom: 0.75rem;
-  box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  box-shadow: var(--hv-elev-1); }
 .card h2 { display: flex; align-items: center; gap: 0.75rem; margin: 0; padding: 0.75rem 1.5rem 0.5rem; font-size: 0.9375rem; font-weight: 600; color: var(--color-primary-text); }
 .card h2 .icon { width: 1.25rem; height: 1.25rem; }
 .row { display: flex; align-items: center; gap: 1rem; width: 100%; min-height: 3.5rem; padding: 0.5rem 1.5rem; text-align: left; border-radius: 0;
@@ -56,7 +56,7 @@ select { font: inherit; font-size: 0.9375rem; color: var(--color-text); backgrou
 select:hover { border-color: var(--color-control-off); }
 select:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--color-primary-tint); }
 .row.sel select { min-width: 6.5rem; }
-.btn { padding: 0.5rem 1rem; border-radius: 0.625rem; font-weight: 600; font-size: 0.875rem; color: #fff; background: var(--color-primary-fill);
+.btn { padding: 0.5rem 1rem; border-radius: var(--hv-radius-md); font-weight: 600; font-size: 0.875rem; color: #fff; background: var(--color-primary-fill);
   transition: background var(--duration-state), transform 120ms; }
 .btn:hover { background: var(--color-primary-shade); }
 .btn:active { transform: scale(0.97); }

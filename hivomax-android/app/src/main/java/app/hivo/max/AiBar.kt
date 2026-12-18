@@ -1,10 +1,10 @@
 package app.hivo.max
 
 import android.annotation.SuppressLint
+import androidx.core.content.res.ResourcesCompat
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
@@ -60,7 +60,7 @@ class AiBar(context: Context, private val onAction: (AiEngine.Bar) -> Unit) : Li
         val texts = LinearLayout(context).apply { orientation = VERTICAL }
         title.textSize = 14f
         title.setTextColor(fg)
-        title.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        title.typeface = ResourcesCompat.getFont(context, R.font.nunito_semibold)
         sub.textSize = 12f
         sub.setTextColor(fg2)
         for (t in listOf(title, sub)) {
@@ -71,7 +71,7 @@ class AiBar(context: Context, private val onAction: (AiEngine.Bar) -> Unit) : Li
         addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         button.textSize = 14f
         button.setTextColor(context.getColor(R.color.accent))
-        button.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        button.typeface = ResourcesCompat.getFont(context, R.font.nunito_semibold)
         button.gravity = Gravity.CENTER
         button.setPadding((10 * dp).toInt(), 0, (10 * dp).toInt(), 0)
         button.minWidth = (48 * dp).toInt()

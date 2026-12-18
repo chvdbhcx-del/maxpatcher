@@ -1,6 +1,7 @@
 package app.hivo.max
 
 import android.annotation.SuppressLint
+import androidx.core.content.res.ResourcesCompat
 import android.content.Context
 import android.animation.ValueAnimator
 import android.graphics.Canvas
@@ -8,7 +9,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -233,13 +233,15 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
         private val dp = resources.displayMetrics.density
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            typeface = ResourcesCompat.getFont(context, R.font.nunito_semibold)
             textAlign = Paint.Align.CENTER
         }
         private val fg = context.getColor(R.color.fg)
         private val fg2 = context.getColor(R.color.fg2)
         private val pill = context.getColor(R.color.pill)
         private val accent = context.getColor(R.color.accent)
+        // Hivo family: the current account is ringed in honey in every Hivo app
+        private val honey = context.getColor(R.color.honey)
         private val surface = context.getColor(R.color.surface)
         private val muted = context.getColor(R.color.badge_muted)
         private val rect = RectF()
@@ -311,7 +313,7 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
                     if (ring > 0f) {
                         p.style = Paint.Style.STROKE
                         p.strokeWidth = 2 * dp
-                        p.color = accent
+                        p.color = honey
                         p.alpha = (255 * ring).toInt()
                         canvas.drawCircle(cx, cy, r + (1 + 2 * ring) * dp, p)
                         p.alpha = 255
