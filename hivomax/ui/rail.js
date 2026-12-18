@@ -356,7 +356,8 @@ listen('menu', ({ payload: { action, id } }) => {
 invoke('state_get').then((s) => {
   snap = s;
   render();
-  if (!snap.accounts.length) invoke('account_add');
+  // first start: the welcome screen (in the settings panel) instead of an «Аккаунт 1» made without asking
+  if (!snap.accounts.length && !snap.panel_open) invoke('panel_open', {});
 });
 
 // Ctrl+K in the rail: the account finder opens in the panel (the rail is too narrow for it)

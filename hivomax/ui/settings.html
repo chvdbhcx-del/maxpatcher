@@ -15,6 +15,21 @@
 <link rel="stylesheet" href="inbox.css">
 </head>
 <body>
+  <!-- the family's welcome (as Hivo Space): shown while there are no accounts yet -->
+  <section id="welcome" aria-labelledby="wTitle">
+    <img class="w-logo" src="logo.png" alt="">
+    <h1 id="wTitle">Hivo Max</h1>
+    <p class="w-sub">Все ваши аккаунты Max в одном окне</p>
+    <div class="w-feats">
+      <div class="w-f"><span class="w-ic" data-icon="shield"></span><b>Отдельный вход</b><span>У каждого аккаунта свои данные, как в разных браузерах</span></div>
+      <div class="w-f"><span class="w-ic" data-icon="inbox"></span><b>Входящие</b><span>Непрочитанные чаты всех аккаунтов в одном списке</span></div>
+      <div class="w-f"><span class="w-ic" data-icon="bell"></span><b>Уведомления</b><span>С именем аккаунта, даже когда окно свёрнуто</span></div>
+      <div class="w-f"><span class="w-ic" data-icon="tunnel"></span><b>Свой прокси</b><span>Прокси или WireGuard отдельно для каждого аккаунта</span></div>
+    </div>
+    <button class="btn w-add ripple" id="wAdd">Добавить первый аккаунт</button>
+    <button class="btn ghost ripple" id="wRestore">Восстановить из резервной копии</button>
+    <p class="w-note">Откроется обычная веб-версия Max, вход такой же, как в браузере.</p>
+  </section>
   <header class="head">
     <h1 class="hv-titled">Настройки</h1>
     <nav class="ai-tabs" id="aiTabs" role="tablist" aria-label="Автоответы">
