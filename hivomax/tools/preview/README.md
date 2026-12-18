@@ -14,3 +14,8 @@ Tauri (`mock.js`) и демо-данными. Нужен для скриншот
 
 Скрипты автоответчика (`src/autoreply.js` + `src/broadcast.js` в режиме `here`) на демо-странице:
 `NODE_PATH=$(npm root -g) node hivomax/tools/preview/autoreply-test.mjs [папка для скриншота] [light|dark]`.
+
+Скриншоты для README в стиле README Hivogram: сценарии `readme-*` в `shoot.mjs` (окно 1440×900 @2x, тёмная
+тема) и `grid.mjs` — сетка 2×2 (или 4 телефона в ряд) с подписями-«пилюлями» на прозрачном фоне:
+`node hivomax/tools/preview/grid.mjs <out.png> <desktop|phone> <файл.png>=<подпись> ...`.
+Готовые команды — в `hivomax/README.md`, раздел «Сборка».
