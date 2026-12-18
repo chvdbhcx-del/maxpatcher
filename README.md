@@ -2,11 +2,13 @@
 
 ## Hivo Max
 
-| Windows | Android |
-|---|---|
-| ![Hivo Max для Windows: аккаунты слева, открыт «Работа»](hivomax/docs/screens/main.png) | <img src="hivomax-android/docs/screens/main-light.png" alt="Hivo Max для Android" width="260"> |
+<p align="center"><img src="hivomax/docs/screens/desktop-main.png" width="100%" alt="Hivo Max на Windows: аккаунты слева, открыт «Работа»"></p>
 
-<sub>Скриншоты сняты в демо-режиме: чаты и имена выдуманы.</sub>
+<p align="center"><img src="hivomax/docs/screens/grid-desktop-main.png" width="100%" alt="ПК: рассылка по базе, ИИ-автоответчик, пул VPN и прокси, автоответ ночью"></p>
+
+<p align="center"><img src="hivomax/docs/screens/grid-phone.png" width="100%" alt="Android: аккаунты, меню аккаунта, настройки, обновление"></p>
+
+<sub>Скриншоты в демо-режиме, аккаунты и чаты выдуманные. ПК: окно 1440×900, тёмная тема. Обновлено 18.12.2026.</sub>
 
 **Hivo Max** — несколько аккаунтов Max в одном приложении на базе веб-версии web.max.ru, для **Windows** и
 **Android**. Это замена патчеру ниже: вход в каждый аккаунт сохраняется после перезагрузки, а у страниц Max

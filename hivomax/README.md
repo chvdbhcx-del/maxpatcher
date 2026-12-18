@@ -8,9 +8,7 @@
 `HivoMax-<версия>-windows-x64-setup.exe` (на той же странице лежит и [версия для Android](../hivomax-android/)). Установка — для текущего пользователя, без прав администратора.
 Установщик не подписан: если SmartScreen предупредит, нажмите **Подробнее → Выполнить в любом случае**.
 
-![Hivo Max: аккаунты слева, открыт «Работа»](docs/screens/main.png)
-
-<sub>Скриншоты сняты в демо-режиме (`HIVOMAX_DEMO=1`): чаты и имена выдуманы.</sub>
+<p align="center"><img src="docs/screens/desktop-main.png" width="100%" alt="Hivo Max: аккаунты слева, открыт «Работа»"></p>
 
 ## Возможности
 
@@ -52,23 +50,12 @@
 - **Закрытый доступ к памяти устройства** (ниже).
 - **Облачные обновления** с проверкой подписи.
 
-| Аккаунты | Сон и файлы | Общие и обновления |
-|---|---|---|
-| ![](docs/screens/settings-accounts.png) | ![](docs/screens/settings-sleep-files.png) | ![](docs/screens/settings-general.png) |
+<p align="center"><img src="docs/screens/grid-desktop-main.png" width="100%" alt="Рассылка по базе, ИИ-автоответчик, пул VPN и прокси, автоответ в нерабочее время"></p>
 
-| Прокси и WireGuard | Конфиг WireGuard | Новый аккаунт с прокси |
-|---|---|---|
-| ![](docs/screens/settings-network.png) | ![](docs/screens/settings-network-edit.png) | ![](docs/screens/add-account-proxy.png) |
+<p align="center"><img src="docs/screens/grid-desktop-more.png" width="100%" alt="Прокси и WireGuard, звонки и микрофон, запрос микрофона, настройки"></p>
 
-| Звонки и микрофон | Запрос микрофона |
-|---|---|
-| ![](docs/screens/settings-calls.png) | ![](docs/screens/ask-mic.png) |
-
-| Пул VPN и прокси | Автоответ в нерабочее время |
-|---|---|
-| ![](docs/screens/settings-vpn-pool.png) | ![](docs/screens/settings-night.png) |
-
-![Рассылка по базе: база, текст с вариантами, фото, аккаунты и ход рассылки](docs/screens/broadcast.png)
+<sub>Скриншоты в демо-режиме (`tools/preview`), аккаунты и чаты выдуманные. Окно 1440×900, тёмная тема.
+Как пересобрать — в разделе «Сборка».</sub>
 
 ## Как устроено
 
@@ -353,6 +340,18 @@ cargo tauri build --bundles nsis
 Из Linux (кросс-сборка): `cargo install cargo-xwin`, `apt install nsis`, затем
 `cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis`.
 Номер сборки для обновлений — переменная `HIVOMAX_BUILD` при компиляции (в CI — номер запуска).
+
+Скриншоты для README (окно 1440×900 @2x, тёмная тема, сетки 2×2 с подписями, как в README Hivogram):
+
+```sh
+export NODE_PATH=$(npm root -g)
+node tools/preview/shoot.mjs /tmp/rd readme-main readme-broadcast readme-ai readme-pool readme-night readme-net readme-calls readme-settings readme-ask
+cp /tmp/rd/readme-main.png docs/screens/desktop-main.png
+node tools/preview/grid.mjs docs/screens/grid-desktop-main.png desktop /tmp/rd/readme-broadcast.png='Рассылка по базе' /tmp/rd/readme-ai.png='ИИ-автоответчик' /tmp/rd/readme-pool.png='Пул VPN и прокси' /tmp/rd/readme-night.png='Автоответ ночью'
+node tools/preview/grid.mjs docs/screens/grid-desktop-more.png desktop /tmp/rd/readme-net.png='Прокси и WireGuard' /tmp/rd/readme-calls.png='Звонки и микрофон' /tmp/rd/readme-ask.png='Запрос микрофона' /tmp/rd/readme-settings.png='Настройки'
+A=../hivomax-android/docs/screens
+node tools/preview/grid.mjs docs/screens/grid-phone.png phone $A/main-dark.png='Android: аккаунты' $A/menu-dark.png='Меню аккаунта' $A/settings-dark.png='Настройки' $A/settings-update.png='Обновление'
+```
 
 Демо-режим для скриншотов: `HIVOMAX_DEMO=1` — вместо web.max.ru аккаунты показывают локальную
 страницу `ui/demo.html` с выдуманными чатами, в сеть ничего не уходит.

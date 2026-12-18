@@ -104,6 +104,16 @@ const ALL = {
   'ai-settings-link': { s: 'settings-ai', scheme: 'light', el: '#aiLink', h: 700, dpr: 2 },
   'ask-mic-light': { s: 'main-ask-mic', scheme: 'light' }, 'ask-mic-dark': { s: 'main-ask-mic', scheme: 'dark' },
   'ask-blocked': { s: 'main-ask-blocked', scheme: 'light' }, 'ask-system': { s: 'main-ask-system', scheme: 'light' }, 'ask-busy': { s: 'main-ask-busy', scheme: 'light' }, 'ask-busy-dark': { s: 'main-ask-busy', scheme: 'dark' }, 'ask-system-dark': { s: 'main-ask-system', scheme: 'dark' }, 'ask-small': { s: 'main-ask-mic', scheme: 'dark', w: 600, h: 440 },
+  // README screenshots in the Hivogram README style: window 1440×900 @2x, dark theme (grid.mjs puts them together)
+  'readme-main': { s: 'main', scheme: 'dark', w: 1440, h: 900, dpr: 2 },
+  'readme-broadcast': { s: 'bcpage-bcatt', scheme: 'dark', w: 1440, h: 900, dpr: 2 },
+  'readme-ai': { s: 'aipage', scheme: 'dark', w: 1440, h: 900, dpr: 2 },
+  'readme-pool': { s: 'settings-pool', scheme: 'dark', el: '#pool', w: 1440, h: 900, dpr: 2 },
+  'readme-night': { s: 'settings-night', scheme: 'dark', el: '#night', w: 1440, h: 900, dpr: 2 },
+  'readme-net': { s: 'settings-net', scheme: 'dark', el: '#net', w: 1440, h: 900, dpr: 2 },
+  'readme-calls': { s: 'settings-calls', scheme: 'dark', calls: true, w: 1440, h: 900, dpr: 2 },
+  'readme-settings': { s: 'settings', scheme: 'dark', w: 1440, h: 900, dpr: 2 },
+  'readme-ask': { s: 'main-ask-mic', scheme: 'dark', w: 1440, h: 900, dpr: 2 },
 };
 const pick = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(ALL);
 const srv = await serve(); const port = srv.address().port;
