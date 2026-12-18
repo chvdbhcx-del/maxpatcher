@@ -1,3 +1,5 @@
+<img src="../hivomax/docs/screens/icon.png" width="64" align="left" alt="">
+
 # Hivo Max для Android
 
 Несколько аккаунтов мессенджера Max на телефоне, на базе веб-версии **https://web.max.ru**.
