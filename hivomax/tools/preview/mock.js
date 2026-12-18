@@ -107,11 +107,8 @@ var AI_MODELS = {
       const s = H().state;
       if (intent && s.panel_open) setTimeout(() => H().emit('intent', { intent, solo: false }), 0);
       else if (intent) H().intent = 'solo:' + intent;
-      s.panel_open = true; s.panel_broadcast = false; s.panel_ai = false;
       s.panel_open = true; s.panel_broadcast = false; s.panel_ai = false; s.panel_repeat = false; s.panel_inbox = false;
     },
-    broadcast_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: true, panel_ai: false }); },
-    ai_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: false, panel_ai: true }); },
     broadcast_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: true, panel_ai: false, panel_repeat: false, panel_inbox: false }); },
     ai_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: false, panel_ai: true, panel_repeat: false, panel_inbox: false }); },
     repeat_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: false, panel_ai: false, panel_repeat: true, panel_inbox: false }); },
