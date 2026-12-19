@@ -58,6 +58,10 @@ select:focus { border-color: var(--color-focus); }
 /* accounts */
 .acc { display: grid; grid-template-columns: auto 1fr auto; column-gap: 0.875rem; align-items: center; padding: 0.5rem 0.75rem 0.25rem 1.125rem; }
 .acc + .acc { border-top: 1px solid var(--color-borders); }
+/* motion: a new account slides up, a removed one shrinks away, the unread count pops (as on Windows) */
+.acc { animation: slide-up var(--duration-slide) var(--ease-slide); }
+.acc.leaving { animation: collapse-out 200ms var(--ease-standard) both; pointer-events: none; }
+.acc .unread { animation: badge-pop var(--duration-slide) var(--ease-slide); }
 .av { position: relative; flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; color: #fff;
   font-weight: 600; background: linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.08)), var(--c); }
 .av[data-len="3"] { font-size: 0.875rem; }
@@ -108,7 +112,11 @@ select:focus { border-color: var(--color-focus); }
 .help-btns { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 
 .toast { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem); padding: 0.75rem 1.125rem; border-radius: 0.75rem;
-  background: rgba(0,0,0,.84); color: #fff; font-size: 0.875rem; box-shadow: 0 4px 16px rgba(0,0,0,.25); animation: slide-up var(--duration-slide) var(--ease-slide); }
+  background: rgba(0,0,0,.84); color: #fff; font-size: 0.875rem; box-shadow: 0 4px 16px rgba(0,0,0,.25); animation: toast-in var(--duration-slide) var(--ease-slide); }
+/* `translate` / `scale`, not `transform`: the toast keeps its translateX(-50%) centring while it moves (as on Windows) */
+@keyframes toast-in { from { opacity: 0; translate: 0 0.75rem; scale: 0.96; } to { opacity: 1; translate: 0 0; scale: 1; } }
+@keyframes toast-out { from { opacity: 1; translate: 0 0; } to { opacity: 0; translate: 0 0.75rem; } }
+.toast.leaving { animation: toast-out 180ms var(--ease-standard) both; }
 @media (prefers-color-scheme: dark) { .toast { background: #2f2f2f; } }
 .row small.bad { color: var(--color-error); }
 @media (prefers-color-scheme: light) { .row small.bad { color: #c62828; } }

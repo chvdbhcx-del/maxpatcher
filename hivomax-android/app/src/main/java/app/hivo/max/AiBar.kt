@@ -90,8 +90,21 @@ class AiBar(context: Context, private val onAction: (AiEngine.Bar) -> Unit) : Li
     /** Shows `b`, or hides the bar for null. */
     fun render(b: AiEngine.Bar?) {
         state = b
-        visibility = if (b == null) GONE else VISIBLE
-        if (b == null) return
+        // the bar fades in and out (family motion: fade); the system's «remove animations» makes it instant
+        if (b == null) {
+            if (visibility == VISIBLE) {
+                animate().cancel()
+                animate().alpha(0f).setDuration(150).setInterpolator(Sheet.EASE_STANDARD)
+                    .withEndAction { if (state == null) visibility = GONE }.start()
+            }
+            return
+        }
+        if (visibility != VISIBLE || alpha < 1f) {
+            if (visibility != VISIBLE) alpha = 0f
+            visibility = VISIBLE
+            animate().cancel()
+            animate().alpha(1f).setDuration(200).setInterpolator(Sheet.EASE_STANDARD).start()
+        }
         val dot = SpannableStringBuilder("● ").apply {
             setSpan(ForegroundColorSpan(if (b.quiet) 0xFF9AA0A6.toInt() else 0xFF22B07D.toInt()), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             append(b.title)

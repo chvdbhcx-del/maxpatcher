@@ -188,9 +188,16 @@ function render() {
   inBtn.classList.toggle('active', inIn);
   inBtn.setAttribute('aria-pressed', String(inIn));
   const inN = snap.inbox_unread || 0;
-  let inBadge = inBtn.querySelector('.badge');
+  let inBadge = inBtn.querySelector('.badge:not(.leaving)');
   if (inN && !inBadge) { inBadge = document.createElement('span'); inBadge.className = 'badge'; inBadge.setAttribute('aria-hidden', 'true'); inBtn.querySelector('.f-icon').append(inBadge); }
-  if (inBadge) { if (inN) { inBadge.textContent = inN > 99 ? '99+' : String(inN); inBadge.classList.toggle('wide', inN > 99); } else inBadge.remove(); }
+  if (inBadge) {
+    if (inN) {
+      const text = inN > 99 ? '99+' : String(inN);
+      // as on the account tiles: a changed count bumps once, the last one shrinks away
+      if (inBadge.textContent && inBadge.textContent !== text && !hvReduced()) inBadge.animate([{ scale: '1' }, { scale: '1.22' }, { scale: '1' }], { duration: 260, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' });
+      inBadge.textContent = text; inBadge.classList.toggle('wide', inN > 99);
+    } else popOut(inBadge);
+  }
   inBtn.title = inN ? `Входящие — непрочитанных чатов: ${inN}` : 'Входящие';
   inBtn.setAttribute('aria-label', inBtn.title);
   settingsBtn.setAttribute('aria-disabled', String(snap.panel_open && !snap.accounts.length));

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Берёт скрипты страницы Max из Windows-версии (hivomax/src/*.js) и кладёт в public/_hv/a/shared/.
+# Берёт скрипты страницы Max из Windows-версии (hivomax/src/*.js и hivomax/ui/motion.js) и кладёт в public/_hv/a/shared/.
 # Отличия для iPhone:
 #  - страница живёт во фрейме оболочки, поэтому проверка `window.top !== window` убрана;
 #  - шаблоны и «Только личные» берутся у оболочки (window.parent.__hvHost);
@@ -32,5 +32,14 @@ done
   done
 } > "$OUT/steps.js"
 node --check "$OUT/steps.js"
+# Слой анимаций страницы Max (hivomax/ui/motion.js, как в Windows и Android): во фрейме оболочки и на адресе Worker,
+# поэтому проверка «верхнее окно на web.max.ru» убрана.
+{
+  echo "// Скопировано из hivomax/ui/motion.js ($REF, $(git rev-parse --short "$REF")) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь."
+  git show "$REF:hivomax/ui/motion.js" \
+    | sed "s/if (window.__hvMotion || (!demo \&\& (window.top !== window || location.hostname !== 'web.max.ru'))) return;/if (window.__hvMotion) return;/"
+} > "$OUT/motion.js"
+node --check "$OUT/motion.js"
+grep -q "web.max.ru'))) return" "$OUT/motion.js" && { echo "motion.js: guard left"; exit 1; }
 grep -q "__JOB__" "$OUT/steps.js" && { echo "steps.js: __JOB__ left"; exit 1; }
 echo "ok: $OUT"

@@ -301,7 +301,10 @@
     const count = (s) => c.recipients.filter((r) => r.status === s).length;
     const n = { pending: count('pending'), sent: count('sent'), not_found: count('not_found'), failed: count('failed'), unknown: count('unknown') };
     const tiles = [[n.pending, 'в очереди', 'var(--bc-acc)'], [n.sent, 'отправлено', 'var(--bc-good)'], [n.not_found, 'нет в Max', 'var(--bc-warn)'], [n.failed + n.unknown, 'не отправлено', 'var(--bc-bad)']];
+    const was = [...q('#bcTiles').querySelectorAll('.bc-tile b')].map((b) => b.textContent);
     q('#bcTiles').innerHTML = tiles.map(([v, l, c]) => `<div class="bc-tile" style="--c:${c}"><b>${v}</b><span>${l}</span></div>`).join('');
+    // a counter that moved (sent, failed…) pops like a badge
+    if (was.length) q('#bcTiles').querySelectorAll('.bc-tile b').forEach((b, i) => { if (was[i] !== b.textContent) hvPlay(b, 'badge'); });
     q('#bcTiles').title = `Всего номеров, которым уже писали: ${bc.history}${n.unknown ? `. Проверить вручную: ${n.unknown}` : ''}`;
     q('#bcListed').textContent = `${c.recipients.length} в списке`;
     q('#bcNotFound').hidden = !n.not_found;
@@ -309,7 +312,9 @@
     // the header pill and the steps
     const state = q('#bcState');
     const stopped = c.phase === 'paused' && !!c.stop_reason && c.stop_reason !== 'Остановлено вами.';
+    const stateWas = state.className.replace(' hv-m-badge', '');
     state.className = 'bc-state' + (live() ? ' live' : stopped ? ' stop' : ['trial_done', 'paused'].includes(c.phase) ? ' pause' : '');
+    if (stateWas && stateWas !== state.className) hvPlay(state, 'badge'); // started, paused, stopped
     state.querySelector('span').textContent = c.phase === 'trial' ? 'Идёт пробная партия' : c.phase === 'running' ? 'Идёт рассылка'
       : stopped ? 'Остановлена' : c.phase === 'trial_done' || c.phase === 'paused' ? 'Пауза' : c.phase === 'done' ? 'Готово' : 'Не запущена';
     const steps = [c.recipients.length > 0, (editing ? variants(q('#bcText').value) : c.variants).length > 0, atts().length > 0, c.accounts.length > 0];
@@ -351,6 +356,7 @@
       if (r.invalid.length) msg += ` Не похожи на номер: ${r.invalid.length} (например «${r.invalid[0]}»).`;
       if (r.too_many) msg += ` Не влезли (больше 5000): ${r.too_many}.`;
       toast(msg, { error: !r.added });
+      if (!r.added) hvPlay(q('#bcList'), 'shake'); // nothing in it looked like a number
       if (r.added) q('#bcList').value = '';
     } catch (e) { fail(e); }
   }
@@ -449,7 +455,7 @@
     shownVariant = 1e9; // the new (last) variant is shown
     typeIn(textArea.value.trim() ? '\n---\n' : '');
   });
-  const toggle = (btn, box) => btn.addEventListener('click', () => { const open = box.hidden; box.hidden = !open; btn.setAttribute('aria-expanded', String(open)); });
+  const toggle = (btn, box) => btn.addEventListener('click', () => { const open = !hvShown(box); hvToggle(box, open); btn.setAttribute('aria-expanded', String(open)); });
   toggle(q('#bcMore'), q('#bcMoreText'));
   toggle(q('#bcFormat'), q('#bcFormatText'));
   document.querySelectorAll('#bcSteps [data-go]').forEach((b) => b.addEventListener('click', () => {

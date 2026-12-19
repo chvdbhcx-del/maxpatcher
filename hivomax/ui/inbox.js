@@ -45,6 +45,7 @@
         <span class="in-side"><small${r.unread ? ' class="un"' : ''}>${when(r.t)}</small>${r.unread ? `<b class="in-cnt">${r.unread > 99 ? '99+' : r.unread}</b>` : ''}</span>
       </button>`;
     }).join('');
+    hvNewRows($('#inList'), $('#inList').querySelectorAll('.in-row'), (b) => { const r = v.rows[Number(b.dataset.i)]; return r.account + '\n' + r.key; });
     $('#inList').querySelectorAll('.in-row').forEach((b) => b.addEventListener('click', () => {
       const r = v.rows[Number(b.dataset.i)];
       invoke('inbox_go', { account: r.account, key: r.key }).catch((e) => toast(String(e), { error: true }));

@@ -77,6 +77,42 @@ window.hvLeave = (el, cls = 'leaving', max = 260) => new Promise((done) => {
   const t = setTimeout(end, max);
   el.addEventListener('animationend', end);
 });
+// Family motion presets (motion.css, design/MOTION.md): replays `hv-m-<preset>` on an element already on screen,
+// e.g. a counter that changed (badge), a value that was saved (flash), a refused input (shake).
+window.hvPlay = (el, preset) => {
+  if (!el || hvReduced()) return;
+  const c = 'hv-m-' + preset;
+  el.classList.remove(c);
+  void el.offsetWidth;
+  el.classList.add(c);
+  const end = (e) => { if (e.target !== el) return; el.classList.remove(c); el.removeEventListener('animationend', end); };
+  el.addEventListener('animationend', end);
+};
+// Shows or hides a block that carries a motion preset class: it shows at once (the preset plays when it appears)
+// and hides after the preset's exit (`hv-m-out`). Showing again during the exit keeps it on screen.
+window.hvToggle = (el, open, max = 260) => {
+  if (!el) return;
+  if (open) { el.classList.remove('hv-m-out'); el.hidden = false; return; }
+  if (el.hidden || el.classList.contains('hv-m-out')) return;
+  hvLeave(el, 'hv-m-out', max).then(() => {
+    if (el.classList.contains('hv-m-out') || hvReduced()) { el.hidden = true; el.classList.remove('hv-m-out'); }
+  });
+};
+// A list that is rebuilt on every update: rows whose key was not in the previous paint rise in (cascading, at most 8),
+// the rest stay still. The first paint of a list does not animate (the page's own entrance covers it).
+window.hvNewRows = (box, rows, keyOf) => {
+  if (!box) return;
+  const seen = box.__hvKeys, now = new Set();
+  let n = 0;
+  for (const el of rows) {
+    const k = keyOf(el);
+    now.add(k);
+    if (seen && !seen.has(k) && n < 8) { el.style.animationDelay = n++ * 40 + 'ms'; hvPlay(el, 'rise'); }
+  }
+  box.__hvKeys = now;
+};
+// True while the block is visible and not on its way out (hvToggle).
+window.hvShown = (el) => !!el && !el.hidden && !el.classList.contains('hv-m-out');
 // FLIP: remember where the items are, change the DOM, then slide each from its old place.
 window.hvFlip = (items) => {
   const before = new Map(items().map((el) => [el, el.getBoundingClientRect()]));
@@ -95,7 +131,7 @@ window.hvFlip = (items) => {
 // A Hivo dialog instead of the system confirm(): animated in and out, Esc / Enter, focus kept inside.
 window.hvDialog = ({ title, text = '', ok = 'OK', cancel = 'Отмена', danger = false }) => new Promise((resolve) => {
   const d = document.createElement('dialog');
-  d.className = 'hv-dialog';
+  d.className = 'hv-dialog hv-m-modal'; // motion.css: modal in / out, the backdrop fades (hivo.css)
   d.innerHTML = '<form method="dialog"><h3></h3><p></p><div class="hv-dialog-btns"><button class="btn ghost" value="no"></button><button class="btn" value="yes"></button></div></form>';
   d.querySelector('h3').textContent = title;
   d.querySelector('p').textContent = text;
@@ -119,7 +155,7 @@ window.hvDialog = ({ title, text = '', ok = 'OK', cancel = 'Отмена', dange
   async function close() {
     if (closing) return;
     closing = true;
-    await hvLeave(d, 'leaving', 220);
+    await hvLeave(d, 'hv-m-out', 220);
     d.close();
     d.remove();
     resolve(answer);

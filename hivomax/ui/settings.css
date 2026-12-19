@@ -71,7 +71,7 @@ select:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--col
 /* busy spinner, matches the rail update tile's ring */
 .btn[aria-busy="true"] { display: inline-flex; align-items: center; gap: 0.5rem; }
 .btn[aria-busy="true"]::before { content: ''; flex: none; width: 0.875rem; height: 0.875rem; box-sizing: border-box; border-radius: 50%;
-  border: 2px solid color-mix(in srgb, currentColor 35%, transparent); border-top-color: currentColor; animation: spin 1s linear infinite; }
+  border: 2px solid color-mix(in srgb, currentColor 35%, transparent); border-top-color: currentColor; animation: spin 1s linear infinite, hv-m-fade-in 200ms 150ms both; } /* the ring fades in after 150 ms: quick answers show no spinner flash */
 @media (prefers-reduced-motion: reduce) {
   .btn[aria-busy="true"]::before { animation: none; border-style: dotted; border-color: currentColor; }
 }
@@ -159,7 +159,7 @@ select:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--col
 body.leaving .page, body.leaving .head { animation: fade-out 160ms var(--ease-standard) both; }
 .acc.leaving { animation: collapse-out 200ms var(--ease-standard) both; pointer-events: none; }
 .toast.leaving { animation: toast-out 180ms var(--ease-standard) both; }
-details.help > :not(summary) { animation: slide-up var(--duration-slide) var(--ease-slide); }
+details:is(.help, .pool-more, .bc-limits) > :not(summary) { animation: slide-up var(--duration-slide) var(--ease-slide); } /* expanding a section */
 .media-acc { animation: slide-up var(--duration-slide) var(--ease-slide); }
 .cam:not([hidden]), .meter:not([hidden]) { animation: slide-up var(--duration-slide) var(--ease-slide); }
 

@@ -10,6 +10,26 @@
   var PATROL_MS = 90000; // сколько спящий аккаунт может быть разбужен ради проверки повтора
   var PATROL_EVERY = 10 * 60000; // не чаще раза в 10 минут на аккаунт
   var $ = function (id) { return document.getElementById(id); };
+  // ---------- анимации (пресеты семьи Hivo из motion.css; с «Уменьшить движение» всё мгновенно) ----------
+  var reduced = function () { return window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches; };
+  /** Проигрывает пресет `hv-m-<name>` на элементе, который уже на экране (счётчик сменился, новая плитка). */
+  function play(el, preset) {
+    if (!el || reduced()) return;
+    var c = "hv-m-" + preset;
+    el.classList.remove(c);
+    void el.offsetWidth;
+    el.classList.add(c);
+    el.addEventListener("animationend", function end(e) { if (e.target !== el) return; el.classList.remove(c); el.removeEventListener("animationend", end); });
+  }
+  /** Показ: пресет элемента играет сам при появлении. Скрытие: сначала выход (класс closing), потом hidden. */
+  function showEl(el) { clearTimeout(el._hvT); el.classList.remove("closing"); el.hidden = false; }
+  function hideEl(el, ms) {
+    if (el.hidden || el.classList.contains("closing")) return;
+    if (reduced()) { el.hidden = true; return; }
+    el.classList.add("closing");
+    clearTimeout(el._hvT);
+    el._hvT = setTimeout(function () { el.hidden = true; el.classList.remove("closing"); }, ms || 260);
+  }
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
   var I = {
     rep: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg>',
@@ -158,6 +178,7 @@
       live[id].used = Date.now();
       live[id].patrol = false;
       Array.prototype.forEach.call(pages.children, function (x) { x.classList.toggle("on", x === f); });
+      // другой аккаунт: его фрейм проявляется (shell.css: iframe.on)
       var fb = null;
       try { fb = f.contentDocument && f.contentDocument.body; } catch (e) {}
       chatOpen(id, fb && fb.classList.contains("hv-chat") && !fb.classList.contains("hv-force-list"));
@@ -242,6 +263,7 @@
   }, 3000);
 
   // ---------- полоса аккаунтов ----------
+  var stripSeen = null, badgeSeen = {};
   function waitingCount() {
     return S.accounts.reduce(function (n, a) { return n + (a.repeatOn ? (S.waiting[a.id] || []).length : 0); }, 0);
   }
@@ -258,6 +280,14 @@
     h += '<button class="tile add" data-act="add"><span class="ico">' + I.plus + '</span><span class="n">Добавить</span></button>';
     h += "</div>";
     $("strip").innerHTML = h;
+    Array.prototype.forEach.call($("strip").querySelectorAll(".tile[data-id]"), function (t) {
+      var id = t.dataset.id, b = t.querySelector(".badge"), txt = b ? b.textContent : "";
+      if (stripSeen && !stripSeen[id]) play(t, "pop"); // новый аккаунт
+      if (b && txt !== (badgeSeen["s" + id] || "")) play(b, "badge"); // счётчик появился или сменился
+      badgeSeen["s" + id] = txt;
+    });
+    stripSeen = {};
+    S.accounts.forEach(function (a) { stripSeen[a.id] = 1; });
     renderTabs();
   }
   // Нижняя панель модулей, как вкладки iOS. Пока в аккаунте открыт чат, она прячется — чату нужна высота.
@@ -275,6 +305,11 @@
         (x.badge ? '<span class="badge' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : x.on && x.dot !== false && it[0] !== "settings" && it[0] !== "inbox" ? '<span class="dot' + (x.warn ? " warn" : "") + '"></span>' : "") +
         "</span>" + x.label + "</button>";
     }).join("");
+    Array.prototype.forEach.call($("tabs").querySelectorAll("[data-act]"), function (t) {
+      var m = t.querySelector(".badge, .dot"), txt = m ? m.className + m.textContent : "";
+      if (m && txt !== (badgeSeen["t" + t.dataset.act] || "")) play(m, "badge");
+      badgeSeen["t" + t.dataset.act] = txt;
+    });
   }
   /** Фрейм сообщает, открыт ли в нём чат (app.js) — тогда прячем нижнюю панель. */
   function chatOpen(id, open) {
@@ -340,13 +375,15 @@
       pickColor = a ? a.color : COLORS[S.accounts.length % COLORS.length];
     }
     if (EXT[kind] && EXT[kind].open) EXT[kind].open(id);
-    $("sheet").hidden = false;
+    var was = !$("sheet").hidden && !$("sheet").classList.contains("closing");
+    showEl($("sheet")); // въезжает снизу (hv-m-rise)
     $("sheet").scrollTop = 0;
     renderSheet();
+    if (was) play($("sheet").querySelector(".sh-body") || $("sheet").firstElementChild, "fade"); // другой модуль в уже открытом листе
     renderTabs();
     if (kind === "repeat") S.accounts.forEach(function (a) { var w = win(a.id); if (w && w.__hvRepeat && w.__hvRepeat.ready()) w.__hvRepeat.scan({ dry: true }); });
   }
-  function closeSheet() { $("sheet").hidden = true; sheetKind = ""; renderTabs(); }
+  function closeSheet() { hideEl($("sheet"), 220); sheetKind = ""; renderTabs(); }
   function left(ms) {
     var s = Math.max(0, Math.floor(ms / 1000));
     if (s < 60) return "меньше минуты";
@@ -441,7 +478,14 @@
     if (o) return openSheet(o.dataset.open);
     var t = e.target.closest("[data-tab],[data-act],[data-do],[data-color],[data-step],[data-menu]");
     if (!t) return;
-    if (t.dataset.tab) { tab = t.dataset.tab; return renderSheet(); }
+    if (t.dataset.tab) {
+      var back = ["settings", "waiting", "journal"].indexOf(t.dataset.tab) < ["settings", "waiting", "journal"].indexOf(tab);
+      tab = t.dataset.tab;
+      renderSheet();
+      var body = $("sheet").querySelector(".sh-body");
+      if (body && !reduced()) { body.classList.toggle("hv-m-back", back); play(body, "slide"); } // вкладка въезжает со своей стороны
+      return;
+    }
     if (t.dataset.color) { pickColor = t.dataset.color; var nm = $("accName") ? $("accName").value : ""; renderSheet(); if ($("accName")) $("accName").value = nm; return; }
     if (t.dataset.step) { S.maxAwake = Math.max(1, Math.min(4, S.maxAwake + Number(t.dataset.step))); save(); enforce(); return renderSheet(); }
     if (t.dataset.menu) return openMenu(t.dataset.menu);
@@ -520,15 +564,15 @@
       i < S.accounts.length - 1 ? ["right", I.right, "Правее"] : null,
       ["del", I.trash, "Удалить", "danger"],
     ].filter(Boolean);
-    $("menu").innerHTML = '<div class="box"><div class="ttl">' + esc(a.name) + "</div>" + items.map(function (x) {
+    $("menu").innerHTML = '<div class="box hv-m-sheet hv-m-nested"><div class="ttl">' + esc(a.name) + "</div>" + items.map(function (x) {
       return '<button data-m="' + x[0] + '" class="' + (x[3] || "") + '">' + x[1] + x[2] + "</button>";
     }).join("") + "</div>";
     $("menu").dataset.id = id;
-    $("menu").hidden = false;
+    showEl($("menu")); // фон проявляется, меню выезжает снизу
   }
   $("menu").addEventListener("click", function (e) {
     var id = $("menu").dataset.id, a = acc(id), b = e.target.closest("[data-m]");
-    $("menu").hidden = true;
+    hideEl($("menu"), 300);
     if (!b || !a) return;
     var i = S.accounts.indexOf(a);
     switch (b.dataset.m) {
@@ -577,13 +621,16 @@
     el.innerHTML = '<span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + '</span><div><b>' + esc(n.title || "Max") + "</b><small>" + esc(a.name) + " · " + esc(String(n.body || "").slice(0, 120)) + "</small></div>";
     el.dataset.id = id;
     el.dataset.nid = n.nid || "";
-    el.hidden = false;
+    var again = !el.hidden && !el.classList.contains("closing");
+    showEl(el); // опускается сверху (hv-m-drop)
+    if (again) play(el.firstElementChild, "badge"); // ещё одно сообщение, пока баннер на экране
     clearTimeout(bannerTimer);
-    bannerTimer = setTimeout(function () { el.hidden = true; }, 5000);
+    bannerTimer = setTimeout(function () { hideEl(el, 220); }, 5000);
   }
   $("banner").addEventListener("click", function () {
     var el = $("banner"), id = el.dataset.id, nid = el.dataset.nid;
-    el.hidden = true;
+    clearTimeout(bannerTimer);
+    hideEl(el, 220);
     if (!acc(id)) return;
     closeSheet();
     show(id);

@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="inbox.css">
 <link rel="stylesheet" href="broadcast.css">
 <link rel="stylesheet" href="rp.css">
+<link rel="stylesheet" href="motion.css">
 </head>
 <body>
   <!-- the family's welcome (as Hivo Space): shown while there are no accounts yet -->
@@ -47,7 +48,7 @@
   <main class="page" id="page">
     <section class="card" style="--i:0" id="accountsCard">
       <h2 data-icon="user">Аккаунты</h2>
-      <p class="warn" id="noMulti" hidden>Для нескольких аккаунтов нужна свежая версия «Android System WebView». Обновите её в Google Play, затем перезапустите Hivo Max.</p>
+      <p class="warn hv-m-drop" id="noMulti" hidden>Для нескольких аккаунтов нужна свежая версия «Android System WebView». Обновите её в Google Play, затем перезапустите Hivo Max.</p>
       <div id="accounts"></div>
       <button class="row link ripple" id="add"><span class="ic" data-icon="plus"></span>Добавить аккаунт</button>
       <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база): вход сохраняется после перезапуска телефона. Долгое нажатие на аккаунт в нижней полосе — меню.</p>
@@ -66,8 +67,8 @@
       <h2 data-icon="doc">Шаблоны</h2>
       <p class="hint">Готовые ответы для всех аккаунтов. В чате Max наберите <b>/</b> в начале поля ввода и коснитесь нужного шаблона. <b>{имя}</b> заменится именем собеседника, <b>{дата}</b> и <b>{время}</b> — сегодняшней датой и временем.</p>
       <div id="tplList" role="list" aria-label="Шаблоны"></div>
-      <p class="empty" id="tplNone">Шаблонов пока нет.</p>
-      <div class="tpl-form" id="tplForm" hidden>
+      <p class="empty hv-m-fade" id="tplNone">Шаблонов пока нет.</p>
+      <div class="tpl-form hv-m-rise" id="tplForm" hidden>
         <label class="ai-field"><span>Название</span><input type="text" class="net-field ai-plain" id="tplTitle" maxlength="80" placeholder="Доставка"></label>
         <label class="ai-field"><span>Текст</span><textarea id="tplText" rows="3" maxlength="4000" placeholder="{имя|Здравствуйте}, доставка по городу — 300 ₽, бесплатно от 5000 ₽."></textarea></label>
         <div class="net-line"><button class="btn ripple" id="tplSave">Сохранить</button><button class="btn ghost ripple" id="tplCancel">Отмена</button></div>
@@ -102,7 +103,7 @@
         <h3 class="net-sub">Аккаунты</h3>
         <div id="nAccounts"></div>
         <p class="hint" id="nAccHint"></p>
-        <div id="nLogBox" hidden>
+        <div class="hv-m-fade" id="nLogBox" hidden>
           <h3 class="net-sub">Кому ответил</h3>
           <div id="nLog" role="list" aria-label="Последние автоответы"></div>
         </div>
@@ -164,7 +165,7 @@
             <label class="btn ghost ripple bc-file" id="bcAttBtn"><span class="ic" data-icon="clip"></span>Прикрепить…<input type="file" id="bcAttFile" multiple hidden></label>
           </div>
           <div class="bc-atts" id="bcAtts" role="list" aria-label="Фото и документы рассылки"></div>
-          <div class="bc-photo-row" id="bcPhotoRow" hidden>
+          <div class="bc-photo-row hv-m-fade" id="bcPhotoRow" hidden>
             <label>Фото в одном сообщении
               <select id="bcPhotos">
                 <option value="1">1 случайное</option><option value="2">2 случайных</option><option value="3">3 случайных</option><option value="4">4 случайных</option><option value="5">5 случайных</option><option value="0">все отмеченные</option>
@@ -172,7 +173,7 @@
             </label>
             <small id="bcPools" aria-live="polite"></small>
           </div>
-          <div class="bc-preview" id="bcPreview" hidden></div>
+          <div class="bc-preview hv-m-fade" id="bcPreview" hidden></div>
         </div>
       </section>
 
@@ -203,7 +204,7 @@
     <!-- The «Автоответы» module (shared with the desktop: hivomax/ui/autoreply.js + autoreply.css), shown alone
          when opened from its button in the account strip. -->
     <div class="aim" id="aimod">
-      <div class="ai-pane" id="aiPaneSettings" role="tabpanel" aria-labelledby="aiTabSettings">
+      <div class="ai-pane hv-m-fade" id="aiPaneSettings" role="tabpanel" aria-labelledby="aiTabSettings">
         <section class="card" style="--i:0">
           <p class="hint ai-lead">Отвечает людям, которые сами написали вам в личный чат Max, — по вашей базе знаний, через выбранный сервис ИИ. Группы и каналы не трогает, первым никому не пишет. На вопрос «вы бот?» честно отвечает, что он ИИ-ассистент. Если не знает ответа или человек просит живого специалиста — один раз пишет текст передачи и замолкает в этом чате.</p>
           <label class="row sw"><span><b>Включить автоответы</b><small id="aiMainNote">Выключены: никто не получает ответов от ИИ.</small></span><input type="checkbox" id="aiOn"><i></i></label>
@@ -228,7 +229,7 @@
               <div class="ai-combo">
                 <input type="text" class="net-field" id="aiModel" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="aiModels" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="aiModelsNote">
                 <button class="ai-combo-btn" id="aiModelBtn" type="button" tabindex="-1" aria-label="Список моделей"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-                <div class="ai-menu" id="aiModels" role="listbox" aria-labelledby="aiModelLbl" hidden></div>
+                <div class="ai-menu hv-m-pop" id="aiModels" role="listbox" aria-labelledby="aiModelLbl" hidden></div>
               </div>
               <div class="ai-mline"><span class="ai-mnote" id="aiModelsNote" aria-live="polite"></span><button class="ai-link" id="aiReload" type="button">Обновить список</button></div>
             </div>
@@ -260,25 +261,25 @@
         </section>
       </div>
 
-      <div class="ai-pane" id="aiPaneChats" role="tabpanel" aria-labelledby="aiTabChats" hidden>
+      <div class="ai-pane hv-m-fade" id="aiPaneChats" role="tabpanel" aria-labelledby="aiTabChats" hidden>
         <section class="card" style="--i:0">
           <h2 data-icon="pause">Бот молчит</h2>
           <p class="hint">Чаты, переданные человеку, остановленные вами и на паузе после вашего ответа. Бот снова отвечает в чате, когда вы его вернёте или пауза закончится.</p>
           <div id="aiChats" role="list" aria-label="Чаты, где бот молчит"></div>
-          <p class="empty" id="aiChatsNone">Таких чатов нет.</p>
+          <p class="empty hv-m-fade" id="aiChatsNone">Таких чатов нет.</p>
         </section>
         <section class="card" style="--i:1">
           <h2 data-icon="bot">Бот отвечает</h2>
           <p class="hint">Чаты, где бот отвечал за последние сутки. «Не отвечать» — бот замолкает в этом чате, пока вы его не вернёте.</p>
           <div id="aiAnswering" role="list" aria-label="Чаты, где отвечает бот"></div>
-          <p class="empty" id="aiAnsweringNone">За сутки бот никому не отвечал.</p>
+          <p class="empty hv-m-fade" id="aiAnsweringNone">За сутки бот никому не отвечал.</p>
         </section>
       </div>
 
-      <div class="ai-pane" id="aiPaneJournal" role="tabpanel" aria-labelledby="aiTabJournal" hidden>
+      <div class="ai-pane hv-m-fade" id="aiPaneJournal" role="tabpanel" aria-labelledby="aiTabJournal" hidden>
         <section class="card" style="--i:0">
           <div id="aiJournal" role="list" aria-label="Действия автоответов"></div>
-          <p class="empty" id="aiJournalNone">Пока пусто: здесь появятся ответы бота, передачи человеку и паузы.</p>
+          <p class="empty hv-m-fade" id="aiJournalNone">Пока пусто: здесь появятся ответы бота, передачи человеку и паузы.</p>
           <button class="row link ripple" id="aiClear" hidden><span class="ic" data-icon="trash"></span>Очистить журнал</button>
         </section>
       </div>
@@ -288,12 +289,12 @@
       <p class="hint in-lead">Чаты всех открытых аккаунтов, где есть непрочитанные, и чаты со статусом «Новый», «В работе», «Ждёт клиента» или с меткой. Статус и метки ставятся в полосе под заголовком чата.</p>
       <div class="in-filters" id="inFilters" role="toolbar" aria-label="Фильтр"></div>
       <div class="in-list" id="inList" role="list" aria-label="Входящие"></div>
-      <p class="empty" id="inNone" hidden></p>
-      <p class="hint in-asleep" id="inAsleep" hidden></p>
+      <p class="empty hv-m-fade" id="inNone" hidden></p>
+      <p class="hint in-asleep hv-m-fade" id="inAsleep" hidden></p>
     </div>
 
     <div class="rpm" id="rpmod">
-      <div class="ai-pane" id="rpPaneSettings" role="tabpanel" aria-labelledby="rpTabSettings">
+      <div class="ai-pane hv-m-fade" id="rpPaneSettings" role="tabpanel" aria-labelledby="rpTabSettings">
         <section class="card" style="--i:0">
           <p class="hint ai-lead">Вы первым написали новому клиенту, а он так и не ответил? Через заданное время Hivo Max один раз отправит в этот чат ваше сообщение ещё раз. Только личные чаты, где в переписке до сих пор одно ваше сообщение и ни одного от клиента. Если клиент ответил или вы написали ему сами, повтор отменяется.</p>
           <label class="row sw"><span><b>Включить автоповтор</b><small id="rpMainNote">Выключен: повторы никому не отправляются.</small></span><input type="checkbox" id="rpOn"><i></i></label>
@@ -323,18 +324,18 @@
         </section>
       </div>
 
-      <div class="ai-pane" id="rpPaneWaiting" role="tabpanel" aria-labelledby="rpTabWaiting" hidden>
+      <div class="ai-pane hv-m-fade" id="rpPaneWaiting" role="tabpanel" aria-labelledby="rpTabWaiting" hidden>
         <section class="card" style="--i:0">
           <p class="hint ai-lead">Чаты, где клиент пока не ответил на ваше первое сообщение. «Не повторять» — повтор в этом чате отменяется.</p>
           <div id="rpWaiting" role="list" aria-label="Чаты, которые ждут повтора"></div>
-          <p class="empty" id="rpWaitingNone">Сейчас никто не ждёт повтора.</p>
+          <p class="empty hv-m-fade" id="rpWaitingNone">Сейчас никто не ждёт повтора.</p>
         </section>
       </div>
 
-      <div class="ai-pane" id="rpPaneJournal" role="tabpanel" aria-labelledby="rpTabJournal" hidden>
+      <div class="ai-pane hv-m-fade" id="rpPaneJournal" role="tabpanel" aria-labelledby="rpTabJournal" hidden>
         <section class="card" style="--i:0">
           <div id="rpJournal" role="list" aria-label="Действия автоповтора"></div>
-          <p class="empty" id="rpJournalNone">Пока пусто: здесь появятся отправленные и отменённые повторы.</p>
+          <p class="empty hv-m-fade" id="rpJournalNone">Пока пусто: здесь появятся отправленные и отменённые повторы.</p>
         </section>
       </div>
     </div>
@@ -392,7 +393,7 @@
       <div class="row upd"><span><b id="ver"></b><small id="updState">Проверяются автоматически раз в час.</small></span>
         <button class="btn ripple" id="install" hidden>Установить</button>
         <button class="btn ghost ripple" id="check">Проверить</button></div>
-      <p class="hint" id="installHint" hidden>Для установки обновлений Android попросит разрешить Hivo Max «Установку неизвестных приложений». Обновления подписаны ключом Hivo Max и проверяются перед установкой.</p>
+      <p class="hint hv-m-fade" id="installHint" hidden>Для установки обновлений Android попросит разрешить Hivo Max «Установку неизвестных приложений». Обновления подписаны ключом Hivo Max и проверяются перед установкой.</p>
     </section>
     <section class="card" style="--i:7">
       <h2 data-icon="info">Демо-режим</h2>

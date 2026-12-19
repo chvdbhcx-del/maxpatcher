@@ -157,3 +157,13 @@ body.kb #pages,body.kb .sheet{bottom:0}
 #home .logo{box-shadow:0 8px 24px rgba(0,0,0,.18)}
 .feat{box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .feat svg{width:36px;height:36px;padding:7px;box-sizing:border-box;border-radius:12px;background:color-mix(in srgb,var(--acc2) 14%,transparent)}
+
+/* ---------- анимации семьи Hivo (motion.css: hv-m-*; появление и уход листов, меню, баннера — в shell.js) ---------- */
+#tabs button,.tile,.seg button,.chip,.pill,.acts button{transition:color .15s,background-color .15s,box-shadow .15s}
+.tile .a,#tabs .ti{transition:scale .1s,box-shadow .15s,opacity .15s}
+.tile:active .a,#tabs button:active .ti{scale:.92}
+.btn,.pill,.chip,.acts button,.stepper button,.menu button,.x,.colors button,.in-row,.feat,.banner{transition:scale .1s,background-color .15s,color .15s,box-shadow .15s}
+:is(.btn,.pill,.chip,.acts button,.stepper button,.menu button,.x,.colors button,.in-row,.banner):active:not(:disabled){scale:.96}
+.menu .box{transform-origin:50% 100%}
+#pages iframe.on{animation:hv-m-fade-in .2s cubic-bezier(.33,1,.68,1)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important}#pages iframe.on{animation:none}}
