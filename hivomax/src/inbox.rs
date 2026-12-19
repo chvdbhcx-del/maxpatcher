@@ -16,7 +16,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use crate::{label_of, now_secs, State, PANEL_LABEL};
+use crate::{label_of, now_secs, Lk, State, PANEL_LABEL};
 
 pub const TITLE_TAG: &str = "\u{2063}HVI:";
 /// How often a loaded page is asked: often while the list is on screen, rarely otherwise (the
@@ -129,7 +129,7 @@ pub fn on_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) -> bool {
     };
     if let Some(rows) = rest.split_once(':').and_then(|(_, json)| parse(json)) {
         let changed = {
-            let mut all = engine(app).rows.lock().unwrap();
+            let mut all = engine(app).rows.lk();
             let same = all.get(id).is_some_and(|(_, r)| *r == rows);
             all.insert(id.to_string(), (now_secs(), rows));
             !same
@@ -142,11 +142,16 @@ pub fn on_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) -> bool {
 }
 
 /// The rail's number: unread chats in the list.
+/// The account was removed: its chats leave «Входящие».
+pub fn forget<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    engine(app).rows.lk().remove(id);
+    engine(app).asked.lk().remove(id);
+}
+
 pub fn unread_chats<R: Runtime>(app: &AppHandle<R>) -> u32 {
     engine(app)
         .rows
-        .lock()
-        .unwrap()
+        .lk()
         .values()
         .flat_map(|(_, r)| r.iter())
         .filter(|r| r.unread > 0)
@@ -154,7 +159,7 @@ pub fn unread_chats<R: Runtime>(app: &AppHandle<R>) -> u32 {
 }
 
 fn notify<R: Runtime>(app: &AppHandle<R>) {
-    if *app.state::<State>().panel_inbox.lock().unwrap() {
+    if *app.state::<State>().panel_inbox.lk() {
         let _ = app.emit_to(PANEL_LABEL, "inbox", view(app));
     }
     crate::notify_changed(app);
@@ -186,22 +191,16 @@ pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
     let state = app.state::<State>();
     let accounts: Vec<(String, String, String)> = state
         .store
-        .lock()
-        .unwrap()
+        .lk()
         .accounts
         .iter()
         .map(|a| (a.id.clone(), a.name.clone(), a.color.clone()))
         .collect();
     let loaded = |id: &str| {
-        state
-            .live
-            .lock()
-            .unwrap()
-            .get(id)
-            .is_some_and(|l| !l.asleep)
+        state.live.lk().get(id).is_some_and(|l| !l.asleep)
             && app.get_webview(&label_of(id)).is_some()
     };
-    let rows = engine(app).rows.lock().unwrap().clone();
+    let rows = engine(app).rows.lk().clone();
     let by: Vec<(String, Vec<Row>)> = accounts
         .iter()
         .filter(|(id, ..)| loaded(id))
@@ -229,8 +228,7 @@ pub fn go<R: Runtime>(app: &AppHandle<R>, id: &str, key: &str) -> Result<(), Str
     let known = app
         .state::<State>()
         .store
-        .lock()
-        .unwrap()
+        .lk()
         .accounts
         .iter()
         .any(|a| a.id == id);
@@ -260,20 +258,19 @@ pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(2));
-        let shown = *app.state::<State>().panel_inbox.lock().unwrap();
+        let shown = *app.state::<State>().panel_inbox.lk();
         let every = if shown { EVERY_SHOWN } else { EVERY_HIDDEN };
         let ids: Vec<String> = {
             let state = app.state::<State>();
             let accounts: Vec<String> = state
                 .store
-                .lock()
-                .unwrap()
+                .lk()
                 .accounts
                 .iter()
                 .map(|a| a.id.clone())
                 .collect();
-            let live = state.live.lock().unwrap();
-            let jobs = state.page_jobs.lock().unwrap();
+            let live = state.live.lk();
+            let jobs = state.page_jobs.lk();
             accounts
                 .into_iter()
                 .filter(|id| live.get(id).is_some_and(|l| !l.asleep) && !jobs.contains_key(id))
@@ -282,14 +279,13 @@ pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
         let busy: Vec<String> = app
             .state::<State>()
             .page_jobs
-            .lock()
-            .unwrap()
+            .lk()
             .keys()
             .cloned()
             .collect();
         // a page that went to sleep leaves the list
         let gone = {
-            let mut rows = engine(&app).rows.lock().unwrap();
+            let mut rows = engine(&app).rows.lk();
             let before = rows.len();
             rows.retain(|id, _| ids.contains(id) || busy.contains(id));
             rows.len() != before
@@ -300,18 +296,13 @@ pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
         for id in ids {
             let due = engine(&app)
                 .asked
-                .lock()
-                .unwrap()
+                .lk()
                 .get(&id)
                 .is_none_or(|t| t.elapsed() >= every);
             if !due {
                 continue;
             }
-            engine(&app)
-                .asked
-                .lock()
-                .unwrap()
-                .insert(id.clone(), Instant::now());
+            engine(&app).asked.lk().insert(id.clone(), Instant::now());
             if let Some(w) = app.get_webview(&label_of(&id)) {
                 let _ = w.eval(SCAN_JS);
             }
@@ -321,7 +312,7 @@ pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
 
 /// The list is opened: ask the pages now rather than in up to 30 s.
 pub fn hurry<R: Runtime>(app: &AppHandle<R>) {
-    engine(app).asked.lock().unwrap().clear();
+    engine(app).asked.lk().clear();
 }
 
 #[cfg(test)]

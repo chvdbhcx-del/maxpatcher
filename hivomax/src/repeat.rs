@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use crate::{label_of, now_secs, State, PANEL_LABEL};
+use crate::{label_of, now_secs, Lk, State, PANEL_LABEL};
 
 /// Marks a page title that carries a repeat.js result (an invisible separator first).
 pub const TITLE_TAG: &str = "\u{2063}HVR:";
@@ -295,7 +295,7 @@ pub fn load<R: Runtime>(app: &AppHandle<R>) {
         .or_else(|| read(&path.with_extension("json.bak")))
         .unwrap_or_default();
     book.config.check();
-    *engine(app).book.lock().unwrap() = book;
+    *engine(app).book.lk() = book;
 }
 
 fn save<R: Runtime>(app: &AppHandle<R>, book: &Book) {
@@ -349,8 +349,7 @@ pub fn on_title<R: Runtime>(app: &AppHandle<R>, title: &str) -> bool {
     if let Some((nonce, json)) = rest.split_once(':') {
         engine(app)
             .results
-            .lock()
-            .unwrap()
+            .lk()
             .insert(nonce.to_string(), json.to_string());
     }
     true
@@ -358,7 +357,7 @@ pub fn on_title<R: Runtime>(app: &AppHandle<R>, title: &str) -> bool {
 
 /// The account should stay loaded for the repeats.
 pub fn wants_awake<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
-    on(&engine(app).book.lock().unwrap(), id)
+    on(&engine(app).book.lk(), id)
 }
 
 /// The rail's summary: on, and how many chats wait.
@@ -369,7 +368,7 @@ pub struct Summary {
 }
 
 pub fn summary<R: Runtime>(app: &AppHandle<R>) -> Summary {
-    let book = engine(app).book.lock().unwrap();
+    let book = engine(app).book.lk();
     Summary {
         on: book.config.enabled,
         waiting: if book.config.enabled {
@@ -386,18 +385,17 @@ pub fn summary<R: Runtime>(app: &AppHandle<R>) -> Summary {
 
 pub fn mark_live<R: Runtime>(app: &AppHandle<R>) {
     let ids: Vec<(String, bool)> = {
-        let book = engine(app).book.lock().unwrap();
+        let book = engine(app).book.lk();
         app.state::<State>()
             .store
-            .lock()
-            .unwrap()
+            .lk()
             .accounts
             .iter()
             .map(|a| (a.id.clone(), on(&book, &a.id)))
             .collect()
     };
     let state = app.state::<State>();
-    let mut live = state.live.lock().unwrap();
+    let mut live = state.live.lk();
     for (id, on) in ids {
         if let Some(l) = live.get_mut(&id) {
             l.repeat = on;
@@ -448,15 +446,14 @@ pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
     let accounts: Vec<String> = app
         .state::<State>()
         .store
-        .lock()
-        .unwrap()
+        .lk()
         .accounts
         .iter()
         .map(|a| a.id.clone())
         .collect();
     let e = engine(app);
-    let book = e.book.lock().unwrap();
-    let status = e.status.lock().unwrap();
+    let book = e.book.lk();
+    let status = e.status.lk();
     let now = now_secs();
     let mut waiting = vec![];
     for (id, w) in &book.waiting {
@@ -507,7 +504,7 @@ pub fn notify<R: Runtime>(app: &AppHandle<R>) {
 pub fn set<R: Runtime>(app: &AppHandle<R>, mut config: Config) -> Result<View, String> {
     config.check();
     {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         config.accounts = book.config.accounts.clone();
         config.enabled_at = if config.enabled && !book.config.enabled {
             now_secs()
@@ -528,7 +525,7 @@ pub fn set<R: Runtime>(app: &AppHandle<R>, mut config: Config) -> Result<View, S
 
 pub fn set_account<R: Runtime>(app: &AppHandle<R>, id: &str, on: bool) {
     {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         if on {
             book.config.accounts.insert(id.to_string());
         } else {
@@ -541,9 +538,27 @@ pub fn set_account<R: Runtime>(app: &AppHandle<R>, id: &str, on: bool) {
     notify(app);
 }
 
+/// The account was removed: its tracks, settled chats and limits go.
+pub fn forget<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    let e = engine(app);
+    {
+        let mut book = e.book.lk();
+        book.config.accounts.remove(id);
+        book.waiting.remove(id);
+        book.done.remove(id);
+        book.sent.remove(id);
+        save(app, &book);
+    }
+    e.status.lk().remove(id);
+    e.woken.lk().remove(id);
+    e.now.lk().remove(id);
+    sync_awake(app);
+    notify(app);
+}
+
 /// «Повторить сейчас» / «Не повторять» (the panel or the strip in the chat).
 pub fn chat_action<R: Runtime>(app: &AppHandle<R>, key: &str, action: &str) -> Result<(), String> {
-    let mut book = engine(app).book.lock().unwrap();
+    let mut book = engine(app).book.lk();
     let Some(id) = book
         .waiting
         .iter()
@@ -566,8 +581,7 @@ pub fn chat_action<R: Runtime>(app: &AppHandle<R>, key: &str, action: &str) -> R
         "now" => {
             engine(app)
                 .now
-                .lock()
-                .unwrap()
+                .lk()
                 .entry(id)
                 .or_default()
                 .insert(key.into());
@@ -596,7 +610,7 @@ fn watch<R: Runtime>(app: &AppHandle<R>, id: &str, job: Value, timeout: Duration
     let script = PAGE_JS.replace("__JOB__", &job.to_string());
     let started = Instant::now();
     let res = loop {
-        if let Some(json) = engine(app).results.lock().unwrap().remove(&n) {
+        if let Some(json) = engine(app).results.lk().remove(&n) {
             break serde_json::from_str::<Value>(&json).ok();
         }
         if started.elapsed() > timeout {
@@ -614,7 +628,7 @@ fn watch<R: Runtime>(app: &AppHandle<R>, id: &str, job: Value, timeout: Duration
 
 fn set_status<R: Runtime>(app: &AppHandle<R>, id: &str, text: &str) {
     let changed = {
-        let mut st = engine(app).status.lock().unwrap();
+        let mut st = engine(app).status.lk();
         st.insert(id.to_string(), text.to_string()).as_deref() != Some(text)
     };
     if changed {
@@ -626,12 +640,11 @@ fn page_ready<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
     let asleep = app
         .state::<State>()
         .live
-        .lock()
-        .unwrap()
+        .lk()
         .get(id)
         .is_none_or(|l| l.asleep);
     let loaded = !asleep && app.get_webview(&label_of(id)).is_some();
-    let mut woken = engine(app).woken.lock().unwrap();
+    let mut woken = engine(app).woken.lk();
     if !loaded {
         woken.insert(id.to_string(), Instant::now());
         return false;
@@ -661,7 +674,7 @@ fn turn<R: Runtime>(app: &AppHandle<R>, id: &str) {
     }
     let now = now_secs();
     let (keys, bar, since) = {
-        let book = engine(app).book.lock().unwrap();
+        let book = engine(app).book.lk();
         let w = book.waiting.get(id).cloned().unwrap_or_default();
         let bar: serde_json::Map<String, Value> = w
             .iter()
@@ -698,7 +711,7 @@ fn turn<R: Runtime>(app: &AppHandle<R>, id: &str) {
         let _ = chat_action(app, &c.key, &c.action);
     }
     {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         let lines = fold(&mut book, id, &scan.chats, &scan.tracked, now);
         for (chat, result, note) in &lines {
             journal(&mut book, id, chat, "", result, note);
@@ -706,14 +719,9 @@ fn turn<R: Runtime>(app: &AppHandle<R>, id: &str) {
         save(app, &book);
     }
     // what is due now
-    let urgent = engine(app)
-        .now
-        .lock()
-        .unwrap()
-        .remove(id)
-        .unwrap_or_default();
+    let urgent = engine(app).now.lk().remove(id).unwrap_or_default();
     let (due, limit_hit, config, late) = {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         let cfg = book.config.clone();
         let sent = book.sent.get(id).map(|l| sent_in_day(l, now)).unwrap_or(0);
         let mut late = vec![];
@@ -752,8 +760,7 @@ fn turn<R: Runtime>(app: &AppHandle<R>, id: &str) {
     }
     let waiting_n = engine(app)
         .book
-        .lock()
-        .unwrap()
+        .lk()
         .waiting
         .get(id)
         .map(|w| w.len())
@@ -797,7 +804,7 @@ fn turn<R: Runtime>(app: &AppHandle<R>, id: &str) {
         .and_then(|r| r.as_str())
         .unwrap_or("timeout")
         .to_string();
-    let mut book = engine(app).book.lock().unwrap();
+    let mut book = engine(app).book.lk();
     let settle = |book: &mut Book| {
         if let Some(w) = book.waiting.get_mut(id) {
             w.remove(&key);
@@ -895,13 +902,12 @@ fn wanted<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
     let known: Vec<String> = app
         .state::<State>()
         .store
-        .lock()
-        .unwrap()
+        .lk()
         .accounts
         .iter()
         .map(|a| a.id.clone())
         .collect();
-    let book = engine(app).book.lock().unwrap();
+    let book = engine(app).book.lk();
     known.into_iter().filter(|id| on(&book, id)).collect()
 }
 
@@ -911,7 +917,7 @@ pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(3));
         for id in wanted(&app) {
-            if !engine(&app).workers.lock().unwrap().insert(id.clone()) {
+            if !engine(&app).workers.lk().insert(id.clone()) {
                 continue;
             }
             let app = app.clone();
@@ -922,14 +928,14 @@ pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
                     if !wanted(&app).contains(&id) {
                         break;
                     }
-                    let pressed = engine(&app).now.lock().unwrap().contains_key(&id);
+                    let pressed = engine(&app).now.lk().contains_key(&id);
                     if pressed || last.elapsed() >= SCAN_EVERY {
                         last = Instant::now();
                         turn(&app, &id);
                     }
                 }
-                engine(&app).workers.lock().unwrap().remove(&id);
-                engine(&app).status.lock().unwrap().remove(&id);
+                engine(&app).workers.lk().remove(&id);
+                engine(&app).status.lk().remove(&id);
                 notify(&app);
             });
         }

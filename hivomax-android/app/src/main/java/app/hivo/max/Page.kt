@@ -41,6 +41,11 @@ class Page(private val hub: Hub, val account: Account) {
     var checkingUntil = 0L
     var checkedAt = 0L
 
+    /** The page watchdog (Hub.watchdog), elapsedRealtime: (re)loaded, last sign of life, last asked. */
+    var loadedAt = 0L
+    var beatAt = 0L
+    var pingedAt = 0L
+
     val asleep get() = web == null
 
     fun attach(context: Context) {
@@ -88,6 +93,9 @@ class Page(private val hub: Hub, val account: Account) {
             }
         }
         web = w
+        loadedAt = android.os.SystemClock.elapsedRealtime()
+        beatAt = 0
+        pingedAt = 0
         installGuard()
         w.webViewClient = Client()
         w.webChromeClient = Chrome()
@@ -116,7 +124,21 @@ class Page(private val hub: Hub, val account: Account) {
     }
 
     fun reload() {
-        web?.reload()
+        val w = web ?: return
+        loadedAt = android.os.SystemClock.elapsedRealtime()
+        beatAt = 0
+        // a page stuck on about:blank has nothing to reload: load Max again
+        if (w.url.isNullOrEmpty() || w.url == "about:blank") w.loadUrl(Rules.START_URL) else w.reload()
+    }
+
+    /**
+     * Asks the page for a sign of life: a page that shows something answers true. A blank page, one still loading or
+     * one whose renderer hangs does not (nothing here depends on Max's chat list: only visible chats are in the DOM).
+     */
+    fun ping(answer: (Boolean) -> Unit) {
+        val w = web ?: return
+        pingedAt = android.os.SystemClock.elapsedRealtime()
+        w.evaluateJavascript(PING_JS) { r -> if (web === w) answer(r == "true") }
     }
 
     fun destroy() {
@@ -213,5 +235,9 @@ class Page(private val hub: Hub, val account: Account) {
         }
 
         override fun onConsoleMessage(consoleMessage: ConsoleMessage?) = true
+    }
+
+    private companion object {
+        const val PING_JS = "(() => { try { const b = document.body; if (location.protocol !== 'https:' || document.readyState === 'loading' || !b) return false; return !!((b.innerText || '').trim() || b.querySelector('svg,canvas,img,video')); } catch (e) { return false; } })()"
     }
 }

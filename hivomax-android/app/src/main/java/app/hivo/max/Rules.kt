@@ -5,6 +5,29 @@ import java.net.URI
 /** Small pure helpers, unit-tested on the JVM (src/test). */
 object Rules {
     const val START_URL = "https://web.max.ru/"
+
+    /** What the page watchdog does with one loaded page (as in the Windows app, main.rs watch_verdict). */
+    enum class Watch { FINE, PING, RELOAD }
+
+    const val PING_OPEN_MS = 10_000L
+    const val PING_HIDDEN_MS = 30_000L
+    /** No sign of life this long after loading or the last answer: the page is stuck (blank, white, frozen). */
+    const val STUCK_OPEN_MS = 45_000L
+    const val STUCK_HIDDEN_MS = 120_000L
+    /** Still on about:blank this long after it was loaded. */
+    const val BLANK_STUCK_MS = 20_000L
+
+    /**
+     * [since]: when the page was loaded or last answered; [pingedAt]: last asked (0 = never); [open]: the account on
+     * screen; [blank]: about:blank; [failures]: recent ones, each makes the wait longer (backoff).
+     */
+    fun watchVerdict(now: Long, since: Long, pingedAt: Long, open: Boolean, blank: Boolean, failures: Int): Watch {
+        val k = 1 + failures
+        val quiet = now - since
+        if ((blank && quiet >= BLANK_STUCK_MS * k) || quiet >= (if (open) STUCK_OPEN_MS else STUCK_HIDDEN_MS) * k) return Watch.RELOAD
+        val every = if (open) PING_OPEN_MS else PING_HIDDEN_MS
+        return if (pingedAt == 0L || now - pingedAt >= every) Watch.PING else Watch.FINE
+    }
     /** WebViewAssetLoader's host for the app's own pages (settings, demo). */
     const val ASSETS_HOST = "appassets.androidplatform.net"
 

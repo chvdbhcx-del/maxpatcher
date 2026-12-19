@@ -37,7 +37,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::ai::{self, ChatMsg, Provider};
 use crate::night;
-use crate::{label_of, now_secs, State, PANEL_LABEL};
+use crate::{label_of, now_secs, Lk, State, PANEL_LABEL};
 
 /// Marks a page title that carries a watcher result (an invisible separator first).
 pub const TITLE_TAG: &str = "\u{2063}HVA:";
@@ -393,7 +393,7 @@ pub fn load<R: Runtime>(app: &AppHandle<R>) {
         .or_else(|| read(&path.with_extension("json.bak")))
         .unwrap_or_default();
     book.config.migrate();
-    *engine(app).book.lock().unwrap() = book;
+    *engine(app).book.lk() = book;
 }
 
 fn save<R: Runtime>(app: &AppHandle<R>, book: &Book) {
@@ -465,8 +465,7 @@ pub fn on_title<R: Runtime>(app: &AppHandle<R>, title: &str) -> bool {
     if let Some((nonce, json)) = rest.split_once(':') {
         engine(app)
             .results
-            .lock()
-            .unwrap()
+            .lk()
             .insert(nonce.to_string(), json.to_string());
     }
     true
@@ -474,7 +473,7 @@ pub fn on_title<R: Runtime>(app: &AppHandle<R>, title: &str) -> bool {
 
 /// The account should stay loaded for the bot.
 pub fn wants_awake<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
-    active(&engine(app).book.lock().unwrap(), id)
+    active(&engine(app).book.lk(), id)
 }
 
 /// The rail's mark: None = off, Some((paused, what)).
@@ -486,8 +485,8 @@ pub struct Badge {
 
 pub fn badges<R: Runtime>(app: &AppHandle<R>) -> HashMap<String, Badge> {
     let e = engine(app);
-    let book = e.book.lock().unwrap();
-    let status = e.status.lock().unwrap();
+    let book = e.book.lk();
+    let status = e.status.lk();
     if !book.config.enabled {
         return HashMap::new();
     }
@@ -523,14 +522,13 @@ pub fn mark_live<R: Runtime>(app: &AppHandle<R>) {
     let all: Vec<String> = app
         .state::<State>()
         .store
-        .lock()
-        .unwrap()
+        .lk()
         .accounts
         .iter()
         .map(|a| a.id.clone())
         .collect();
     let ids: Vec<(String, bool)> = {
-        let book = engine(app).book.lock().unwrap();
+        let book = engine(app).book.lk();
         all.into_iter()
             .map(|id| {
                 let on = active(&book, &id);
@@ -539,7 +537,7 @@ pub fn mark_live<R: Runtime>(app: &AppHandle<R>) {
             .collect()
     };
     let state = app.state::<State>();
-    let mut live = state.live.lock().unwrap();
+    let mut live = state.live.lk();
     for (id, on) in ids {
         if let Some(l) = live.get_mut(&id) {
             l.autoreply = on;
@@ -597,15 +595,14 @@ pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
     let ids: Vec<String> = app
         .state::<State>()
         .store
-        .lock()
-        .unwrap()
+        .lk()
         .accounts
         .iter()
         .map(|a| a.id.clone())
         .collect();
     let e = engine(app);
-    let book = e.book.lock().unwrap();
-    let status = e.status.lock().unwrap();
+    let book = e.book.lk();
+    let status = e.status.lk();
     let now = now_secs();
     let pick = |keep: &dyn Fn(&ChatRec) -> bool| -> Vec<ChatView> {
         book.chats
@@ -665,7 +662,7 @@ pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
 pub fn set_night<R: Runtime>(app: &AppHandle<R>, config: night::Config) -> Result<View, String> {
     let config = config.clean()?;
     {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         book.night = config;
         save(app, &book);
     }
@@ -693,7 +690,7 @@ pub fn set<R: Runtime>(
 ) -> Result<View, String> {
     let config = config.clean()?;
     {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         let accounts = book.config.accounts.clone();
         if key.is_none() && !key_fits(book.key.as_deref(), book.config.provider, config.provider) {
             book.key = None;
@@ -722,7 +719,7 @@ pub fn key_fits(key: Option<&str>, from: Provider, to: Provider) -> bool {
 
 pub fn set_account<R: Runtime>(app: &AppHandle<R>, id: &str, on: bool) {
     {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         if on {
             book.config.accounts.insert(id.to_string());
         } else {
@@ -733,9 +730,28 @@ pub fn set_account<R: Runtime>(app: &AppHandle<R>, id: &str, on: bool) {
     changed(app);
 }
 
+/// The account was removed: everything the bot kept about it goes (settings, chats, limits, pause).
+pub fn forget<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    let e = engine(app);
+    {
+        let mut book = e.book.lk();
+        book.config.accounts.remove(id);
+        book.night.accounts.remove(id);
+        book.chats.remove(id);
+        book.sent.remove(id);
+        book.paused.remove(id);
+        book.limit_noted.remove(id);
+        save(app, &book);
+    }
+    e.status.lk().remove(id);
+    e.woken.lk().remove(id);
+    e.last_wanted.lk().retain(|a| a != id);
+    changed(app);
+}
+
 pub fn set_paused<R: Runtime>(app: &AppHandle<R>, id: &str, paused: bool) {
     {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         if paused {
             book.paused.insert(id.to_string(), "поставлено вами".into());
             journal(
@@ -769,7 +785,7 @@ pub fn chat_action<R: Runtime>(
     action: &str,
 ) -> Result<(), String> {
     {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         let rec = book
             .chats
             .entry(account.to_string())
@@ -812,7 +828,7 @@ pub fn chat_action<R: Runtime>(
 
 pub fn journal_clear<R: Runtime>(app: &AppHandle<R>) {
     {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         book.journal.clear();
         save(app, &book);
     }
@@ -827,7 +843,7 @@ fn socks_for<R: Runtime>(app: &AppHandle<R>, id: Option<&str>) -> Result<Option<
     }
     let eff = {
         let state = app.state::<State>();
-        let store = state.store.lock().unwrap();
+        let store = state.store.lk();
         match id.and_then(|id| store.accounts.iter().find(|a| a.id == id)) {
             Some(a) => crate::effective(&store, a),
             None => store.net.clone().unwrap_or(crate::net::Net::Direct),
@@ -843,7 +859,7 @@ fn socks_for<R: Runtime>(app: &AppHandle<R>, id: Option<&str>) -> Result<Option<
 /// «Проверить»: one question to the AI with the saved settings.
 pub fn test<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
     let (cfg, key) = {
-        let book = engine(app).book.lock().unwrap();
+        let book = engine(app).book.lk();
         (book.config.clone(), book.key.clone().unwrap_or_default())
     };
     let port = socks_for(app, None)?;
@@ -912,7 +928,7 @@ pub fn models<R: Runtime>(
     key: Option<String>,
 ) -> Result<ModelsView, String> {
     let (saved, saved_for, saved_base) = {
-        let book = engine(app).book.lock().unwrap();
+        let book = engine(app).book.lk();
         (
             book.key.clone().unwrap_or_default(),
             book.config.provider,
@@ -979,7 +995,7 @@ fn watch<R: Runtime>(app: &AppHandle<R>, id: &str, job: Value, timeout: Duration
     let script = WATCH_JS.replace("__JOB__", &job.to_string());
     let started = Instant::now();
     let res = loop {
-        if let Some(json) = engine(app).results.lock().unwrap().remove(&n) {
+        if let Some(json) = engine(app).results.lk().remove(&n) {
             break serde_json::from_str::<Value>(&json).ok();
         }
         if started.elapsed() > timeout {
@@ -997,7 +1013,7 @@ fn watch<R: Runtime>(app: &AppHandle<R>, id: &str, job: Value, timeout: Duration
 
 fn set_status<R: Runtime>(app: &AppHandle<R>, id: &str, text: &str) {
     let changed = {
-        let mut st = engine(app).status.lock().unwrap();
+        let mut st = engine(app).status.lk();
         st.insert(id.to_string(), text.to_string()).as_deref() != Some(text)
     };
     if changed {
@@ -1010,12 +1026,11 @@ fn page_ready<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
     let asleep = app
         .state::<State>()
         .live
-        .lock()
-        .unwrap()
+        .lk()
         .get(id)
         .is_none_or(|l| l.asleep);
     let loaded = !asleep && app.get_webview(&label_of(id)).is_some();
-    let mut woken = engine(app).woken.lock().unwrap();
+    let mut woken = engine(app).woken.lk();
     if !loaded {
         woken.insert(id.to_string(), Instant::now());
         return false;
@@ -1093,7 +1108,7 @@ fn blocked(r: Option<&ChatRec>, now: u64) -> bool {
 
 fn pause_account<R: Runtime>(app: &AppHandle<R>, id: &str, chat: &str, why: &str) {
     {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         book.paused
             .insert(id.to_string(), why.chars().take(200).collect());
         journal(
@@ -1113,7 +1128,7 @@ fn pause_account<R: Runtime>(app: &AppHandle<R>, id: &str, chat: &str, why: &str
 /// One look at the account; answers one chat if one is due.
 fn turn<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let (paused, ai, night_cfg) = {
-        let book = engine(app).book.lock().unwrap();
+        let book = engine(app).book.lk();
         (
             book.paused.get(id).cloned(),
             ai_on(&book, id),
@@ -1159,7 +1174,7 @@ fn turn<R: Runtime>(app: &AppHandle<R>, id: &str) {
     }
     let now = now_secs();
     let pick = {
-        let book = engine(app).book.lock().unwrap();
+        let book = engine(app).book.lk();
         let recs = book.chats.get(id);
         let open_due = scan.open.as_ref().is_some_and(|o| {
             let r = find_rec(recs, &o.href, &o.name);
@@ -1200,7 +1215,7 @@ fn read<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<Chat> {
 }
 
 fn answer<R: Runtime>(app: &AppHandle<R>, id: &str, pick: Pick, shown: bool) {
-    let cfg = engine(app).book.lock().unwrap().config.clone();
+    let cfg = engine(app).book.lk().config.clone();
     let first = match &pick {
         Pick::Open => read(app, id),
         Pick::List(c) => watch(
@@ -1245,7 +1260,7 @@ fn answer<R: Runtime>(app: &AppHandle<R>, id: &str, pick: Pick, shown: bool) {
         .map(|m| m.text.clone())
         .unwrap_or_default();
     let (decision, rec_name) = {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         let sent_today = sent_in_day(book.sent.get(id).map(Vec::as_slice).unwrap_or(&[]), now);
         let limit = book.config.daily_limit;
         let recs = book.chats.entry(id.to_string()).or_default();
@@ -1299,13 +1314,7 @@ fn answer<R: Runtime>(app: &AppHandle<R>, id: &str, pick: Pick, shown: bool) {
 
     // The AI: one reply in flight for this account (this thread), 45 s at most.
     set_status(app, id, &format!("готовит ответ: {rec_name}"));
-    let key_text = engine(app)
-        .book
-        .lock()
-        .unwrap()
-        .key
-        .clone()
-        .unwrap_or_default();
+    let key_text = engine(app).book.lk().key.clone().unwrap_or_default();
     let port = match socks_for(app, Some(id)) {
         Ok(p) => p,
         Err(e) => {
@@ -1335,12 +1344,12 @@ fn answer<R: Runtime>(app: &AppHandle<R>, id: &str, pick: Pick, shown: bool) {
     };
 
     // Before sending: still on, still the same chat, nobody answered, no draft, the user not back.
-    if !engine(app).book.lock().unwrap().config.enabled || !wants_awake(app, id) {
+    if !engine(app).book.lk().config.enabled || !wants_awake(app, id) {
         return;
     }
     let Some(fresh) = read(app, id) else { return };
     let skip = |why: &str| {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         journal(&mut book, id, &rec_name, &text, "skip", why);
         save(app, &book);
         drop(book);
@@ -1364,7 +1373,7 @@ fn answer<R: Runtime>(app: &AppHandle<R>, id: &str, pick: Pick, shown: bool) {
     match res.r.as_str() {
         "ok" | "limited_after_send" => {
             {
-                let mut book = engine(app).book.lock().unwrap();
+                let mut book = engine(app).book.lk();
                 book.sent.entry(id.to_string()).or_default().push(now);
                 book.sent.get_mut(id).unwrap().retain(|t| *t + 86_400 > now);
                 let rec = book
@@ -1466,7 +1475,7 @@ fn present_now<R: Runtime>(app: &AppHandle<R>) -> bool {
 fn mark_present<R: Runtime>(app: &AppHandle<R>) {
     let now = Instant::now();
     let here = present_now(app);
-    let mut p = engine(app).present.lock().unwrap();
+    let mut p = engine(app).present.lk();
     if here || p.is_none() {
         *p = Some(now);
     }
@@ -1477,8 +1486,7 @@ fn away<R: Runtime>(app: &AppHandle<R>, away_min: u32) -> bool {
     away_min == 0
         || engine(app)
             .present
-            .lock()
-            .unwrap()
+            .lk()
             .is_none_or(|t| t.elapsed() >= Duration::from_secs(away_min as u64 * 60))
 }
 
@@ -1486,8 +1494,7 @@ fn away<R: Runtime>(app: &AppHandle<R>, away_min: u32) -> bool {
 fn away_for<R: Runtime>(app: &AppHandle<R>) -> u64 {
     engine(app)
         .present
-        .lock()
-        .unwrap()
+        .lk()
         .map_or(0, |t| t.elapsed().as_secs() / 60)
 }
 
@@ -1509,7 +1516,7 @@ fn answer_night<R: Runtime>(app: &AppHandle<R>, id: &str, pick: Pick, night_key:
         .map(|m| m.text.clone())
         .unwrap_or_default();
     let (decision, rec_name, text) = {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         let text = book.night.text_for(id);
         let recs = book.chats.entry(id.to_string()).or_default();
         if !recs.contains_key(&key) {
@@ -1553,7 +1560,7 @@ fn answer_night<R: Runtime>(app: &AppHandle<R>, id: &str, pick: Pick, night_key:
     }
     // Before sending: still on, still its hours, the same chat, nobody answered, no draft.
     let still = {
-        let book = engine(app).book.lock().unwrap();
+        let book = engine(app).book.lk();
         night_on(&book, id) && !ai_on(&book, id) && book.night.key_at(now_secs()) == Some(night_key)
     };
     if !still {
@@ -1561,7 +1568,7 @@ fn answer_night<R: Runtime>(app: &AppHandle<R>, id: &str, pick: Pick, night_key:
     }
     let Some(fresh) = read(app, id) else { return };
     let skip = |why: &str| {
-        let mut book = engine(app).book.lock().unwrap();
+        let mut book = engine(app).book.lk();
         journal(&mut book, id, &rec_name, &text, "skip", why);
         save(app, &book);
         drop(book);
@@ -1584,7 +1591,7 @@ fn answer_night<R: Runtime>(app: &AppHandle<R>, id: &str, pick: Pick, night_key:
     match res.r.as_str() {
         "ok" | "limited_after_send" => {
             {
-                let mut book = engine(app).book.lock().unwrap();
+                let mut book = engine(app).book.lk();
                 let rec = book
                     .chats
                     .entry(id.to_string())
@@ -1638,13 +1645,12 @@ fn wanted<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
     let known: Vec<String> = app
         .state::<State>()
         .store
-        .lock()
-        .unwrap()
+        .lk()
         .accounts
         .iter()
         .map(|a| a.id.clone())
         .collect();
-    let book = engine(app).book.lock().unwrap();
+    let book = engine(app).book.lk();
     known.into_iter().filter(|id| active(&book, id)).collect()
 }
 
@@ -1657,7 +1663,7 @@ pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
         let now_wanted = wanted(&app);
         // the after-hours text's hours began or ended: wake its accounts / let them sleep
         let moved = {
-            let mut last = engine(&app).last_wanted.lock().unwrap();
+            let mut last = engine(&app).last_wanted.lk();
             let moved = *last != now_wanted;
             *last = now_wanted.clone();
             moved
@@ -1667,7 +1673,7 @@ pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
             notify(&app);
         }
         for id in now_wanted {
-            if !engine(&app).workers.lock().unwrap().insert(id.clone()) {
+            if !engine(&app).workers.lk().insert(id.clone()) {
                 continue;
             }
             let app = app.clone();
@@ -1679,8 +1685,8 @@ pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
                     }
                     turn(&app, &id);
                 }
-                engine(&app).workers.lock().unwrap().remove(&id);
-                engine(&app).status.lock().unwrap().remove(&id);
+                engine(&app).workers.lk().remove(&id);
+                engine(&app).status.lk().remove(&id);
                 notify(&app);
             });
         }
