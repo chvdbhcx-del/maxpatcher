@@ -98,11 +98,13 @@
         <span class="rp-act"><button class="ai-link" data-a="now">Повторить сейчас</button><button class="ai-link q" data-a="cancel">Не повторять</button></span></span>
         <span class="rp-when${soon ? ' soon' : ''}"><b>через ${left(w.due_at)}</b><small>${day(w.due_at)} в ${hm(w.due_at)}</small></span>`;
       el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => invoke('rp_chat', { key: w.key, action: b.dataset.a })));
+      el.dataset.k = w.key;
       box.append(el);
       if (i < list.length - 1) { const s = document.createElement('div'); s.className = 'rp-sep'; box.append(s); }
     });
+    hvNewRows(box, box.querySelectorAll('.rp-chat'), (el) => el.dataset.k);
     $('#rpWaitingNone').hidden = list.length > 0;
-    const n = $('#rpWaitN'); n.hidden = !list.length; n.textContent = list.length;
+    const n = $('#rpWaitN'); n.hidden = !list.length; if (list.length && n.textContent !== String(list.length)) hvPlay(n, 'badge'); n.textContent = list.length;
   }
 
   // ---------- journal ----------
@@ -112,9 +114,11 @@
       const x = acc(j.account) || { name: '', color: '#8696a0' };
       const [tag, cls] = RESULT[j.result] || [j.result, 'mute'];
       const el = document.createElement('div'); el.className = 'ai-log'; el.setAttribute('role', 'listitem');
+      el.dataset.k = j.at + '\n' + j.chat + '\n' + j.result;
       el.innerHTML = `<time>${when(j.at)}</time><span class="ai-dot" style="--c:${x.color}"></span><span class="ai-mid"><span class="ai-who">${esc(j.chat)} <i class="ai-tag ${cls}">${tag}</i></span>${j.text ? `<span class="ai-text">${esc(j.text)}</span>` : ''}${j.note ? `<small>${esc(j.note)}</small>` : ''}</span>`;
       box.append(el);
     }
+    hvNewRows(box, box.children, (el) => el.dataset.k);
     $('#rpJournalNone').hidden = v.journal.length > 0;
   }
 

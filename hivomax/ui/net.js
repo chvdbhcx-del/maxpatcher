@@ -82,6 +82,7 @@
       hint.textContent = text;
       hint.classList.toggle('bad', cls === 'bad');
       hint.classList.toggle('good', cls === 'good');
+      if (text) hvPlay(hint, cls === 'bad' ? 'shake' : cls === 'good' ? 'rise' : 'fade'); // refused: shake; checked: rises in
     };
     const reset = () => {
       delete save.dataset.force;

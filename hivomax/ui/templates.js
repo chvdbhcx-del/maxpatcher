@@ -15,10 +15,12 @@
         if (!(await hvDialog({ title: `Удалить шаблон «${t.title || t.text.slice(0, 30)}»?`, ok: 'Удалить', danger: true }))) return;
         save(list.filter((_, j) => j !== i));
       });
+      el.dataset.k = t.title + '\n' + t.text;
       box.append(el);
     });
+    hvNewRows(box, box.children, (el) => el.dataset.k); // a saved template rises in
     $('#tplNone').hidden = list.length > 0;
-    $('#tplForm').hidden = editing < 0;
+    hvToggle($('#tplForm'), editing >= 0, 200); // the form rises in and drops away (hv-m-rise)
     $('#tplAdd').hidden = editing >= 0;
   }
   function edit(i) {
@@ -35,7 +37,7 @@
   $('#tplCancel').addEventListener('click', () => { editing = -1; paint(); });
   $('#tplSave').addEventListener('click', () => {
     const t = { title: $('#tplTitle').value.trim(), text: $('#tplText').value.trim() };
-    if (!t.text) { toast('Напишите текст шаблона', { error: true }); return; }
+    if (!t.text) { toast('Напишите текст шаблона', { error: true }); hvPlay($('#tplText'), 'shake'); return; }
     const next = list.slice(); next[editing] = t; save(next);
   });
   invoke('tpl_get').then((l) => { list = l || []; paint(); }).catch(() => paint());

@@ -27,6 +27,7 @@
     el.textContent = text || '';
     el.classList.toggle('bad', cls === 'bad');
     el.classList.toggle('good', cls === 'good');
+    if (text) hvPlay(el, cls === 'bad' ? 'shake' : cls === 'good' ? 'rise' : 'fade'); // refused: shake; done: rises in
   }
 
   const SHORT = {
@@ -188,8 +189,10 @@
       row.querySelector('button').addEventListener('click', async () => {
         try { await invoke('pool_remove', { exit: e.id }); } catch (err) { toast(String(err), { error: true }); }
       });
+      row.dataset.k = e.id;
       list.append(row);
     }
+    hvNewRows(list, list.children, (el) => el.dataset.k); // a new exit rises in
   }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -240,11 +243,11 @@
   const paste = $('#poolPaste');
   const pasteBtn = $('#poolPasteBtn');
   function showPaste(on) {
-    paste.hidden = !on;
+    hvToggle(paste, on, 200); // slides up in (pool.css), fades away (hv-m-out)
     pasteBtn.setAttribute('aria-expanded', String(on));
     if (on) $('#poolList').focus(); else pasteBtn.focus();
   }
-  pasteBtn.addEventListener('click', () => showPaste(paste.hidden));
+  pasteBtn.addEventListener('click', () => showPaste(!hvShown(paste)));
   $('#poolListCancel').addEventListener('click', () => showPaste(false));
   paste.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); showPaste(false); } });
   $('#poolListAdd').addEventListener('click', async () => {

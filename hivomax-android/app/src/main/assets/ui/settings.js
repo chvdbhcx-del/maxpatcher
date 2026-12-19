@@ -140,7 +140,9 @@ function toast(text) {
   announce(text);
   t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => { t.hidden = true; }, 3500);
+  t.classList.remove('leaving');
+  // it slides away (settings.css) instead of vanishing
+  toast.t = setTimeout(() => hvLeave(t, 'leaving', 200).then(() => { if (t.classList.contains('leaving') || hvReduced()) { t.hidden = true; t.classList.remove('leaving'); } }), 3500);
 }
 
 function status(a) {
@@ -246,6 +248,7 @@ function renderAccounts() {
     row.querySelector('.st').innerHTML = status(a);
     const u = row.querySelector('.unread');
     u.hidden = !a.unread;
+    if (a.unread && u.textContent && u.textContent !== String(a.unread > 99 ? '99+' : a.unread)) hvPlay(u, 'badge'); // the count changed
     u.textContent = a.unread > 99 ? '99+' : a.unread;
     u.setAttribute('aria-label', `Непрочитанных: ${a.unread}`);
     row.classList.toggle('asleep', a.asleep && !a.checking);
@@ -258,7 +261,13 @@ function renderAccounts() {
     row.querySelector('.dn').disabled = i === last;
     row.querySelectorAll('.mv').forEach((b) => { b.hidden = snap.accounts.length < 2; });
   });
-  for (const row of have.values()) row.remove();
+  // a removed account shrinks away, then the rows below move up
+  for (const row of have.values()) {
+    if (row.classList.contains('leaving')) continue;
+    row.inert = true;
+    const rows = () => [...box.querySelectorAll('.acc:not(.leaving)')];
+    hvLeave(row, 'leaving', 260).then(() => { const up = hvFlip(rows); row.remove(); up(); });
+  }
   $('#noMulti').hidden = snap.multi_profile;
   $('#add').hidden = !snap.multi_profile && snap.accounts.length > 0;
 }

@@ -157,7 +157,7 @@
         await loadModels({ auto: !det.sure && !!det.provider, check: true });
         paintDet();
       }
-    } catch (e) { toast(String(e), { error: true }); }
+    } catch (e) { toast(String(e), { error: true }); hvPlay($('#aiKey'), 'shake'); } // the key was refused
     keyBusy = false;
   }
   $('#aiKey').addEventListener('input', () => {
@@ -193,7 +193,7 @@
   const menu = $('#aiModels');
   let active = -1;
   let opts = [];
-  const isOpen = () => !menu.hidden;
+  const isOpen = () => hvShown(menu);
   function paintMenu() {
     $('#aiModelBtn').hidden = !(list && list.length);
     if (!isOpen()) return;
@@ -218,7 +218,7 @@
   }
   function openMenu() {
     if (!list || !list.length || isOpen()) return;
-    menu.hidden = false;
+    hvToggle(menu, true);
     $('#aiModel').setAttribute('aria-expanded', 'true');
     active = Math.max(0, (list || []).findIndex((m) => m.id === v.config.model));
     paintMenu();
@@ -227,7 +227,7 @@
     if (a) a.scrollIntoView({ block: 'nearest' });
   }
   function closeMenu() {
-    menu.hidden = true; active = -1;
+    hvToggle(menu, false, 200); active = -1;
     $('#aiModel').setAttribute('aria-expanded', 'false');
     $('#aiModel').removeAttribute('aria-activedescendant');
   }
@@ -439,7 +439,11 @@
   }
 
   function paintChats() {
-    const fill = (box, list, quiet) => { box.replaceChildren(...list.map((c) => chatRow(c, quiet))); };
+    const fill = (box, list, quiet) => {
+      const rows = list.map((c) => chatRow(c, quiet));
+      box.replaceChildren(...rows);
+      hvNewRows(box, rows, (r, i = rows.indexOf(r)) => list[i].account + '\n' + list[i].key);
+    };
     const answering = v.answering || [];
     fill($('#aiChats'), v.chats, true);
     fill($('#aiAnswering'), answering, false);
@@ -447,6 +451,7 @@
     $('#aiAnsweringNone').hidden = answering.length > 0;
     const n = $('#aiChatsN');
     n.hidden = !v.chats.length;
+    if (n.textContent !== String(v.chats.length) && v.chats.length) hvPlay(n, 'badge'); // the count changed
     n.textContent = v.chats.length;
     $('#aiTabChats').setAttribute('aria-label', v.chats.length ? `Чаты, бот молчит в ${v.chats.length}` : 'Чаты');
   }
@@ -460,6 +465,7 @@
       const note = e.note ? `<small>${esc(e.note)}</small>` : '';
       return `<div class="ai-log" role="listitem"><time>${when(e.at)}</time><i class="ai-dot" style="--c:${x ? x.color : '#888'}"></i><span class="ai-mid"><span class="ai-who">${who}<em class="ai-tag ${cls}">${label}</em></span>${body}${note}</span></div>`;
     }).join('');
+    hvNewRows($('#aiJournal'), $('#aiJournal').children, (el, i = [...el.parentNode.children].indexOf(el)) => v.journal[i].at + '\n' + v.journal[i].chat + '\n' + v.journal[i].result);
     $('#aiJournalNone').hidden = v.journal.length > 0;
     $('#aiClear').hidden = !v.journal.length;
   }

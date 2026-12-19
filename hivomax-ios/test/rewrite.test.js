@@ -35,7 +35,7 @@ test("HTML: наши скрипты первыми, без integrity и чужо
   assert.ok(!out.includes("width=1000"));
   assert.ok(!out.includes("/manifest.json"));
   assert.ok(out.includes("/_hv/a/manifest.webmanifest"));
-  for (const f of ["shared/maxdom.js", "shared/steps.js", "app.js", "shared/templates.js", "shared/labels.js", "shared/personal.js"]) assert.ok(out.includes(`/_hv/a/${f}`), f);
+  for (const f of ["shared/maxdom.js", "shared/steps.js", "app.js", "shared/templates.js", "shared/labels.js", "shared/personal.js", "shared/motion.js"]) assert.ok(out.includes(`/_hv/a/${f}`), f);
   assert.ok(out.indexOf("shared/maxdom.js") < out.indexOf("/_hv/a/app.js"), "maxdom before app");
 });
 

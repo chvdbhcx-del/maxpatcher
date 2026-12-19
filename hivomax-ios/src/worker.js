@@ -35,8 +35,13 @@ form{background:#fff;border-radius:16px;padding:28px 22px;width:min(340px,88vw);
 h1{font-size:26px;margin:0 0 6px}p{color:#667781;margin:0 0 18px;font-size:14px}
 input{width:100%;box-sizing:border-box;font-size:17px;padding:12px;border:1px solid #d1d7db;border-radius:10px;margin-bottom:12px}
 button{width:100%;font-size:17px;font-weight:600;padding:12px;border:0;border-radius:10px;background:#007aff;color:#fff}
-.e{color:#d9534f;font-size:14px;margin:-4px 0 12px}</style></head><body>
-<form method="post" action="/_hv/login"><h1>Hivo Max</h1><p>Введите пароль, который вы задали при установке.</p>
+.e{color:#d9534f;font-size:14px;margin:-4px 0 12px}
+form{animation:in .3s cubic-bezier(.22,1,.36,1) both}form.bad{animation:shake .42s cubic-bezier(.22,1,.36,1) both}
+button{transition:scale .1s}button:active{scale:.96}
+@keyframes in{from{transform:translate3d(0,1.5rem,0) scale(.96);opacity:0}}
+@keyframes shake{25%{transform:translateX(-.5rem)}50%{transform:translateX(.5rem)}75%{transform:translateX(-.25rem)}}
+@media(prefers-reduced-motion:reduce){form,form.bad{animation:none}button{transition:none}}</style></head><body>
+<form method="post" action="/_hv/login"${error ? ' class="bad"' : ""}><h1>Hivo Max</h1><p>Введите пароль, который вы задали при установке.</p>
 ${error ? `<div class="e">${error}</div>` : ""}<input type="password" name="password" autocomplete="current-password" autofocus placeholder="Пароль">
 <button>Войти</button></form></body></html>`,
     { status: error ? 401 : 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },

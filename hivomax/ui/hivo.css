@@ -51,6 +51,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .icon { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
+/* press feedback for every button without its own (.btn and the rail tiles scale themselves): 100 ms, none with reduce motion */
+:where(button, [role="button"], .bc-zone):where(:not(.btn, .folder, :disabled, [aria-disabled="true"])):active { scale: var(--hv-press-scale, 0.97); }
+:where(button, [role="button"], .bc-zone):where(:not(.btn, .folder)) { transition: scale 100ms var(--ease-standard); }
 /* Web A ripple */
 .ripple { position: relative; overflow: hidden; }
 .ripple .rw { position: absolute; border-radius: 50%; transform: scale(0); opacity: .35; background: currentColor; pointer-events: none; animation: ripple 600ms var(--ease-standard) forwards; }
@@ -63,11 +66,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* Hivo dialog (hvDialog): replaces the system confirm() with an animated card */
 .hv-dialog { width: min(26rem, calc(100% - 2rem)); padding: 0; border: 0; border-radius: var(--hv-radius-xl); color: var(--color-text);
-  background: var(--color-background); box-shadow: var(--hv-elev-3);
-  animation: dialog-in var(--duration-slide) var(--ease-slide) both; }
+  background: var(--color-background); box-shadow: var(--hv-elev-3); }
+/* the card itself animates with the family `modal` preset (class hv-m-modal, motion.css); the backdrop fades here */
 .hv-dialog::backdrop { background: rgba(0,0,0,.4); animation: fade-in var(--duration-slide) var(--ease-standard) both; }
-.hv-dialog.leaving { animation: dialog-out 180ms var(--ease-standard) both; }
-.hv-dialog.leaving::backdrop { animation: fade-out 180ms var(--ease-standard) both; }
+.hv-dialog:is(.leaving, .hv-m-out)::backdrop { animation: fade-out 200ms var(--ease-standard) both; }
 .hv-dialog form { display: flex; flex-direction: column; gap: 0.5rem; padding: 1.25rem 1.5rem 1rem; }
 .hv-dialog h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .hv-dialog p { margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--color-text-secondary); }

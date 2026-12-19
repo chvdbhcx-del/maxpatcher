@@ -226,6 +226,7 @@ function renderAccounts() {
     row.querySelector('.st').innerHTML = status(a);
     const u = row.querySelector('.unread');
     u.hidden = !a.unread;
+    if (a.unread && u.textContent && u.textContent !== String(a.unread > 99 ? '99+' : a.unread)) hvPlay(u, 'badge'); // the count changed
     u.textContent = a.unread > 99 ? '99+' : a.unread;
     u.setAttribute('aria-label', `Непрочитанных: ${a.unread}`);
     // status line and unread count are not focusable: read them with the name field; a zero count is left out, like the badge
