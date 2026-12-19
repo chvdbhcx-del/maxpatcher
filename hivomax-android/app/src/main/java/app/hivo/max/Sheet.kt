@@ -141,7 +141,9 @@ class Sheet(private val activity: Activity) {
         row.addView(ImageView(activity).apply { setImageDrawable(IconDrawable(icon, if (isDanger) danger else fg2, dp)) },
             LinearLayout.LayoutParams((24 * dp).toInt(), (24 * dp).toInt()).apply { marginEnd = (18 * dp).toInt() })
         row.addView(label(text, 16f, color), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (on != null) row.addView(SwitchMark(activity, on, accent, fg2, dp), LinearLayout.LayoutParams((38 * dp).toInt(), (22 * dp).toInt()))
+        // the text ends 12dp before the switch, so a long line wraps instead of running into it
+        if (on != null) row.addView(SwitchMark(activity, on, accent, fg2, dp),
+            LinearLayout.LayoutParams((38 * dp).toInt(), (22 * dp).toInt()).apply { marginStart = (12 * dp).toInt() })
         content.addView(row)
         return this
     }
