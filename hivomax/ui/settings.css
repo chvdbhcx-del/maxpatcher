@@ -184,7 +184,7 @@ details:is(.help, .pool-more, .bc-limits) > :not(summary) { animation: slide-up 
     display: flex; flex-direction: column; gap: 0.125rem; position: fixed; top: 3.5rem; bottom: 0; left: 0; width: 17rem;
     padding: 1rem 0.5rem; overflow-y: auto; background: var(--color-background); border-right: 1px solid var(--color-borders); }
   body.hv-has-nav:not(.only-bc):not(.only-ai):not(.only-rp):not(.only-in) .page { margin-left: 17rem; }
-  body.hv-has-nav:not(.only-bc):not(.only-ai):not(.only-rp):not(.only-in) .head { padding-left: 1.5rem; }
+  body.hv-has-nav:not(.only-bc):not(.only-ai):not(.only-rp):not(.only-in) .head { padding-left: 1.5rem; padding-right: 1rem; }
 }
 .hv-nav-item { display: flex; align-items: center; gap: 1rem; min-height: 3rem; padding: 0.5rem 1rem; border-radius: var(--hv-radius-md);
   text-align: left; font-size: 0.9375rem; font-weight: 500; color: var(--color-text);
