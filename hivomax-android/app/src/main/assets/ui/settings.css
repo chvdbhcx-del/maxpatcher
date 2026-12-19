@@ -124,3 +124,7 @@ select:focus { border-color: var(--color-focus); }
 /* version + buttons: the buttons drop below the text on a narrow phone */
 .row.upd { flex-wrap: wrap; row-gap: 0.625rem; }
 .row.upd > span { flex: 1 1 11rem; }
+
+/* Hivo family: card titles in the text colour with a grey icon, as on the PC and in Hivo Space */
+.card h2 { color: var(--color-text); }
+.card h2 .icon { color: var(--color-text-secondary); }
