@@ -1,6 +1,6 @@
 /* Hivo Max для iPhone: оболочка с аккаунтами (полоса сверху, фреймы Max, панель «Авто-повтор»). */
 :root{--tabs:calc(50px + env(safe-area-inset-bottom));--acc:#007aff;--acc2:#0062cc;--warn:#b26b00;--bad:#d9534f;--bg:#f0f2f5;--card:#fff;--t1:#111b21;--t2:#667781;--line:#e9edef;--strip:#fff;--honey:#e0861a}
-@media (prefers-color-scheme:dark){:root{--acc2:#21c063;--warn:#f0b232;--bg:#0b141a;--card:#111b21;--t1:#e9edef;--t2:#8696a0;--line:#222d34;--strip:#111b21;--honey:#f2a73b}}
+@media (prefers-color-scheme:dark){:root{--acc2:#4da3ff;--warn:#f0b232;--bg:#0b141a;--card:#111b21;--t1:#e9edef;--t2:#8696a0;--line:#222d34;--strip:#111b21;--honey:#f2a73b}}
 /* Hivo family: Nunito, as in every Hivo app */
 @font-face{font-family:"Nunito";src:url("fonts/Nunito.woff2") format("woff2");font-weight:200 1000;font-display:swap}
 *{box-sizing:border-box}
@@ -54,6 +54,9 @@ body.chat-open #pages{bottom:0}
 .sheet[hidden]{display:none}
 .sh-head{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 6px;background:var(--card)}
 .sh-head h1{font-size:30px;font-weight:700;margin:0}
+/* Hivo family: the honey hexagon before «Настройки» (family.css .hv-titled) */
+.sh-head h1.hv-titled{display:flex;align-items:center;gap:10px}
+.sh-head h1.hv-titled:before{content:"";flex:none;width:22px;height:22px;background:var(--honey);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.6l9 5.2v10.4l-9 5.2-9-5.2V6.8z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.6l9 5.2v10.4l-9 5.2-9-5.2V6.8z'/%3E%3C/svg%3E") center/contain no-repeat}
 .x{border:0;background:none;color:var(--t2);font-size:22px;width:40px;height:40px}
 .seg{display:flex;padding:2px 16px 12px;background:var(--card)}
 .seg button{flex:1;border:0;background:var(--line);color:var(--t2);font-weight:600;font-size:14px;padding:7px}
@@ -167,3 +170,13 @@ body.kb #pages,body.kb .sheet{bottom:0}
 .menu .box{transform-origin:50% 100%}
 #pages iframe.on{animation:hv-m-fade-in .2s cubic-bezier(.33,1,.68,1)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important}#pages iframe.on{animation:none}}
+/* окно подтверждения семьи вместо системных confirm()/alert() (shell.js hvConfirm), как в Hivo WA */
+.hv-dlg{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.4)}
+.hv-dlg .box{width:100%;max-width:340px;background:var(--card);color:var(--t1);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:20px 20px 12px}
+.hv-dlg p{margin:0 0 14px;font-size:16px;line-height:1.4}
+.hv-dlg .b{display:flex;justify-content:flex-end;gap:6px}
+.hv-dlg button{border:0;border-radius:10px;background:none;color:var(--acc2);font-weight:600;font-size:16px;padding:10px 14px;font-family:inherit;transition:scale .1s,background-color .15s}
+.hv-dlg button:active{scale:.96}
+.hv-dlg button.mute{color:var(--t2)}
+.hv-dlg button.danger{color:var(--bad)}
+.hv-dlg button:focus{outline:none}.hv-dlg button:focus-visible{background:var(--line)}

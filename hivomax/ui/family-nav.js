@@ -15,9 +15,12 @@
     const h = card.querySelector(':scope > h2, :scope > .row b');
     return h ? h.textContent.trim() : '';
   };
+  // the section's own icon as its card shows it (the family's filled shape when it has one, settings.js draws it)
   const iconOf = (card) => {
+    const svg = card.querySelector(':scope > h2[data-icon] > svg, :scope > .row [data-icon] > svg');
+    if (svg) { const c = svg.cloneNode(true); c.setAttribute('class', svg.getAttribute('class') || 'icon'); return c.outerHTML; }
     const el = card.querySelector(':scope > h2[data-icon], :scope > .row [data-icon]');
-    return el ? el.dataset.icon : 'gear';
+    return window.hvIcon ? hvIcon(el ? el.dataset.icon : 'gear') : '';
   };
   function build() {
     const cards = [...page.querySelectorAll(':scope > section.card[id]')].filter((c) => !c.hidden && titleOf(c));
@@ -26,7 +29,7 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'hv-nav-item';
-      b.innerHTML = (window.hvIcon ? hvIcon(iconOf(card)) : '') + '<span></span>';
+      b.innerHTML = iconOf(card) + '<span></span>';
       b.querySelector('span').textContent = titleOf(card);
       b.addEventListener('click', () => {
         if (card.id === 'aiLink') { card.querySelector('button')?.click(); return; }

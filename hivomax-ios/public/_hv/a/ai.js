@@ -30,10 +30,10 @@
   var NIGHT_TEXT = "Здравствуйте! Спасибо за сообщение. Сейчас нерабочее время — менеджер ответит вам после {до}.";
 
   var IC = {
-    sort: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M4 17l3 3 3-3M14 6h7M14 12h5M14 18h3"/></svg>',
+    sort: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z"/></svg>',
     ai: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 9V7c0-1.1-.9-2-2-2h-3c0-1.66-1.34-3-3-3S9 3.34 9 5H6c-1.1 0-2 .9-2 2v2c-1.66 0-3 1.34-3 3s1.34 3 3 3v4c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4c1.66 0 3-1.34 3-3s-1.34-3-3-3zM7.5 11.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5S9.83 13 9 13s-1.5-.67-1.5-1.5zM16 17H8v-2h8v2zm-1-4c-.83 0-1.5-.67-1.5-1.5S14.17 10 15 10s1.5.67 1.5 1.5S15.83 13 15 13z"/></svg>',
-    night: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3z"/></svg>',
-    tpl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4z"/><path d="M9 9l-2 2 2 2M15 9l2 2-2 2"/></svg>',
+    night: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm4.2 14.2L11 13V7h1.5v5.2l4.5 2.7-.8 1.3z"/></svg>',
+    tpl: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/></svg>',
   };
 
   // ---------- сервисы ИИ (как ai.rs) ----------
@@ -653,13 +653,18 @@
     if (t.dataset.tplEdit) tplEdit = Number(t.dataset.tplEdit);
     else if (t.dataset.tplRm) {
       var x = tpl[Number(t.dataset.tplRm)];
-      if (!confirm("Удалить шаблон «" + (x.title || x.text.slice(0, 30)) + "»?")) return true;
-      tpl.splice(Number(t.dataset.tplRm), 1); pushTpl(); tplEdit = -1;
+      var rmAt = Number(t.dataset.tplRm);
+      H.confirm("Удалить шаблон «" + (x.title || x.text.slice(0, 30)) + "»?", { ok: "Удалить", danger: true }).then(function (ok) {
+        if (!ok || tpl[rmAt] !== x) return;
+        tpl.splice(rmAt, 1); pushTpl(); tplEdit = -1;
+        H.renderSheet();
+      });
+      return true;
     } else if (t.dataset.tplDo === "add") tplEdit = tpl.length;
     else if (t.dataset.tplDo === "cancel") tplEdit = -1;
     else if (t.dataset.tplDo === "save") {
       var item = { title: document.getElementById("tplTitle").value.trim().replace(/^\//, ""), text: document.getElementById("tplText").value.trim() };
-      if (!item.text) { alert("Напишите текст шаблона"); return true; }
+      if (!item.text) { H.alert("Напишите текст шаблона"); return true; }
       tpl[tplEdit] = item; pushTpl(); tplEdit = -1;
     }
     H.renderSheet();
