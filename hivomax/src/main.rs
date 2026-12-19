@@ -425,7 +425,9 @@ fn restore_into(store: &mut Store, b: Backup) -> Result<(usize, usize), String> 
     for a in b.accounts {
         let name: String = a.name.trim().chars().take(40).collect();
         let color = if COLORS.contains(&a.color.as_str())
-            || (a.color.len() == 7 && a.color.starts_with('#'))
+            || (a.color.len() == 7
+                && a.color.starts_with('#')
+                && a.color[1..].chars().all(|c| c.is_ascii_hexdigit()))
         {
             a.color
         } else {
@@ -4327,6 +4329,19 @@ mod tests {
         let id = &here.accounts[0].id;
         assert_eq!(id.len(), 32);
         assert!(here.meta.contains_key(id));
+    }
+
+    #[test]
+    fn a_backup_colour_must_be_hex() {
+        use super::*;
+        // the colour goes into the pages' markup (style="--c:…"): anything but #rrggbb falls back
+        let file = r##"{"app":"Hivo Max","version":1,"saved_at":0,
+            "accounts":[{"id":"0123456789abcdef","name":"A","color":"#\"><img"},
+                        {"id":"fedcba9876543210","name":"B","color":"#12ab9F"}]}"##;
+        let mut here: Store = serde_json::from_str(r#"{"accounts":[],"active":null}"#).unwrap();
+        restore_into(&mut here, serde_json::from_str(file).unwrap()).unwrap();
+        assert_eq!(here.accounts[0].color, COLORS[0]);
+        assert_eq!(here.accounts[1].color, "#12ab9F");
     }
 
     #[test]
