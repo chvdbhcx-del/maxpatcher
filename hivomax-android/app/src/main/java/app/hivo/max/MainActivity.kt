@@ -236,10 +236,10 @@ class MainActivity : Activity(), AccountBar.Listener {
             else -> "включён"
         }
         Sheet(this).header("Модули", null, "Работают для выбранных аккаунтов, пока Hivo Max на связи")
-            .item("inbox", "Входящие · все аккаунты") { openSettings("in") }
-            .item("bot", "Автоответы · $ai") { openSettings("ai") }
-            .item("repeat", "Автоповтор · $rp") { openSettings("rp") }
-            .item("send", "Рассылка по базе · ${if (hub.broadcast.live) "идёт" else "не идёт"}") { openSettings("bc") }
+            .item("fam.inbox", "Входящие · все аккаунты") { openSettings("in") }
+            .item("fam.autoreply", "Автоответы · $ai") { openSettings("ai") }
+            .item("fam.repeat", "Автоповтор · $rp") { openSettings("rp") }
+            .item("fam.broadcast", "Рассылка · ${if (hub.broadcast.live) "идёт" else "не идёт"}") { openSettings("bc") }
             .show()
     }
 

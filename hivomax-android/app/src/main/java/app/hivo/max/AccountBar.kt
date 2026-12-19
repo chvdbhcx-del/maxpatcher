@@ -329,7 +329,7 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
                     if (asleep) mark(canvas, cx + 14 * dp, cy + 14 * dp, moon = true)
                     else if (keep) mark(canvas, cx + 14 * dp, cy + 14 * dp, moon = false)
                 }
-                Kind.ADD -> icon(canvas, cx, cy, PLUS, fg2)
+                Kind.ADD -> fill(canvas, cx, cy, PLUS, fg2)
                 Kind.TOOLS -> {
                     icon(canvas, cx, cy, TOOLS, if (isSelected) accent else fg2)
                     if (aiMark != "off") {
@@ -341,7 +341,7 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
                     }
                 }
                 Kind.SETTINGS -> {
-                    icon(canvas, cx, cy, GEAR, if (isSelected) accent else fg2)
+                    fill(canvas, cx, cy, GEAR, if (isSelected) accent else fg2)
                     if (dot) {
                         p.style = Paint.Style.FILL
                         p.color = surface
@@ -359,6 +359,16 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
             p.strokeWidth = 1.8f
             p.strokeCap = Paint.Cap.ROUND
             p.strokeJoin = Paint.Join.ROUND
+            p.color = color
+            canvas.withTranslation(x - 12 * dp, y - 12 * dp) {
+                scale(dp, dp)
+                drawPath(path, p)
+            }
+        }
+
+        /** A filled 24×24 Hivo family shape (Sheet.FAMILY), 24dp, centred on (x, y): «+» and the gear, as on the desktop rail. */
+        private fun fill(canvas: Canvas, x: Float, y: Float, path: Path, color: Int) {
+            p.style = Paint.Style.FILL
             p.color = color
             canvas.withTranslation(x - 12 * dp, y - 12 * dp) {
                 scale(dp, dp)
@@ -409,7 +419,7 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
         }
 
         companion object {
-            private val PLUS = PathParser.createPathFromPathData("M12 5v14M5 12h14")
+            private val PLUS = PathParser.createPathFromPathData(Sheet.FAMILY.getValue("fam.plus"))
             private val ON = 0xFF22B07D.toInt()
             /** «Модули»: four rounded squares. */
             private val TOOLS = PathParser.createPathFromPathData(
@@ -418,10 +428,7 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
                     "M5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z" +
                     "M15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z",
             )
-            private val GEAR = PathParser.createPathFromPathData(
-                "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z" +
-                    "M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
-            )
+            private val GEAR = PathParser.createPathFromPathData(Sheet.FAMILY.getValue("fam.settings"))
         }
     }
 }
