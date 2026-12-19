@@ -31,6 +31,7 @@ use tokio::{
 };
 
 use crate::wg;
+use crate::Lk;
 
 /// The lane of the shared browser (accounts that follow the app's setting).
 pub const APP_LANE: &str = "app";
@@ -464,7 +465,7 @@ fn key_of(net: &Net) -> String {
 /// Puts `net` behind the lane (`None` = nothing: the lane refuses) and returns the lane's port.
 /// The lane is made on first use, on 127.0.0.1.
 pub fn set_lane(rt: &tokio::runtime::Handle, lane: &str, net: Option<&Net>) -> Result<u16, String> {
-    let mut all = lanes().lock().unwrap();
+    let mut all = lanes().lk();
     let key = net.map(key_of);
     let up = match net {
         None => None,
@@ -485,7 +486,7 @@ pub fn set_lane(rt: &tokio::runtime::Handle, lane: &str, net: Option<&Net>) -> R
     };
     let port = if let Some(l) = all.lanes.get_mut(lane) {
         if l.key != key {
-            *l.slot.lock().unwrap() = up;
+            *l.slot.lk() = up;
             l.key = key;
             l.cut.send_modify(|g| *g += 1);
         }
@@ -510,7 +511,7 @@ pub fn set_lane(rt: &tokio::runtime::Handle, lane: &str, net: Option<&Net>) -> R
                 if !from.ip().is_loopback() {
                     continue;
                 }
-                let up = s2.lock().unwrap().clone();
+                let up = s2.lk().clone();
                 let mut cut = cut_rx.clone();
                 cut.borrow_and_update();
                 tokio::spawn(async move {
@@ -546,10 +547,10 @@ pub fn set_lane(rt: &tokio::runtime::Handle, lane: &str, net: Option<&Net>) -> R
 
 /// The tunnel state behind a lane (WireGuard only; `None` for anything else).
 pub fn lane_status(lane: &str) -> Option<wg::Status> {
-    let slot = lanes().lock().unwrap().lanes.get(lane)?.slot.clone();
-    let up = slot.lock().unwrap().clone();
+    let slot = lanes().lk().lanes.get(lane)?.slot.clone();
+    let up = slot.lk().clone();
     match up? {
-        Up::Wg(s) => Some(s.status.lock().unwrap().clone()),
+        Up::Wg(s) => Some(s.status.lk().clone()),
         _ => None,
     }
 }
@@ -912,8 +913,7 @@ mod tests {
         let p2 = set_lane(&rt, "t-wg2", Some(&net)).unwrap();
         assert_eq!(
             lanes()
-                .lock()
-                .unwrap()
+                .lk()
                 .ups
                 .keys()
                 .filter(|k| k.contains("\"wg\""))

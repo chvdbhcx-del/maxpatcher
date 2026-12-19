@@ -23,6 +23,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::Lk;
 use base64::Engine as _;
 use boringtun::{
     noise::{errors::WireGuardError, Tunn, TunnResult},
@@ -354,7 +355,7 @@ impl Stack {
         let (st, sp, wk) = (status.clone(), stop.clone(), wake.clone());
         rt.spawn(async move {
             if let Err(e) = run(cfg, rx, sp, st.clone(), wk).await {
-                let mut s = st.lock().unwrap();
+                let mut s = st.lk();
                 s.state = State::Failed;
                 s.error = Some(e);
             }
@@ -382,7 +383,7 @@ impl Stack {
 
     pub(crate) fn shut(&self) {
         self.stop.notify_one();
-        let mut s = self.status.lock().unwrap();
+        let mut s = self.status.lk();
         s.state = State::Off;
     }
 }
@@ -511,7 +512,7 @@ async fn run(
         }
         {
             let (hs, _, _, _, _) = tunn.stats();
-            let mut s = status.lock().unwrap();
+            let mut s = status.lk();
             if hs.is_some() {
                 s.state = State::Up;
             }
@@ -527,12 +528,12 @@ async fn run(
             _ = stop.notified() => return Ok(()),
             r = udp.recv(&mut inb) => {
                 let Ok(n) = r else { continue };
-                status.lock().unwrap().rx += n as u64;
+                status.lk().rx += n as u64;
                 let mut res = tunn.decapsulate(Some(server.ip()), &inb[..n], &mut out);
                 loop {
                     match res {
                         TunnResult::WriteToNetwork(w) => {
-                            status.lock().unwrap().tx += w.len() as u64;
+                            status.lk().tx += w.len() as u64;
                             let _ = udp.send(w).await;
                             // more may be queued (packets waiting for the handshake)
                             res = tunn.decapsulate(None, &[], &mut out);
@@ -818,7 +819,7 @@ pub(crate) async fn check_target(cfg: Config, target: Target, port: u16) -> Resu
     let stack = Stack::start(&tokio::runtime::Handle::current(), cfg);
     let t0 = Instant::now();
     let res = tokio::time::timeout(Duration::from_secs(15), stack.open(target, port)).await;
-    let status = stack.status.lock().unwrap().clone();
+    let status = stack.status.lk().clone();
     stack.shut();
     match res {
         Ok(Ok(_)) => Ok(t0.elapsed().as_millis() as u64),

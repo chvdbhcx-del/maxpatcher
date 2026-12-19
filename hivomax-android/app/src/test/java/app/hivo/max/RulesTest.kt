@@ -58,4 +58,26 @@ class RulesTest {
         assertEquals("11 непрочитанных сообщений", Hub.unreadText(11))
         assertEquals("21 непрочитанное сообщение", Hub.unreadText(21))
     }
+
+    @Test
+    fun watchdog() {
+        val w = Rules::watchVerdict
+        assertEquals(Rules.Watch.PING, w(1_000, 0, 0, true, false, 0))
+        assertEquals(Rules.Watch.FINE, w(5_000, 0, 1_000, true, false, 0))
+        assertEquals(Rules.Watch.RELOAD, w(46_000, 0, 41_000, true, false, 0))
+        assertEquals(Rules.Watch.FINE, w(46_000, 0, 41_000, false, false, 0))
+        assertEquals(Rules.Watch.RELOAD, w(121_000, 0, 100_000, false, false, 0))
+        assertEquals(Rules.Watch.FINE, w(60_000, 0, 55_000, true, false, 1))
+        assertEquals(Rules.Watch.RELOAD, w(21_000, 0, 15_000, false, true, 0))
+        assertEquals(Rules.Watch.FINE, w(200_000, 190_000, 190_000, false, false, 0))
+    }
+
+    @Test
+    fun crashLoop() {
+        val now = 100 * 60_000L
+        assertTrue(!CrashGuard.isLoop("${now - 1000},${now - 2000}", now))
+        assertTrue(CrashGuard.isLoop("${now - 1000},${now - 2000},${now - 9 * 60_000}", now))
+        assertTrue(!CrashGuard.isLoop("${now - 1000},${now - 2000},${now - 11 * 60_000}", now))
+        assertTrue(!CrashGuard.isLoop("junk,,", now))
+    }
 }

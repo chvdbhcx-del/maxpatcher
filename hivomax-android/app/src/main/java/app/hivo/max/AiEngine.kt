@@ -129,7 +129,24 @@ class AiEngine(private val hub: Hub) {
     private fun awayFor() = (SystemClock.elapsedRealtime() - (if (presentAt == 0L) startedAt else presentAt)) / 60_000
 
     /** The account should stay loaded for the bot. */
-    fun wantsAwake(id: String) = !hub.demo && synchronized(lock) { active(id) }
+    fun wantsAwake(id: String) = !hub.demo && !hub.safeMode && synchronized(lock) { active(id) }
+
+    /** The account was removed: everything the bot kept about it goes (settings, chats, limits, pause). */
+    fun forget(id: String) {
+        synchronized(lock) {
+            book.config.accounts.remove(id)
+            book.night.accounts.remove(id)
+            book.chats.remove(id)
+            book.sent.remove(id)
+            book.paused.remove(id)
+            book.limitNoted.remove(id)
+            status.remove(id)
+            woken.remove(id)
+            openChat.remove(id)
+            save()
+        }
+        changed()
+    }
 
     /** For the strip's button: "on", "paused" or "off". */
     fun mark(): String = synchronized(lock) {
@@ -515,7 +532,7 @@ class AiEngine(private val hub: Hub) {
     // ---------- the worker ----------
 
     private fun wanted(): List<String> {
-        if (hub.demo) return emptyList()
+        if (hub.demo || hub.safeMode) return emptyList()
         val ids = onMain { hub.store.accounts.map { it.id } } ?: return emptyList()
         return synchronized(lock) { ids.filter(::active) }
     }

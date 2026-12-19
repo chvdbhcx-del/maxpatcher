@@ -78,7 +78,22 @@ class RepeatEngine(private val hub: Hub) {
     private fun on(id: String) = book.config.enabled && id in book.config.accounts
 
     /** The account should stay loaded for the repeats. */
-    fun wantsAwake(id: String) = !hub.demo && synchronized(lock) { on(id) }
+    fun wantsAwake(id: String) = !hub.demo && !hub.safeMode && synchronized(lock) { on(id) }
+
+    /** The account was removed: its tracks, settled chats and limits go. */
+    fun forget(id: String) {
+        synchronized(lock) {
+            book.config.accounts.remove(id)
+            book.waiting.remove(id)
+            book.done.remove(id)
+            book.sent.remove(id)
+            status.remove(id)
+            woken.remove(id)
+            now.remove(id)
+            save()
+        }
+        changed()
+    }
 
     /** For the strip's button: on, and how many chats wait. */
     fun summary(): Pair<Boolean, Int> = synchronized(lock) {
@@ -276,7 +291,7 @@ class RepeatEngine(private val hub: Hub) {
     // ---------- the worker ----------
 
     private fun wanted(): List<String> {
-        if (hub.demo) return emptyList()
+        if (hub.demo || hub.safeMode) return emptyList()
         val ids = onMain { hub.store.accounts.map { it.id } } ?: return emptyList()
         return synchronized(lock) { ids.filter(::on) }
     }

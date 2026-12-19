@@ -113,6 +113,12 @@ class Store private constructor(private val file: AtomicFile?) {
     var active: String? = null
     var settings = Settings()
     val pendingDelete = mutableSetOf<String>()
+    /**
+     * The file and its previous copy could not be read at start: this run starts empty and saves nothing, so the
+     * accounts in the file are not overwritten (a broken file is also kept as accounts.json.bad).
+     */
+    var loadFailed = false
+        private set
 
     fun account(id: String?) = accounts.firstOrNull { it.id == id }
 
@@ -136,12 +142,19 @@ class Store private constructor(private val file: AtomicFile?) {
 
     fun save() {
         val file = file ?: return // the demo
+        if (loadFailed) {
+            android.util.Log.w(TAG, "accounts.json could not be read at start: not overwritten in this run")
+            return
+        }
         val o = JSONObject()
             .put("version", 1)
             .put("active", active ?: JSONObject.NULL)
             .put("accounts", JSONArray().also { arr -> accounts.forEach { arr.put(it.toJson()) } })
             .put("settings", settings.toJson())
             .put("pending_delete", JSONArray(pendingDelete.toList()))
+        // the save before stays as accounts.json.prev, for a file that breaks later
+        val base = file.baseFile
+        if (base.exists()) runCatching { base.copyTo(File(base.path + PREV), overwrite = true) }
         val out = file.startWrite()
         try {
             out.write(o.toString(1).toByteArray())
@@ -153,11 +166,33 @@ class Store private constructor(private val file: AtomicFile?) {
     }
 
     private fun load() {
-        val o = try {
-            JSONObject(String(file!!.readFully()))
-        } catch (_: Exception) {
-            return
+        val f = file ?: return
+        val base = f.baseFile
+        val prev = File(base.path + PREV)
+        val (text, why) = try {
+            String(f.readFully()) to null
+        } catch (_: java.io.FileNotFoundException) {
+            null to "no file"
+        } catch (e: Exception) {
+            null to (e.message ?: e.javaClass.simpleName)
         }
+        if (text != null) {
+            val o = runCatching { JSONObject(text) }.getOrNull()
+            if (o != null) return applyJson(o)
+            runCatching { base.copyTo(File(base.path + ".bad"), overwrite = true) }
+        } else if (why == "no file" && !prev.exists()) {
+            return // a fresh start
+        }
+        val o = runCatching { JSONObject(prev.readText()) }.getOrNull()
+        if (o != null) {
+            android.util.Log.w(TAG, "accounts.json cannot be read (${why ?: "broken"}): the previous save is used")
+            return applyJson(o)
+        }
+        android.util.Log.e(TAG, "accounts.json and its previous copy cannot be read (${why ?: "broken"}): starting without saving")
+        loadFailed = true
+    }
+
+    private fun applyJson(o: JSONObject) {
         o.optJSONArray("accounts")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val a = arr.optJSONObject(i)?.let(Account::fromJson) ?: continue
@@ -172,6 +207,9 @@ class Store private constructor(private val file: AtomicFile?) {
     }
 
     companion object {
+        private const val TAG = "HivoMax"
+        private const val PREV = ".prev"
+
         /** Tile colours offered for accounts (Max/Telegram-like avatar palette). */
         val COLORS = listOf("#007AFF", "#F7891F", "#22B07D", "#E53935", "#8E44AD", "#00A3BF", "#E91E63", "#5C6BC0")
         private val rnd = SecureRandom()

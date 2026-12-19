@@ -66,6 +66,11 @@ class BroadcastEngine(private val hub: Hub) {
         } catch (_: Exception) {
             Broadcast.Book()
         }
+        // a safe start after crashes (CrashGuard): a broadcast that was sending waits for «Продолжить»
+        if (hub.safeMode && b.campaign.phase.live) {
+            b.campaign.phase = Broadcast.Phase.PAUSED
+            b.campaign.stopReason = "Hivo Max несколько раз закрывался с ошибкой: рассылка на паузе."
+        }
         synchronized(lock) { book = b }
     }
 
@@ -305,6 +310,21 @@ class BroadcastEngine(private val hub: Hub) {
             }
         }
         release()
+        changed()
+    }
+
+    /** The account was removed: it leaves the campaign, and its send log and rest go. */
+    fun forget(id: String) {
+        synchronized(lock) {
+            book.campaign.accounts = book.campaign.accounts.filter { it != id }
+            book.log.remove(id)
+            book.cooldown.remove(id)
+            woken.remove(id)
+            nextAt.remove(id)
+            errors.remove(id)
+            off.remove(id)
+            save()
+        }
         changed()
     }
 

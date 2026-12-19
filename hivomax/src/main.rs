@@ -67,6 +67,58 @@ use tauri::{
 };
 use tauri_plugin_notification::NotificationExt;
 
+/// `Mutex::lock` that survives a panic in another thread: a thread that panicked while holding a
+/// lock leaves it «poisoned», and `.lock().unwrap()` would then bring down every later caller (the
+/// whole app). The data is still usable (each update is small and whole), so take it anyway.
+pub(crate) trait Lk<T> {
+    fn lk(&self) -> std::sync::MutexGuard<'_, T>;
+}
+
+impl<T> Lk<T> for Mutex<T> {
+    fn lk(&self) -> std::sync::MutexGuard<'_, T> {
+        self.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Writes every panic (thread, message, place) to `crash.log` in the app's data folder, then lets the
+/// default hook run. The log is kept small: over 256 KB it starts again (the old one as crash.log.old).
+fn install_panic_log(dir: PathBuf) {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = (|| -> std::io::Result<()> {
+            use std::io::Write;
+            std::fs::create_dir_all(&dir)?;
+            let path = dir.join("crash.log");
+            if std::fs::metadata(&path).is_ok_and(|m| m.len() > 256 * 1024) {
+                let _ = std::fs::rename(&path, dir.join("crash.log.old"));
+            }
+            let mut f = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)?;
+            let thread = std::thread::current();
+            let msg = info
+                .payload()
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| info.payload().downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "?".into());
+            let place = info
+                .location()
+                .map(|l| format!("{}:{}", l.file(), l.line()))
+                .unwrap_or_default();
+            writeln!(
+                f,
+                "{} v{} [{}] panic at {place}: {msg}",
+                now_secs(),
+                env!("CARGO_PKG_VERSION"),
+                thread.name().unwrap_or("?")
+            )
+        })();
+        previous(info);
+    }));
+}
+
 const APP_NAME: &str = "Hivo Max";
 const MAX_URL: &str = "https://web.max.ru/";
 const BLANK: &str = "about:blank";
@@ -225,6 +277,10 @@ struct Store {
     /// Напоминания по чату already shown (remind.rs): "<account>|<chat>|<at>" → when
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     told: BTreeMap<String, u64>,
+    /// The saved file and its .bak could not be read at start: this run starts empty and saves
+    /// nothing, so the accounts in the file are not overwritten (the file is also kept as .bad).
+    #[serde(skip)]
+    load_failed: bool,
 }
 
 /// The chat list's order: rules applied top to bottom, then the time of the last message.
@@ -306,8 +362,7 @@ struct Template {
 fn personal_only<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
     app.state::<State>()
         .store
-        .lock()
-        .unwrap()
+        .lk()
         .accounts
         .iter()
         .any(|a| a.id == id && a.personal_only)
@@ -316,7 +371,7 @@ fn personal_only<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
 fn labels_script<R: Runtime>(app: &AppHandle<R>, id: &str) -> String {
     let meta = {
         let state = app.state::<State>();
-        let store = state.store.lock().unwrap();
+        let store = state.store.lk();
         store.meta.get(id).cloned()
     };
     LABELS_SCRIPT.replace(
@@ -337,7 +392,7 @@ fn meta_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) -> bool {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(json) {
             if v.get("chats").is_some_and(|c| c.is_object()) {
                 let state = app.state::<State>();
-                let mut store = state.store.lock().unwrap();
+                let mut store = state.store.lk();
                 if store.accounts.iter().any(|a| a.id == id) && store.meta.get(id) != Some(&v) {
                     store.meta.insert(id.to_string(), v);
                     save_store(app, &store);
@@ -496,7 +551,7 @@ fn backup_export<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<S
     from_ui(&webview)?;
     let json = {
         let state = app.state::<State>();
-        let store = state.store.lock().unwrap();
+        let store = state.store.lk();
         serde_json::to_string_pretty(&backup_of(&store)).map_err(|e| e.to_string())?
     };
     let dir = downloads_dir(&app).ok_or("Не нашлась папка «Загрузки»")?;
@@ -527,7 +582,7 @@ fn backup_restore<R: Runtime>(
         .map_err(|_| "Это не файл резервной копии Hivo Max.".to_string())?;
     let (added, updated, metas) = {
         let state = app.state::<State>();
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         let (added, updated) = restore_into(&mut store, b)?;
         save_store(&app, &store);
         (added, updated, store.meta.clone())
@@ -562,7 +617,7 @@ fn civil_date(secs: u64) -> (i64, u32, u32) {
 }
 
 fn templates_script<R: Runtime>(app: &AppHandle<R>) -> String {
-    let list = app.state::<State>().store.lock().unwrap().templates.clone();
+    let list = app.state::<State>().store.lk().templates.clone();
     TEMPLATES_SCRIPT.replace(
         "__TPL__",
         &serde_json::to_string(&list).unwrap_or_else(|_| "[]".into()),
@@ -572,7 +627,7 @@ fn templates_script<R: Runtime>(app: &AppHandle<R>) -> String {
 #[tauri::command(async)]
 fn tpl_get<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<Vec<Template>, String> {
     from_ui(&webview)?;
-    Ok(app.state::<State>().store.lock().unwrap().templates.clone())
+    Ok(app.state::<State>().store.lk().templates.clone())
 }
 
 /// Saves the templates and hands them to every loaded account page at once.
@@ -594,7 +649,7 @@ fn tpl_set<R: Runtime>(
         .collect();
     let ids: Vec<String> = {
         let state = app.state::<State>();
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         store.templates = list.clone();
         save_store(&app, &store);
         store.accounts.iter().map(|a| a.id.clone()).collect()
@@ -612,6 +667,7 @@ fn tpl_set<R: Runtime>(
 }
 
 /// What only lives while the app runs.
+#[derive(Default)]
 struct Live {
     /// When the user last had it open (or it was loaded at start); `None` = not in this run.
     last_used: Option<Instant>,
@@ -629,6 +685,19 @@ struct Live {
     autoreply: bool,
     /// Автоповтор watches this account: kept loaded while it is on (repeat.rs).
     repeat: bool,
+    /// The page was last (re)loaded then (the watchdog's grace counts from here); `None` = not loaded.
+    loaded_at: Option<Instant>,
+    /// The last sign of life from the page (a `\u{2063}` title report: the watchdog ping or a script).
+    beat: Option<Instant>,
+    /// The watchdog last asked the page for a sign of life.
+    pinged: Option<Instant>,
+    /// `navigator.onLine` in the page's last answer.
+    online: Option<bool>,
+    /// Failed again and again (crashes, a page that stays blank): left alone until then, or until
+    /// the user opens it.
+    held_until: Option<Instant>,
+    /// Put to sleep because the computer ran short of memory: stays asleep until it is opened.
+    memory_slept: bool,
 }
 
 #[derive(Default)]
@@ -678,6 +747,15 @@ struct State {
     pool_short: Mutex<HashMap<String, pool::Short>>,
     /// One check of exits' IPs at a time.
     pool_probe: Mutex<()>,
+    /// Account → recent page failures (crashes, stuck pages): `MAX_FAILURES` within `FAILURE_WINDOW`
+    /// hold the account.
+    failures: Mutex<HashMap<String, Vec<Instant>>>,
+    /// Sleeping accounts waiting for their background check («Проверить сейчас» queues all of them):
+    /// at most `WAKE_AT_ONCE` load at a time.
+    check_queue: Mutex<std::collections::VecDeque<String>>,
+    /// The checks of sleeping accounts stopped for memory (from `CHECK_MEMORY`, again below
+    /// `CHECK_RESUME`).
+    checks_paused: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -829,7 +907,7 @@ fn wants_own(store: &Store, a: &Account, root: Root) -> bool {
 }
 
 fn root<R: Runtime>(app: &AppHandle<R>) -> Root {
-    *app.state::<State>().root.lock().unwrap()
+    *app.state::<State>().root.lk()
 }
 
 /// WebView2's arguments for a browser: wry's own, and for a proxied one its local port and calls
@@ -894,7 +972,7 @@ fn place_profile<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
     let root = root(app);
     let (want, home) = {
         let state = app.state::<State>();
-        let store = state.store.lock().unwrap();
+        let store = state.store.lk();
         match store.accounts.iter().find(|a| a.id == id) {
             Some(a) => (wants_own(&store, a, root), a.own_home),
             None => return false,
@@ -916,7 +994,7 @@ fn place_profile<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
         return false;
     }
     let state = app.state::<State>();
-    let mut store = state.store.lock().unwrap();
+    let mut store = state.store.lk();
     if let Some(a) = store.accounts.iter_mut().find(|a| a.id == id) {
         a.own_home = want;
     }
@@ -932,11 +1010,22 @@ fn place_profile<R: Runtime>(_app: &AppHandle<R>, _id: &str) -> bool {
 
 fn load_store<R: Runtime>(app: &AppHandle<R>) -> Store {
     let path = store_path(app);
-    let read =
-        |p: &PathBuf| -> Option<Store> { serde_json::from_slice(&std::fs::read(p).ok()?).ok() };
-    let mut store = read(&path)
-        .or_else(|| read(&path.with_extension("json.bak")))
-        .unwrap_or_default();
+    let mut store = match read_store(&path) {
+        Ok(store) => store,
+        Err(why) => {
+            app_log(
+                app,
+                &format!(
+                    "{} and its .bak cannot be read ({why}): starting without saving",
+                    path.display()
+                ),
+            );
+            Store {
+                load_failed: true,
+                ..Store::default()
+            }
+        }
+    };
     store.settings = store.settings.clone().clamp();
     let mut changed = migrate_media(&mut store);
     for a in &mut store.accounts {
@@ -949,6 +1038,63 @@ fn load_store<R: Runtime>(app: &AppHandle<R>) -> Store {
         save_store(app, &store);
     }
     store
+}
+
+/// The saved state: the file, else its .bak (the save before). No file at all: a fresh start. A file
+/// that cannot be read (held by another program, a disk error) is tried a few times; a broken one is
+/// kept as .bad. Err when neither the file nor the .bak gives a state: the caller must not save over it.
+fn read_store(path: &std::path::Path) -> Result<Store, String> {
+    fn bytes(p: &std::path::Path) -> std::io::Result<Vec<u8>> {
+        let mut tries = 0;
+        loop {
+            match std::fs::read(p) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound && tries < 3 => {
+                    tries += 1;
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                other => return other,
+            }
+        }
+    }
+    let bak = path.with_extension("json.bak");
+    let why = match bytes(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !bak.exists() => {
+            return Ok(Store::default());
+        }
+        Err(e) => e.to_string(),
+        Ok(data) => match serde_json::from_slice::<Store>(&data) {
+            Ok(store) => return Ok(store),
+            Err(e) => {
+                let _ = std::fs::write(path.with_extension("json.bad"), &data);
+                e.to_string()
+            }
+        },
+    };
+    bytes(&bak)
+        .map_err(|e| e.to_string())
+        .and_then(|data| serde_json::from_slice::<Store>(&data).map_err(|e| e.to_string()))
+        .map_err(|e| format!("{why}; .bak: {e}"))
+}
+
+/// A line in `hivomax.log` in the app's data folder (the app has no console). Kept small.
+fn app_log<R: Runtime>(app: &AppHandle<R>, line: &str) {
+    use std::io::Write;
+    eprintln!("hivomax: {line}");
+    let Ok(dir) = app.path().app_data_dir() else {
+        return;
+    };
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("hivomax.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 256 * 1024) {
+        let _ = std::fs::rename(&path, dir.join("hivomax.log.old"));
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        let _ = writeln!(f, "{} {line}", now_secs());
+    }
 }
 
 /// 0.1.4 asked before every call, and Max showed its own «Разрешите доступ к микрофону в
@@ -970,6 +1116,16 @@ fn migrate_media(store: &mut Store) -> bool {
 }
 
 fn save_store<R: Runtime>(app: &AppHandle<R>, store: &Store) {
+    static REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if store.load_failed {
+        if !REFUSED.swap(true, Ordering::Relaxed) {
+            app_log(
+                app,
+                "the saved state could not be read at start: it is not overwritten in this run",
+            );
+        }
+        return;
+    }
     let path = store_path(app);
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
@@ -1013,7 +1169,7 @@ fn id_bytes(id: &str) -> Option<[u8; 16]> {
 }
 
 fn settings<R: Runtime>(app: &AppHandle<R>) -> Settings {
-    app.state::<State>().store.lock().unwrap().settings.clone()
+    app.state::<State>().store.lk().settings.clone()
 }
 
 // ---------- webviews ----------
@@ -1082,8 +1238,7 @@ fn open_in_app<R: Runtime>(app: &AppHandle<R>, id: &str, url: Url) {
         let known = app
             .state::<State>()
             .store
-            .lock()
-            .unwrap()
+            .lk()
             .accounts
             .iter()
             .any(|a| a.id == id);
@@ -1234,8 +1389,7 @@ fn permission<R: Runtime>(webview: &Webview<R>, kind: PermissionKind) -> Permiss
 fn account_media<R: Runtime>(app: &AppHandle<R>, id: &str) -> Media {
     app.state::<State>()
         .store
-        .lock()
-        .unwrap()
+        .lk()
         .accounts
         .iter()
         .find(|a| a.id == id)
@@ -1307,7 +1461,7 @@ fn media_error<R: Runtime>(app: &AppHandle<R>, id: &str, source: &str, text: &st
 fn hints_drop<R: Runtime>(app: &AppHandle<R>, id: &str, device: Device) {
     let state = app.state::<State>();
     let changed = {
-        let mut asks = state.asks.lock().unwrap();
+        let mut asks = state.asks.lk();
         let n = asks.len();
         asks.retain(|a| !(a.system && a.account == id && a.device == device));
         asks.len() != n
@@ -1384,8 +1538,7 @@ fn ask_push<R: Runtime>(
     let state = app.state::<State>();
     let (name, color) = state
         .store
-        .lock()
-        .unwrap()
+        .lk()
         .accounts
         .iter()
         .find(|a| a.id == id)
@@ -1393,7 +1546,7 @@ fn ask_push<R: Runtime>(
         .unwrap_or_default();
     let seq = state.ask_seq.fetch_add(1, Ordering::Relaxed) + 1;
     {
-        let mut asks = state.asks.lock().unwrap();
+        let mut asks = state.asks.lk();
         // One hint per account and device is enough.
         if (blocked || system)
             && asks.iter().any(|a| {
@@ -1427,7 +1580,7 @@ fn ask_push<R: Runtime>(
 
 /// Shows or removes the prompt view to match the open prompts.
 fn asks_changed<R: Runtime>(app: &AppHandle<R>) {
-    let asks = app.state::<State>().asks.lock().unwrap().clone();
+    let asks = app.state::<State>().asks.lk().clone();
     if asks.is_empty() {
         if let Some(w) = app.get_webview(ASK_LABEL) {
             let _ = w.close();
@@ -1444,7 +1597,7 @@ fn asks_changed<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     std::thread::spawn(move || {
         let state = app.state::<State>();
-        let _building = state.building.lock().unwrap();
+        let _building = state.building.lk();
         if app.get_webview(ASK_LABEL).is_some() {
             return;
         }
@@ -1463,7 +1616,7 @@ fn asks_changed<R: Runtime>(app: &AppHandle<R>) {
 fn asks_drop_account<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let state = app.state::<State>();
     let dropped: Vec<u64> = {
-        let mut asks = state.asks.lock().unwrap();
+        let mut asks = state.asks.lk();
         let ids = asks
             .iter()
             .filter(|a| a.account == id)
@@ -1493,19 +1646,12 @@ fn finish_requests<R: Runtime>(app: &AppHandle<R>, ids: Vec<u64>, allow: bool) {
 fn ensure_live<R: Runtime>(app: &AppHandle<R>, id: &str, asleep: bool) {
     app.state::<State>()
         .live
-        .lock()
-        .unwrap()
+        .lk()
         .entry(id.to_string())
         .or_insert(Live {
             last_used: (!asleep).then(Instant::now),
             asleep,
-            wake_until: None,
-            last_check: None,
-            checked_at: None,
-            audio: false,
-            broadcast: false,
-            autoreply: false,
-            repeat: false,
+            ..Live::default()
         });
 }
 
@@ -1517,7 +1663,7 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
     }
     let label = label_of(id);
     let state = app.state::<State>();
-    let _building = state.building.lock().unwrap();
+    let _building = state.building.lk();
     if app.get_webview(&label).is_some() {
         return;
     }
@@ -1529,7 +1675,7 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
     let root = root(app);
     let (eff, own) = {
         let state = app.state::<State>();
-        let store = state.store.lock().unwrap();
+        let store = state.store.lk();
         match store.accounts.iter().find(|a| a.id == id) {
             Some(a) => (effective(&store, a), wants_own(&store, a, root)),
             None => return,
@@ -1625,6 +1771,9 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
         .on_document_title_changed({
             let id = id.to_string();
             move |webview: Webview<R>, title: String| {
+                if title.starts_with('\u{2063}') && beat_title(webview.app_handle(), &id, &title) {
+                    return;
+                }
                 if !broadcast::on_title(webview.app_handle(), &title)
                     && !autoreply::on_title(webview.app_handle(), &title)
                     && !repeat::on_title(webview.app_handle(), &title)
@@ -1668,6 +1817,7 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
     let (pos, size) = content_bounds(app);
     match window.add_child(builder, pos, size) {
         Ok(webview) => {
+            mark_loading(app, id);
             if !visible {
                 let _ = webview.hide();
             }
@@ -1704,8 +1854,7 @@ fn hook_media<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, id: &str) {
                 let changed = app
                     .state::<State>()
                     .live
-                    .lock()
-                    .unwrap()
+                    .lk()
                     .get_mut(&id)
                     .is_some_and(|l| std::mem::replace(&mut l.audio, playing) != playing);
                 if changed {
@@ -1780,24 +1929,20 @@ fn watch_process_failures<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, 
         let Ok(core) = (unsafe { pw.controller().CoreWebView2() }) else {
             return;
         };
-        let failures: std::sync::Arc<Mutex<Vec<Instant>>> = Default::default();
         let handler = ProcessFailedEventHandler::create(Box::new(move |sender, args| {
             let Some(args) = args else { return Ok(()) };
             let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
             unsafe { args.ProcessFailedKind(&mut kind)? };
-            let recent = {
-                let mut list = failures.lock().unwrap();
-                let now = Instant::now();
-                list.retain(|t| now.duration_since(*t) < FAILURE_WINDOW);
-                if matches!(kind.0, 0..=2) {
-                    list.push(now);
-                }
-                list.len()
+            let recent = if matches!(kind.0, 0..=2) {
+                note_failure(&app, &id)
+            } else {
+                0
             };
             match recovery_for(kind.0, recent) {
                 Recovery::Nothing => {}
                 Recovery::Reload => {
                     if let Some(core) = sender {
+                        mark_loading(&app, &id);
                         unsafe {
                             let _ = core.Reload();
                         }
@@ -1809,10 +1954,7 @@ fn watch_process_failures<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, 
                 }
                 Recovery::Sleep => {
                     let (app, id) = (app.clone(), id.clone());
-                    std::thread::spawn(move || {
-                        set_asleep(&app, &id, true);
-                        notify_changed(&app);
-                    });
+                    std::thread::spawn(move || hold_account(&app, &id));
                 }
             }
             Ok(())
@@ -1827,16 +1969,16 @@ fn watch_process_failures<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, 
 fn on_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) {
     let state = app.state::<State>();
     {
-        let live = state.live.lock().unwrap();
+        let live = state.live.lk();
         // An unloaded page says nothing about the account: keep its last known counter.
         if live.get(id).is_none_or(|l| l.asleep) || title.is_empty() || title == BLANK {
             return;
         }
     }
     let n = parse_unread(title);
-    let previous = state.unread.lock().unwrap().insert(id.to_string(), n);
+    let previous = state.unread.lk().insert(id.to_string(), n);
     let checking = {
-        let mut live = state.live.lock().unwrap();
+        let mut live = state.live.lk();
         let l = live.get_mut(id);
         let checking = l
             .as_ref()
@@ -1851,8 +1993,7 @@ fn on_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) {
     if checking && n > previous.unwrap_or(0) && settings(app).notifications {
         let name = state
             .store
-            .lock()
-            .unwrap()
+            .lk()
             .accounts
             .iter()
             .find(|a| a.id == id)
@@ -1875,7 +2016,7 @@ fn remind_tick<R: Runtime>(app: &AppHandle<R>) {
     let now = now_secs() * 1000;
     let shown: Vec<(String, String)> = {
         let state = app.state::<State>();
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         let due = remind::due(&store.meta, &store.told, now);
         if due.is_empty() {
             return;
@@ -1912,15 +2053,15 @@ fn remind_tick<R: Runtime>(app: &AppHandle<R>) {
 /// Shows the active account (or the settings panel), hides everything else.
 fn show_current<R: Runtime>(app: &AppHandle<R>) {
     let state = app.state::<State>();
-    let panel_open = *state.panel_open.lock().unwrap();
-    let want = state.store.lock().unwrap().active.as_deref().map(label_of);
+    let panel_open = *state.panel_open.lk();
+    let want = state.store.lk().active.as_deref().map(label_of);
     let target = if panel_open {
         Some(PANEL_LABEL.to_string())
     } else {
         want.clone()
     };
     let changed = {
-        let mut shown = state.shown.lock().unwrap();
+        let mut shown = state.shown.lk();
         let changed = *shown != target;
         shown.clone_from(&target);
         changed
@@ -1951,7 +2092,7 @@ fn show_current<R: Runtime>(app: &AppHandle<R>) {
 fn set_asleep<R: Runtime>(app: &AppHandle<R>, id: &str, asleep: bool) {
     {
         let state = app.state::<State>();
-        let mut live = state.live.lock().unwrap();
+        let mut live = state.live.lk();
         let Some(l) = live.get_mut(id) else {
             return;
         };
@@ -1960,6 +2101,9 @@ fn set_asleep<R: Runtime>(app: &AppHandle<R>, id: &str, asleep: bool) {
         }
         l.asleep = asleep;
         l.audio = false;
+        l.loaded_at = (!asleep).then(Instant::now);
+        l.beat = None;
+        l.online = None;
     }
     if asleep {
         asks_drop_account(app, id);
@@ -1982,9 +2126,21 @@ fn set_asleep<R: Runtime>(app: &AppHandle<R>, id: &str, asleep: bool) {
 
 /// Which accounts stay loaded right now.
 fn awake_set(store: &Store, live: &HashMap<String, Live>, now: Instant) -> Vec<String> {
+    // Held (failing) or put to sleep for memory: stays asleep, whatever else wants it, until opened.
+    let kept_off = |id: &String| {
+        Some(id) != store.active.as_ref()
+            && live
+                .get(id)
+                .is_some_and(|l| l.memory_slept || l.held_until.is_some_and(|t| t > now))
+    };
     let s = &store.settings;
     if !s.sleep {
-        return store.accounts.iter().map(|a| a.id.clone()).collect();
+        return store
+            .accounts
+            .iter()
+            .map(|a| a.id.clone())
+            .filter(|id| !kept_off(id))
+            .collect();
     }
     let mut recent: Vec<(&String, Instant)> = live
         .iter()
@@ -2001,6 +2157,7 @@ fn awake_set(store: &Store, live: &HashMap<String, Live>, now: Instant) -> Vec<S
     store
         .accounts
         .iter()
+        .filter(|a| !kept_off(&a.id))
         .filter(|a| {
             let l = live.get(&a.id);
             Some(&a.id) == store.active.as_ref()
@@ -2024,8 +2181,8 @@ fn reconcile<R: Runtime>(app: &AppHandle<R>) {
     let now = Instant::now();
     let (awake, ids) = {
         let state = app.state::<State>();
-        let store = state.store.lock().unwrap();
-        let live = state.live.lock().unwrap();
+        let store = state.store.lk();
+        let live = state.live.lk();
         (
             awake_set(&store, &live, now),
             store
@@ -2038,13 +2195,7 @@ fn reconcile<R: Runtime>(app: &AppHandle<R>) {
     let mut changed = false;
     for id in ids {
         let should_sleep = !awake.contains(&id);
-        let was = app
-            .state::<State>()
-            .live
-            .lock()
-            .unwrap()
-            .get(&id)
-            .map(|l| l.asleep);
+        let was = app.state::<State>().live.lk().get(&id).map(|l| l.asleep);
         if was.is_some_and(|w| w != should_sleep) {
             set_asleep(app, &id, should_sleep);
             changed = true;
@@ -2055,13 +2206,31 @@ fn reconcile<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Every check interval: loads the sleeping accounts checked longest ago, for `CHECK_SECS`.
+/// Every check interval: loads the sleeping accounts checked longest ago, for `CHECK_SECS`; at most
+/// `WAKE_AT_ONCE` at a time («Проверить сейчас» queues all of them). Nothing is checked while the
+/// computer is offline (a page could not load anyway) or while memory is short.
 fn sleep_tick<R: Runtime>(app: &AppHandle<R>, force: bool) {
     let s = settings(app);
     let state = app.state::<State>();
     let now = Instant::now();
+    if !s.sleep || is_offline(app) {
+        if !s.sleep {
+            state.check_queue.lk().clear();
+        }
+        reconcile(app);
+        return;
+    }
+    let memory = memory_load();
+    let paused = if memory.is_some_and(|m| m >= CHECK_MEMORY) {
+        true
+    } else if memory.is_none_or(|m| m < CHECK_RESUME) {
+        false
+    } else {
+        state.checks_paused.load(Ordering::Relaxed)
+    };
+    state.checks_paused.store(paused, Ordering::Relaxed);
     let due = {
-        let mut last = state.last_cycle.lock().unwrap();
+        let mut last = state.last_cycle.lk();
         let interval = Duration::from_secs(s.check_every_min as u64 * 60);
         let due = force || last.is_none_or(|t| now.duration_since(t) >= interval);
         if due {
@@ -2069,18 +2238,350 @@ fn sleep_tick<R: Runtime>(app: &AppHandle<R>, force: bool) {
         }
         due
     };
-    if s.sleep && due {
-        let mut live = state.live.lock().unwrap();
-        let mut sleeping: Vec<(&String, &mut Live)> =
-            live.iter_mut().filter(|(_, l)| l.asleep).collect();
-        sleeping.sort_by_key(|(_, l)| l.last_check);
-        let batch = if force { usize::MAX } else { CHECK_BATCH };
-        for (_, l) in sleeping.into_iter().take(batch) {
+    if paused && !force {
+        reconcile(app);
+        return;
+    }
+    {
+        let mut live = state.live.lk();
+        let mut queue = state.check_queue.lk();
+        if due {
+            let mut sleeping: Vec<(&String, &Live)> = live
+                .iter()
+                .filter(|(id, l)| l.asleep && !queue.contains(id) && checkable(l, now))
+                .collect();
+            sleeping.sort_by_key(|(_, l)| l.last_check);
+            let batch = if force { usize::MAX } else { CHECK_BATCH };
+            queue.extend(sleeping.into_iter().take(batch).map(|(id, _)| id.clone()));
+        }
+        let at_once = if memory.is_some_and(|m| m >= CHECK_BUSY) {
+            1
+        } else {
+            WAKE_AT_ONCE
+        };
+        let mut checking = live
+            .values()
+            .filter(|l| l.wake_until.is_some_and(|t| t > now))
+            .count();
+        while checking < at_once {
+            let Some(id) = queue.pop_front() else {
+                break;
+            };
+            // opened, removed or held meanwhile: nothing to check
+            let Some(l) = live.get_mut(&id).filter(|l| l.asleep && checkable(l, now)) else {
+                continue;
+            };
             l.wake_until = Some(now + Duration::from_secs(CHECK_SECS));
             l.last_check = Some(now);
+            checking += 1;
         }
     }
     reconcile(app);
+}
+
+/// A sleeping account that may be woken for a background check (not held, not slept for memory).
+fn checkable(l: &Live, now: Instant) -> bool {
+    !l.memory_slept && l.held_until.is_none_or(|t| t <= now)
+}
+
+/// Sleeping accounts loaded for a background check at the same time.
+const WAKE_AT_ONCE: usize = 3;
+/// Memory in use from which no background check starts, and again only below `CHECK_RESUME`; from
+/// `CHECK_BUSY` one check at a time.
+const CHECK_MEMORY: u32 = 75;
+const CHECK_RESUME: u32 = 70;
+const CHECK_BUSY: u32 = 65;
+/// Memory in use from which awake accounts not opened for longest go to sleep, one every check.
+const MEMORY_HIGH: u32 = 88;
+
+/// Share of the computer's memory in use, in percent (Windows), or None where it is not known.
+fn memory_load() -> Option<u32> {
+    #[cfg(windows)]
+    {
+        #[repr(C)]
+        #[allow(non_snake_case)]
+        struct MemoryStatusEx {
+            dwLength: u32,
+            dwMemoryLoad: u32,
+            ullTotalPhys: u64,
+            ullAvailPhys: u64,
+            ullTotalPageFile: u64,
+            ullAvailPageFile: u64,
+            ullTotalVirtual: u64,
+            ullAvailVirtual: u64,
+            ullAvailExtendedVirtual: u64,
+        }
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GlobalMemoryStatusEx(buffer: *mut MemoryStatusEx) -> i32;
+        }
+        // SAFETY: a plain C struct of integers, its size given in dwLength as the API asks.
+        let mut m: MemoryStatusEx = unsafe { std::mem::zeroed() };
+        m.dwLength = std::mem::size_of::<MemoryStatusEx>() as u32;
+        if unsafe { GlobalMemoryStatusEx(&mut m) } != 0 {
+            return Some(m.dwMemoryLoad);
+        }
+    }
+    None
+}
+
+/// May go to sleep to give memory back: not the open account, not «Не усыплять», no call and no
+/// broadcast / auto-reply / Автоповтор working in it.
+fn sleepable(store: &Store, id: &str, l: &Live) -> bool {
+    !l.asleep
+        && store.active.as_deref() != Some(id)
+        && !store.accounts.iter().any(|a| a.id == id && a.keep_awake)
+        && !l.audio
+        && !l.broadcast
+        && !l.autoreply
+        && !l.repeat
+}
+
+/// Guards the computer against running out of memory with many awake accounts (even with the sleep
+/// mode off), checked every 5 seconds: while memory use is high, background checks end first, then
+/// at each check the least recently opened account that may sleep sleeps. It loads again when opened.
+fn memory_guard<R: Runtime>(app: &AppHandle<R>) {
+    let Some(load) = memory_load() else {
+        return;
+    };
+    if load < MEMORY_HIGH {
+        return;
+    }
+    let now = Instant::now();
+    let state = app.state::<State>();
+    let victim = {
+        let jobs = state.page_jobs.lk().clone();
+        let store = state.store.lk();
+        let mut live = state.live.lk();
+        state.check_queue.lk().clear();
+        let mut ended = false;
+        for (id, l) in live.iter_mut() {
+            if l.wake_until.is_some_and(|t| t > now) && sleepable(&store, id, l) {
+                l.wake_until = None;
+                ended = true;
+            }
+        }
+        if ended {
+            None
+        } else {
+            let mut awake: Vec<(&String, &Live)> = live
+                .iter()
+                .filter(|(id, l)| sleepable(&store, id, l) && !jobs.contains_key(*id))
+                .collect();
+            awake.sort_by_key(|(_, l)| l.last_used);
+            awake.first().map(|(id, _)| (*id).clone())
+        }
+    };
+    if let Some(id) = &victim {
+        if let Some(l) = state.live.lk().get_mut(id) {
+            l.memory_slept = true;
+        }
+        app_log(
+            app,
+            &format!("memory {load}% in use: account {id} put to sleep"),
+        );
+    }
+    reconcile(app);
+}
+
+// ---------- page watchdog ----------
+
+/// Asks an account page for a sign of life: a page that shows something answers with a title report
+/// (`\u{2063}HVB:` and `navigator.onLine`), put back at once. A blank page, one still loading or one
+/// whose renderer hangs does not answer. Nothing here depends on Max's chat list (only visible chats
+/// are in the DOM).
+const PING_JS: &str = r#"(() => { try { const t = document.title; if (t.startsWith('\u2063')) return; const b = document.body; if (location.protocol !== 'https:' || document.readyState === 'loading' || !b) return; if (!((b.innerText || '').trim() || b.querySelector('svg,canvas,img,video'))) return; document.title = '\u2063HVB:' + (navigator.onLine ? 1 : 0); setTimeout(() => { if (document.title.startsWith('\u2063HVB:')) document.title = t; }, 30); } catch (_) {} })();"#;
+/// How often the page on screen / the other loaded pages are asked.
+const PING_VISIBLE: Duration = Duration::from_secs(10);
+const PING_HIDDEN: Duration = Duration::from_secs(30);
+/// No sign of life for this long after loading or the last answer: the page is stuck (blank, white,
+/// frozen) and loads again. Grows with each recent failure (backoff).
+const STUCK_VISIBLE: Duration = Duration::from_secs(45);
+const STUCK_HIDDEN: Duration = Duration::from_secs(120);
+/// Still on about:blank this long after it was woken: loads again.
+const BLANK_STUCK: Duration = Duration::from_secs(20);
+/// A held account is left alone this long (or until it is opened).
+const HOLD: Duration = Duration::from_secs(600);
+
+/// A page (re)loads now: the watchdog's grace starts again.
+fn mark_loading<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    if let Some(l) = app.state::<State>().live.lk().get_mut(id) {
+        l.loaded_at = Some(Instant::now());
+        l.beat = None;
+    }
+}
+
+/// Any `\u{2063}` title report shows the page is alive. True = the watchdog's own answer (nothing
+/// else to do with it).
+fn beat_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) -> bool {
+    let online = title
+        .strip_prefix("\u{2063}HVB:")
+        .map(|v| v.starts_with('1'));
+    if let Some(l) = app.state::<State>().live.lk().get_mut(id) {
+        if !l.asleep {
+            l.beat = Some(Instant::now());
+            if online.is_some() {
+                l.online = online;
+            }
+        }
+    }
+    online.is_some()
+}
+
+/// A failure of the account's page now; returns how many within `FAILURE_WINDOW`.
+fn note_failure<R: Runtime>(app: &AppHandle<R>, id: &str) -> usize {
+    let now = Instant::now();
+    let state = app.state::<State>();
+    let mut all = state.failures.lk();
+    let list = all.entry(id.to_string()).or_default();
+    list.retain(|t| now.duration_since(*t) < FAILURE_WINDOW);
+    list.push(now);
+    list.len()
+}
+
+fn recent_failures<R: Runtime>(app: &AppHandle<R>, id: &str) -> usize {
+    let now = Instant::now();
+    app.state::<State>().failures.lk().get(id).map_or(0, |l| {
+        l.iter()
+            .filter(|t| now.duration_since(**t) < FAILURE_WINDOW)
+            .count()
+    })
+}
+
+/// Failed again and again: the account sleeps (the open one stays, untouched) and is left alone for
+/// `HOLD`, or until the user opens it.
+fn hold_account<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    let active = {
+        let state = app.state::<State>();
+        let active = state.store.lk().active.as_deref() == Some(id);
+        if let Some(l) = state.live.lk().get_mut(id) {
+            l.held_until = Some(Instant::now() + HOLD);
+            l.wake_until = None;
+        }
+        active
+    };
+    app_log(
+        app,
+        &format!("account {id} keeps failing: left alone for a while"),
+    );
+    if !active {
+        set_asleep(app, id, true);
+    }
+    notify_changed(app);
+}
+
+/// The computer is offline: the pages that answered lately all say so (and at least one answered).
+fn is_offline<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let now = Instant::now();
+    let state = app.state::<State>();
+    let live = state.live.lk();
+    let mut said = live
+        .values()
+        .filter(|l| {
+            !l.asleep
+                && l.beat
+                    .is_some_and(|t| now.duration_since(t) < Duration::from_secs(90))
+        })
+        .filter_map(|l| l.online)
+        .peekable();
+    said.peek().is_some() && said.all(|o| !o)
+}
+
+/// What the watchdog does with one awake page.
+#[derive(Debug, PartialEq)]
+enum Watch {
+    Fine,
+    Ping,
+    Reload,
+}
+
+/// `since`: loaded or last answered; `blank`: the page is on about:blank; `failures`: recent ones.
+fn watch_verdict(
+    now: Instant,
+    since: Instant,
+    pinged: Option<Instant>,
+    visible: bool,
+    blank: bool,
+    failures: usize,
+) -> Watch {
+    let stuck = if visible { STUCK_VISIBLE } else { STUCK_HIDDEN } * (1 + failures as u32);
+    let quiet = now.saturating_duration_since(since);
+    if (blank && quiet >= BLANK_STUCK * (1 + failures as u32)) || quiet >= stuck {
+        return Watch::Reload;
+    }
+    let every = if visible { PING_VISIBLE } else { PING_HIDDEN };
+    if pinged.is_none_or(|t| now.saturating_duration_since(t) >= every) {
+        Watch::Ping
+    } else {
+        Watch::Fine
+    }
+}
+
+/// Every 5 seconds: asks the awake pages for a sign of life and loads again the ones that stay blank
+/// or frozen; failing again and again holds the account (as for crashes: `MAX_FAILURES` within
+/// `FAILURE_WINDOW`). Not while offline, during a call or while a job drives the page.
+fn watchdog_tick<R: Runtime>(app: &AppHandle<R>, stood: bool) {
+    let now = Instant::now();
+    let state = app.state::<State>();
+    let offline = is_offline(app);
+    let pages: Vec<(String, Instant, Option<Instant>)> = {
+        let mut live = state.live.lk();
+        if stood {
+            // the computer slept or the app stood still: nobody could answer, count afresh
+            for l in live.values_mut().filter(|l| !l.asleep) {
+                l.loaded_at = Some(now);
+                l.beat = None;
+                l.pinged = None;
+            }
+            return;
+        }
+        live.iter()
+            .filter(|(_, l)| !l.asleep && !l.audio && l.held_until.is_none_or(|t| t <= now))
+            .filter_map(|(id, l)| {
+                let since = l.beat.max(l.loaded_at)?;
+                Some((id.clone(), since, l.pinged))
+            })
+            .collect()
+    };
+    for (id, since, pinged) in pages {
+        let Some(webview) = app.get_webview(&label_of(&id)) else {
+            continue;
+        };
+        if state.page_jobs.lk().contains_key(&id) {
+            continue;
+        }
+        let blank = webview.url().is_ok_and(|u| u.as_str() == BLANK);
+        let visible = is_shown(app, &id);
+        match watch_verdict(
+            now,
+            since,
+            pinged,
+            visible,
+            blank,
+            recent_failures(app, &id),
+        ) {
+            Watch::Fine => {}
+            Watch::Ping => {
+                if let Some(l) = state.live.lk().get_mut(&id) {
+                    l.pinged = Some(now);
+                }
+                let _ = webview.eval(PING_JS);
+            }
+            Watch::Reload if offline => {}
+            Watch::Reload => {
+                let n = note_failure(app, &id);
+                if recovery_for(1, n) == Recovery::Sleep {
+                    hold_account(app, &id);
+                } else {
+                    app_log(
+                        app,
+                        &format!("account {id}: the page shows nothing, loading it again"),
+                    );
+                    reload(app, &id);
+                }
+            }
+        }
+    }
 }
 
 fn downloads_dir<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
@@ -2125,8 +2626,8 @@ fn download_target<R: Runtime>(app: &AppHandle<R>, suggested: &std::path::Path) 
 fn rebuild_webviews<R: Runtime>(app: &AppHandle<R>) {
     let ids: Vec<(String, bool)> = {
         let state = app.state::<State>();
-        let store = state.store.lock().unwrap();
-        let live = state.live.lock().unwrap();
+        let store = state.store.lk();
+        let live = state.live.lk();
         store
             .accounts
             .iter()
@@ -2166,8 +2667,7 @@ fn rebuild_account<R: Runtime>(app: &AppHandle<R>, id: &str) {
         let asleep = app
             .state::<State>()
             .live
-            .lock()
-            .unwrap()
+            .lk()
             .get(&id)
             .is_some_and(|l| l.asleep);
         create_account_webview(&app, &id, false, asleep);
@@ -2230,7 +2730,7 @@ fn check_update<R: Runtime>(app: &AppHandle<R>, manual: bool) {
         let result = update::check();
         match &result {
             Ok(found) => {
-                *app.state::<State>().update.lock().unwrap() = found.clone();
+                *app.state::<State>().update.lk() = found.clone();
                 notify_changed(&app);
             }
             Err(e) => eprintln!("update check failed: {e}"),
@@ -2260,19 +2760,19 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
     let rp = repeat::summary(app);
     let inbox_unread = inbox::unread_chats(app);
     let state = app.state::<State>();
-    let store = state.store.lock().unwrap();
-    let unread = state.unread.lock().unwrap();
-    let live = state.live.lock().unwrap();
-    let pending = state.update.lock().unwrap().clone();
-    let panel_open = *state.panel_open.lock().unwrap();
-    let panel_broadcast = *state.panel_broadcast.lock().unwrap();
-    let panel_ai = *state.panel_ai.lock().unwrap();
-    let panel_repeat = *state.panel_repeat.lock().unwrap();
-    let panel_inbox = *state.panel_inbox.lock().unwrap();
-    let net_restart = state.net_restart.lock().unwrap().clone();
-    let root = *state.root.lock().unwrap();
-    let pool_wait = state.pool_wait.lock().unwrap().clone();
-    let pool_short = state.pool_short.lock().unwrap().clone();
+    let store = state.store.lk();
+    let unread = state.unread.lk();
+    let live = state.live.lk();
+    let pending = state.update.lk().clone();
+    let panel_open = *state.panel_open.lk();
+    let panel_broadcast = *state.panel_broadcast.lk();
+    let panel_ai = *state.panel_ai.lk();
+    let panel_repeat = *state.panel_repeat.lk();
+    let panel_inbox = *state.panel_inbox.lk();
+    let net_restart = state.net_restart.lk().clone();
+    let root = *state.root.lk();
+    let pool_wait = state.pool_wait.lk().clone();
+    let pool_short = state.pool_short.lk().clone();
     let now = Instant::now();
     Snapshot {
         accounts: store
@@ -2344,15 +2844,15 @@ fn notify_changed<R: Runtime>(app: &AppHandle<R>) {
 /// The account's page is shown on screen now (the active account, settings closed).
 fn is_shown<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
     let state = app.state::<State>();
-    let open = *state.panel_open.lock().unwrap();
-    !open && state.store.lock().unwrap().active.as_deref() == Some(id)
+    let open = *state.panel_open.lk();
+    !open && state.store.lk().active.as_deref() == Some(id)
 }
 
 /// Takes the account's page for one job of the broadcast or the auto-reply; false = the other one
 /// has it.
 fn page_claim<R: Runtime>(app: &AppHandle<R>, id: &str, who: &'static str) -> bool {
     let state = app.state::<State>();
-    let mut jobs = state.page_jobs.lock().unwrap();
+    let mut jobs = state.page_jobs.lk();
     match jobs.get(id) {
         Some(w) => *w == who,
         None => {
@@ -2363,7 +2863,7 @@ fn page_claim<R: Runtime>(app: &AppHandle<R>, id: &str, who: &'static str) -> bo
 }
 
 fn page_release<R: Runtime>(app: &AppHandle<R>, id: &str) {
-    app.state::<State>().page_jobs.lock().unwrap().remove(id);
+    app.state::<State>().page_jobs.lk().remove(id);
 }
 
 /// Another job (the broadcast) drives the page now.
@@ -2375,8 +2875,7 @@ fn page_busy<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
 fn page_busy_for<R: Runtime>(app: &AppHandle<R>, id: &str, who: &str) -> bool {
     app.state::<State>()
         .page_jobs
-        .lock()
-        .unwrap()
+        .lk()
         .get(id)
         .is_some_and(|w| *w != who)
 }
@@ -2400,19 +2899,23 @@ fn state_get<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<Snaps
 fn select<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let state = app.state::<State>();
     {
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         if let Some(prev) = store.active.clone() {
-            if let Some(l) = state.live.lock().unwrap().get_mut(&prev) {
+            if let Some(l) = state.live.lk().get_mut(&prev) {
                 l.last_used = Some(Instant::now());
             }
         }
         store.active = Some(id.to_string());
         save_store(app, &store);
     }
-    *state.panel_open.lock().unwrap() = false;
-    if let Some(l) = state.live.lock().unwrap().get_mut(id) {
+    *state.panel_open.lk() = false;
+    if let Some(l) = state.live.lk().get_mut(id) {
         l.last_used = Some(Instant::now());
+        // opened by the user: a fresh try for a held account, and memory no longer keeps it asleep
+        l.held_until = None;
+        l.memory_slept = false;
     }
+    state.failures.lk().remove(id);
     set_asleep(app, id, false);
     show_current(app);
     reconcile(app);
@@ -2437,7 +2940,7 @@ fn account_add<R: Runtime>(
         .filter(|n: &String| !n.is_empty());
     let state = app.state::<State>();
     let id = {
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         if store.accounts.len() >= MAX_ACCOUNTS {
             return Err(format!("Не больше {MAX_ACCOUNTS} аккаунтов"));
         }
@@ -2477,8 +2980,7 @@ fn account_select<R: Runtime>(
     if !app
         .state::<State>()
         .store
-        .lock()
-        .unwrap()
+        .lk()
         .accounts
         .iter()
         .any(|a| a.id == id)
@@ -2510,7 +3012,7 @@ fn account_update<R: Runtime>(
     let mut media_changed = false;
     {
         let state = app.state::<State>();
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         let Some(a) = store.accounts.iter_mut().find(|a| a.id == id) else {
             return Err("unknown account".into());
         };
@@ -2564,13 +3066,13 @@ fn reload<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let asleep = app
         .state::<State>()
         .live
-        .lock()
-        .unwrap()
+        .lk()
         .get(id)
         .is_some_and(|l| l.asleep);
     if !asleep {
         asks_drop_account(app, id);
         if let Some(w) = app.get_webview(&label_of(id)) {
+            mark_loading(app, id);
             let _ = w.navigate(account_url(app, id));
         }
     }
@@ -2589,7 +3091,7 @@ fn net_set<R: Runtime>(
     let net = net.map(Net::normalized).transpose()?;
     let touched: Vec<String> = {
         let state = app.state::<State>();
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         let touched = match &id {
             Some(id) => {
                 let Some(a) = store.accounts.iter_mut().find(|a| &a.id == id) else {
@@ -2627,8 +3129,7 @@ fn net_set<R: Runtime>(
             let app_net = app
                 .state::<State>()
                 .store
-                .lock()
-                .unwrap()
+                .lk()
                 .net
                 .clone()
                 .unwrap_or(Net::Direct);
@@ -2653,7 +3154,7 @@ fn apply_net<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let root = root(app);
     let (eff, want, home) = {
         let state = app.state::<State>();
-        let store = state.store.lock().unwrap();
+        let store = state.store.lk();
         match store.accounts.iter().find(|a| a.id == id) {
             Some(a) => (effective(&store, a), wants_own(&store, a, root), a.own_home),
             None => return,
@@ -2691,7 +3192,7 @@ fn apply_net<R: Runtime>(app: &AppHandle<R>, id: &str) {
         }
         {
             let state = app.state::<State>();
-            let mut restart = state.net_restart.lock().unwrap();
+            let mut restart = state.net_restart.lk();
             if placed {
                 restart.remove(&id);
             } else {
@@ -2701,8 +3202,7 @@ fn apply_net<R: Runtime>(app: &AppHandle<R>, id: &str) {
         let asleep = app
             .state::<State>()
             .live
-            .lock()
-            .unwrap()
+            .lk()
             .get(&id)
             .is_none_or(|l| l.asleep);
         if had || !asleep {
@@ -2729,7 +3229,7 @@ fn net_status<R: Runtime>(
     from_ui(&webview)?;
     let ids: Vec<String> = {
         let state = app.state::<State>();
-        let store = state.store.lock().unwrap();
+        let store = state.store.lk();
         store.accounts.iter().map(|a| a.id.clone()).collect()
     };
     Ok(ids
@@ -2772,15 +3272,11 @@ fn pool_take<R: Runtime>(app: &AppHandle<R>, store: &mut Store, id: &str, prefer
     match store.pool.choose(id, &prefer, roll()) {
         Ok(exit) => {
             store.pool.assign(id, &exit, now_secs());
-            state.pool_short.lock().unwrap().remove(id);
+            state.pool_short.lk().remove(id);
             true
         }
         Err(short) => {
-            state
-                .pool_short
-                .lock()
-                .unwrap()
-                .insert(id.to_string(), short);
+            state.pool_short.lk().insert(id.to_string(), short);
             false
         }
     }
@@ -2789,10 +3285,10 @@ fn pool_take<R: Runtime>(app: &AppHandle<R>, store: &mut Store, id: &str, prefer
 /// Why the account's exit must not change right now, if it must not.
 fn pool_busy<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<&'static str> {
     let state = app.state::<State>();
-    if state.page_jobs.lock().unwrap().contains_key(id) {
+    if state.page_jobs.lk().contains_key(id) {
         return Some("рассылка или автоответ работает в этом аккаунте");
     }
-    if let Some(l) = state.live.lock().unwrap().get(id) {
+    if let Some(l) = state.live.lk().get(id) {
         if l.broadcast {
             return Some("с этого аккаунта идёт рассылка");
         }
@@ -2816,7 +3312,7 @@ const USER_IN_IT: &str = "вы сейчас в этом аккаунте";
 fn pool_change<R: Runtime>(app: &AppHandle<R>, id: &str, asked: bool) -> Result<bool, String> {
     let has_exit = {
         let state = app.state::<State>();
-        let store = state.store.lock().unwrap();
+        let store = state.store.lk();
         store.pool.net_of(id).is_some()
     };
     // a first exit is taken at once; a change waits for a quiet moment
@@ -2824,8 +3320,7 @@ fn pool_change<R: Runtime>(app: &AppHandle<R>, id: &str, asked: bool) -> Result<
         if let Some(why) = pool_busy(app, id).filter(|w| !(asked && *w == USER_IN_IT)) {
             app.state::<State>()
                 .pool_wait
-                .lock()
-                .unwrap()
+                .lk()
                 .insert(id.to_string(), why.to_string());
             return Err(format!(
                 "Сейчас нельзя: {why}. Смена пройдёт, когда закончится."
@@ -2834,7 +3329,7 @@ fn pool_change<R: Runtime>(app: &AppHandle<R>, id: &str, asked: bool) -> Result<
     }
     let changed = {
         let state = app.state::<State>();
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         if !store.accounts.iter().any(|a| a.id == id && a.pool) {
             return Ok(false);
         }
@@ -2844,15 +3339,14 @@ fn pool_change<R: Runtime>(app: &AppHandle<R>, id: &str, asked: bool) -> Result<
         }
         ok
     };
-    app.state::<State>().pool_wait.lock().unwrap().remove(id);
+    app.state::<State>().pool_wait.lk().remove(id);
     if changed {
         apply_net(app, id);
         // what the new exit shows to the internet, once its tunnel is up
         let exit = app
             .state::<State>()
             .store
-            .lock()
-            .unwrap()
+            .lk()
             .pool
             .slots
             .get(id)
@@ -2873,7 +3367,7 @@ fn pool_tick<R: Runtime>(app: &AppHandle<R>) {
     let now = now_secs();
     let todo: Vec<String> = {
         let state = app.state::<State>();
-        let store = state.store.lock().unwrap();
+        let store = state.store.lk();
         store
             .accounts
             .iter()
@@ -2883,16 +3377,16 @@ fn pool_tick<R: Runtime>(app: &AppHandle<R>) {
             .collect()
     };
     let before = (
-        app.state::<State>().pool_wait.lock().unwrap().clone(),
-        app.state::<State>().pool_short.lock().unwrap().clone(),
+        app.state::<State>().pool_wait.lk().clone(),
+        app.state::<State>().pool_short.lk().clone(),
     );
     let mut changed = false;
     for id in todo {
         changed |= pool_change(app, &id, false).unwrap_or(false);
     }
     let after = (
-        app.state::<State>().pool_wait.lock().unwrap().clone(),
-        app.state::<State>().pool_short.lock().unwrap().clone(),
+        app.state::<State>().pool_wait.lk().clone(),
+        app.state::<State>().pool_short.lk().clone(),
     );
     if changed || before != after {
         notify_changed(app);
@@ -2933,15 +3427,8 @@ fn probe_net(net: &Net) -> Result<pool::Seen, String> {
 /// Checks one exit and keeps what it showed; a country found this way fills an unknown one.
 fn pool_probe_one<R: Runtime>(app: &AppHandle<R>, exit: &str) {
     let state = app.state::<State>();
-    let _one = state.pool_probe.lock().unwrap();
-    let Some(net) = state
-        .store
-        .lock()
-        .unwrap()
-        .pool
-        .exit(exit)
-        .map(|e| e.net.clone())
-    else {
+    let _one = state.pool_probe.lk();
+    let Some(net) = state.store.lk().pool.exit(exit).map(|e| e.net.clone()) else {
         return;
     };
     let seen = probe_net(&net).unwrap_or_else(|e| pool::Seen {
@@ -2950,7 +3437,7 @@ fn pool_probe_one<R: Runtime>(app: &AppHandle<R>, exit: &str) {
         ..Default::default()
     });
     {
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         if let Some(e) = store.pool.exits.iter_mut().find(|e| e.id == exit) {
             if e.country.is_empty() && !seen.country.is_empty() {
                 e.country = seen.country.clone();
@@ -3002,7 +3489,7 @@ fn pool_add<R: Runtime>(
     let new_ids: Vec<String> = exits.iter().map(|e| e.id.clone()).collect();
     let added = {
         let state = app.state::<State>();
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         let n = store.pool.add(exits);
         save_store(&app, &store);
         n
@@ -3013,7 +3500,7 @@ fn pool_add<R: Runtime>(
         pool_tick(&app2);
         let unknown: Vec<String> = {
             let state = app2.state::<State>();
-            let store = state.store.lock().unwrap();
+            let store = state.store.lk();
             store
                 .pool
                 .exits
@@ -3044,7 +3531,7 @@ fn pool_remove<R: Runtime>(
     from_ui(&webview)?;
     let lost: Vec<String> = {
         let state = app.state::<State>();
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         let ids: Vec<String> = match &exit {
             Some(e) => vec![e.clone()],
             None => store.pool.exits.iter().map(|e| e.id.clone()).collect(),
@@ -3080,7 +3567,7 @@ fn pool_config<R: Runtime>(
     from_ui(&webview)?;
     {
         let state = app.state::<State>();
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         store.pool.every_days = every_days.min(90);
         store.pool.same_country = same_country;
         save_store(&app, &store);
@@ -3100,7 +3587,7 @@ fn pool_account<R: Runtime>(
     from_ui(&webview)?;
     {
         let state = app.state::<State>();
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         let Some(a) = store.accounts.iter_mut().find(|a| a.id == id) else {
             return Err("unknown account".into());
         };
@@ -3110,8 +3597,8 @@ fn pool_account<R: Runtime>(
         a.pool = on;
         if !on {
             store.pool.leave(&id);
-            state.pool_short.lock().unwrap().remove(&id);
-            state.pool_wait.lock().unwrap().remove(&id);
+            state.pool_short.lk().remove(&id);
+            state.pool_wait.lk().remove(&id);
         }
         save_store(&app, &store);
     }
@@ -3153,7 +3640,7 @@ fn pool_check<R: Runtime>(
         None => {
             let ids: Vec<String> = {
                 let state = app.state::<State>();
-                let store = state.store.lock().unwrap();
+                let store = state.store.lk();
                 store.pool.exits.iter().map(|e| e.id.clone()).collect()
             };
             std::thread::spawn(move || {
@@ -3177,7 +3664,7 @@ fn account_move<R: Runtime>(
     from_ui(&webview)?;
     {
         let state = app.state::<State>();
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         if let Some(i) = store.accounts.iter().position(|a| a.id == id) {
             let a = store.accounts.remove(i);
             let to = to.min(store.accounts.len());
@@ -3199,17 +3686,30 @@ async fn account_remove<R: Runtime>(
     from_ui(&webview)?;
     let next = {
         let state = app.state::<State>();
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         store.accounts.retain(|a| a.id != id);
         store.pool.leave(&id);
+        // its labels / notes and the reminders already shown for it
+        store.meta.remove(&id);
+        let told = format!("{id}|");
+        store.told.retain(|k, _| !k.starts_with(&told));
         if store.active.as_deref() == Some(id.as_str()) {
             store.active = store.accounts.first().map(|a| a.id.clone());
         }
         save_store(&app, &store);
-        state.unread.lock().unwrap().remove(&id);
-        state.live.lock().unwrap().remove(&id);
+        state.unread.lk().remove(&id);
+        state.live.lk().remove(&id);
+        state.failures.lk().remove(&id);
+        state.pool_wait.lk().remove(&id);
+        state.pool_short.lk().remove(&id);
+        state.net_restart.lk().remove(&id);
         store.active.clone()
     };
+    // what Автоответы, Автоповтор, Рассылка and «Входящие» kept about it
+    autoreply::forget(&app, &id);
+    repeat::forget(&app, &id);
+    broadcast::forget(&app, &id);
+    inbox::forget(&app, &id);
     asks_drop_account(&app, &id);
     if let Some(w) = app.get_webview(&label_of(&id)) {
         let _ = w.clear_all_browsing_data();
@@ -3262,18 +3762,12 @@ fn account_menu<R: Runtime>(
         let state = app.state::<State>();
         let keep = state
             .store
-            .lock()
-            .unwrap()
+            .lk()
             .accounts
             .iter()
             .find(|a| a.id == id)
             .is_some_and(|a| a.keep_awake);
-        let asleep = state
-            .live
-            .lock()
-            .unwrap()
-            .get(&id)
-            .is_some_and(|l| l.asleep);
+        let asleep = state.live.lk().get(&id).is_some_and(|l| l.asleep);
         (keep, asleep)
     };
     let e = |e: tauri::Error| e.to_string();
@@ -3325,7 +3819,7 @@ fn account_menu<R: Runtime>(
 /// Returns true if it was built now.
 fn ensure_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<&str>, intent: Option<&str>) -> bool {
     let state = app.state::<State>();
-    let _building = state.building.lock().unwrap();
+    let _building = state.building.lk();
     if app.get_webview(PANEL_LABEL).is_some() {
         return false;
     }
@@ -3342,7 +3836,7 @@ fn ensure_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<&str>, intent: Opt
     }
     match window.add_child(local_page(app, PANEL_LABEL, &page), pos, size) {
         Ok(w) => {
-            if !*state.panel_open.lock().unwrap() {
+            if !*state.panel_open.lk() {
                 let _ = w.hide();
             }
             true
@@ -3381,11 +3875,11 @@ fn open_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<String>) {
 /// Opens the settings panel, optionally for a dialog the rail cannot draw in its narrow strip
 /// (removing an account, installing an update, a message): `remove:<id>`, `install`, `notice:<text>`.
 fn open_panel_for<R: Runtime>(app: &AppHandle<R>, focus: Option<String>, intent: Option<String>) {
-    let was_open = std::mem::replace(&mut *app.state::<State>().panel_open.lock().unwrap(), true);
-    *app.state::<State>().panel_broadcast.lock().unwrap() = false;
-    *app.state::<State>().panel_ai.lock().unwrap() = false;
-    *app.state::<State>().panel_repeat.lock().unwrap() = false;
-    *app.state::<State>().panel_inbox.lock().unwrap() = false;
+    let was_open = std::mem::replace(&mut *app.state::<State>().panel_open.lk(), true);
+    *app.state::<State>().panel_broadcast.lk() = false;
+    *app.state::<State>().panel_ai.lk() = false;
+    *app.state::<State>().panel_repeat.lk() = false;
+    *app.state::<State>().panel_inbox.lk() = false;
     let intent = intent.map(|i| if was_open { i } else { format!("solo:{i}") });
     if ensure_panel(app, focus.as_deref(), intent.as_deref()) {
         // Just built: the page reads the focused account and the intent from its URL.
@@ -3439,11 +3933,11 @@ fn open_module<R: Runtime>(app: &AppHandle<R>, ai: bool) {
 /// `which`: "bc" (Рассылка), "ai" (Автоответы), "rp" (Повтор).
 fn open_module_as<R: Runtime>(app: &AppHandle<R>, which: &str) {
     let state = app.state::<State>();
-    *state.panel_open.lock().unwrap() = true;
-    *state.panel_broadcast.lock().unwrap() = which == "bc";
-    *state.panel_ai.lock().unwrap() = which == "ai";
-    *state.panel_repeat.lock().unwrap() = which == "rp";
-    *state.panel_inbox.lock().unwrap() = which == "in";
+    *state.panel_open.lk() = true;
+    *state.panel_broadcast.lk() = which == "bc";
+    *state.panel_ai.lk() = which == "ai";
+    *state.panel_repeat.lk() = which == "rp";
+    *state.panel_inbox.lk() = which == "in";
     if !ensure_panel(app, None, None) {
         let _ = app.emit_to(PANEL_LABEL, "opened", ());
     }
@@ -3548,7 +4042,7 @@ fn rp_chat<R: Runtime>(
 #[tauri::command(async)]
 fn panel_close<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<(), String> {
     from_ui(&webview)?;
-    *app.state::<State>().panel_open.lock().unwrap() = false;
+    *app.state::<State>().panel_open.lk() = false;
     show_current(&app);
     notify_changed(&app);
     Ok(())
@@ -3564,7 +4058,7 @@ fn settings_set<R: Runtime>(
     let new = settings.clamp();
     let old = {
         let state = app.state::<State>();
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         let old = store.settings.clone();
         store.settings = new.clone();
         save_store(&app, &store);
@@ -3619,8 +4113,7 @@ async fn update_install<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> R
     let found = app
         .state::<State>()
         .update
-        .lock()
-        .unwrap()
+        .lk()
         .clone()
         .ok_or("Обновление не найдено")?;
     let path = tauri::async_runtime::spawn_blocking(move || update::download(&found))
@@ -3637,7 +4130,7 @@ async fn update_install<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> R
 #[tauri::command(async)]
 fn ask_list<R: Runtime>(webview: Webview<R>, app: AppHandle<R>) -> Result<Vec<Ask>, String> {
     from_ui(&webview)?;
-    Ok(app.state::<State>().asks.lock().unwrap().clone())
+    Ok(app.state::<State>().asks.lk().clone())
 }
 
 /// The prompt's answer. `remember` keeps it in the account's settings; allowing a refused
@@ -3652,21 +4145,14 @@ fn ask_answer<R: Runtime>(
 ) -> Result<(), String> {
     from_ui(&webview)?;
     let state = app.state::<State>();
-    let Some(ask) = state
-        .asks
-        .lock()
-        .unwrap()
-        .iter()
-        .find(|a| a.id == id)
-        .cloned()
-    else {
+    let Some(ask) = state.asks.lk().iter().find(|a| a.id == id).cloned() else {
         return Ok(());
     };
     // A Windows hint only closes: there is nothing to remember.
     let remember = !ask.system && (remember || (ask.blocked && allow));
     // Requests of the same account and device waiting behind this one get the same answer.
     let same: Vec<u64> = {
-        let mut asks = state.asks.lock().unwrap();
+        let mut asks = state.asks.lk();
         let ids: Vec<u64> = asks
             .iter()
             .filter(|a| {
@@ -3686,7 +4172,7 @@ fn ask_answer<R: Runtime>(
         finish_requests(&app, same, allow);
     }
     if remember {
-        let mut store = state.store.lock().unwrap();
+        let mut store = state.store.lk();
         if let Some(a) = store.accounts.iter_mut().find(|a| a.id == ask.account) {
             a.media.set(
                 ask.device,
@@ -3990,9 +4476,9 @@ fn on_menu<R: Runtime>(app: &AppHandle<R>, raw: &str) {
         "edit" => open_panel(app, Some(id.to_string())),
         "sleep" => {
             let state = app.state::<State>();
-            let active = state.store.lock().unwrap().active.clone();
+            let active = state.store.lk().active.clone();
             if active.as_deref() != Some(id) {
-                if let Some(l) = state.live.lock().unwrap().get_mut(id) {
+                if let Some(l) = state.live.lk().get_mut(id) {
                     l.last_used = None;
                     l.wake_until = None;
                 }
@@ -4003,7 +4489,7 @@ fn on_menu<R: Runtime>(app: &AppHandle<R>, raw: &str) {
         "personal" => {
             let on = {
                 let state = app.state::<State>();
-                let mut store = state.store.lock().unwrap();
+                let mut store = state.store.lk();
                 let on = store.accounts.iter_mut().find(|a| a.id == id).map(|a| {
                     a.personal_only = !a.personal_only;
                     a.personal_only
@@ -4021,7 +4507,7 @@ fn on_menu<R: Runtime>(app: &AppHandle<R>, raw: &str) {
         "keep" => {
             {
                 let state = app.state::<State>();
-                let mut store = state.store.lock().unwrap();
+                let mut store = state.store.lk();
                 if let Some(a) = store.accounts.iter_mut().find(|a| a.id == id) {
                     a.keep_awake = !a.keep_awake;
                 }
@@ -4057,6 +4543,9 @@ pub fn main() {
         .manage(State::default())
         .setup(|app| {
             let handle = app.handle().clone();
+            if let Ok(dir) = handle.path().app_data_dir() {
+                install_panic_log(dir);
+            }
             autoreply::load(&handle);
             repeat::load(&handle);
             let mut store = load_store(&handle);
@@ -4097,8 +4586,8 @@ pub fn main() {
                 }
                 None => None,
             };
-            *handle.state::<State>().root.lock().unwrap() = Root { port, calls_direct };
-            *handle.state::<State>().store.lock().unwrap() = store;
+            *handle.state::<State>().root.lk() = Root { port, calls_direct };
+            *handle.state::<State>().store.lk() = store;
             broadcast::load(&handle);
             broadcast::spawn(&handle);
             autoreply::spawn(&handle);
@@ -4130,7 +4619,7 @@ pub fn main() {
             repeat::mark_live(&handle);
             let h = handle.clone();
             std::thread::spawn(move || {
-                let active = h.state::<State>().store.lock().unwrap().active.clone();
+                let active = h.state::<State>().store.lk().active.clone();
                 if let Some(id) = &active {
                     create_account_webview(&h, id, false, false);
                     show_current(&h);
@@ -4158,7 +4647,7 @@ pub fn main() {
             layout(&handle);
 
             // Sleep mode: first check 30 s after start, then every `check_every_min`.
-            *handle.state::<State>().last_cycle.lock().unwrap() = Some(
+            *handle.state::<State>().last_cycle.lk() = Some(
                 Instant::now() - Duration::from_secs(settings(&handle).check_every_min as u64 * 60)
                     + Duration::from_secs(30),
             );
@@ -4167,6 +4656,20 @@ pub fn main() {
                 std::thread::sleep(Duration::from_secs(10));
                 sleep_tick(&h, false);
                 remind_tick(&h);
+            });
+
+            // The page watchdog and the memory guard, every 5 seconds.
+            let h = handle.clone();
+            std::thread::spawn(move || {
+                let mut last = Instant::now();
+                loop {
+                    std::thread::sleep(Duration::from_secs(5));
+                    let now = Instant::now();
+                    let stood = now.duration_since(last) > Duration::from_secs(30);
+                    last = now;
+                    memory_guard(&h);
+                    watchdog_tick(&h, stood);
+                }
             });
 
             // «Пул VPN и прокси»: exits change when due, checked once a minute.
@@ -4466,13 +4969,7 @@ mod tests {
         Live {
             last_used: Some(now - Duration::from_secs(used_ago)),
             asleep,
-            wake_until: None,
-            last_check: None,
-            checked_at: None,
-            audio: false,
-            broadcast: false,
-            autoreply: false,
-            repeat: false,
+            ..Live::default()
         }
     }
 
@@ -4499,6 +4996,7 @@ mod tests {
             sort: SortConfig::default(),
             meta: BTreeMap::new(),
             told: BTreeMap::new(),
+            load_failed: false,
         };
         let mut l = HashMap::new();
         l.insert("a".to_string(), live(false, 5000, now));
@@ -4527,6 +5025,94 @@ mod tests {
             ..store
         };
         assert_eq!(awake_set(&store, &l, now).len(), 4);
+
+        // Held (failing) or slept for memory: stays asleep even with the sleep mode off, but the open
+        // account is never kept off.
+        l.get_mut("b").unwrap().held_until = Some(now + Duration::from_secs(60));
+        l.get_mut("c").unwrap().memory_slept = true;
+        l.get_mut("a").unwrap().memory_slept = true;
+        let mut awake = awake_set(&store, &l, now);
+        awake.sort();
+        assert_eq!(awake, vec!["a", "d"]);
+        // the hold is over
+        l.get_mut("b").unwrap().held_until = Some(now - Duration::from_secs(1));
+        assert!(awake_set(&store, &l, now).contains(&"b".to_string()));
+    }
+
+    #[test]
+    fn a_page_without_signs_of_life_is_loaded_again_with_backoff() {
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        // freshly loaded: asked at once, then not before the next ping time
+        assert_eq!(watch_verdict(at(1), t0, None, true, false, 0), Watch::Ping);
+        assert_eq!(
+            watch_verdict(at(5), t0, Some(at(1)), true, false, 0),
+            Watch::Fine
+        );
+        assert_eq!(
+            watch_verdict(at(11), t0, Some(at(1)), true, false, 0),
+            Watch::Ping
+        );
+        // on screen: 45 s of silence; hidden: 120 s
+        assert_eq!(
+            watch_verdict(at(46), t0, Some(at(41)), true, false, 0),
+            Watch::Reload
+        );
+        assert_eq!(
+            watch_verdict(at(46), t0, Some(at(41)), false, false, 0),
+            Watch::Fine
+        );
+        assert_eq!(
+            watch_verdict(at(121), t0, Some(at(100)), false, false, 0),
+            Watch::Reload
+        );
+        // each recent failure waits longer
+        assert_eq!(
+            watch_verdict(at(60), t0, Some(at(55)), true, false, 1),
+            Watch::Fine
+        );
+        assert_eq!(
+            watch_verdict(at(91), t0, Some(at(85)), true, false, 1),
+            Watch::Reload
+        );
+        // still about:blank after it was woken
+        assert_eq!(
+            watch_verdict(at(21), t0, Some(at(15)), false, true, 0),
+            Watch::Reload
+        );
+        // an answer counts from then
+        assert_eq!(
+            watch_verdict(at(200), at(190), Some(at(190)), false, false, 0),
+            Watch::Fine
+        );
+        // the fourth failure within the window holds the account
+        assert_eq!(recovery_for(1, 3), Recovery::Reload);
+        assert_eq!(recovery_for(1, 4), Recovery::Sleep);
+    }
+
+    #[test]
+    fn a_store_that_cannot_be_read_is_never_replaced() {
+        let dir = std::env::temp_dir().join(format!("hivomax-store-{}", new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.json");
+        // no file: a fresh start that may save
+        assert!(read_store(&path).is_ok_and(|s| s.accounts.is_empty()));
+        // broken file, good .bak: the .bak, and the broken file is kept as .bad
+        std::fs::write(&path, b"{broken").unwrap();
+        std::fs::write(
+            path.with_extension("json.bak"),
+            br##"{"accounts":[{"id":"a","name":"A","color":"#000"}],"active":"a"}"##,
+        )
+        .unwrap();
+        assert_eq!(read_store(&path).unwrap().accounts.len(), 1);
+        assert_eq!(
+            std::fs::read(path.with_extension("json.bad")).unwrap(),
+            b"{broken"
+        );
+        // both broken: an error, so the caller starts with load_failed and saves nothing
+        std::fs::write(path.with_extension("json.bak"), b"nope").unwrap();
+        assert!(read_store(&path).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
