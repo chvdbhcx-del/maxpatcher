@@ -23,7 +23,8 @@ pub const TITLE_TAG: &str = "\u{2063}HVI:";
 /// rail's counter).
 const EVERY_SHOWN: Duration = Duration::from_secs(4);
 const EVERY_HIDDEN: Duration = Duration::from_secs(30);
-const ROWS_MAX: usize = 60;
+/// up to 60 chats that wait and 60 more for «Все чаты»
+const ROWS_MAX: usize = 120;
 
 const SCAN_JS: &str = r#"(() => { if (!window.__hvInboxScan) return; const t = document.title; if (t.startsWith('\u2063')) return; let r; try { r = window.__hvInboxScan(); } catch (e) { return; } document.title = '\u2063HVI:' + Date.now() + ':' + JSON.stringify(r); setTimeout(() => { if (document.title.startsWith('\u2063HVI:')) document.title = t; }, 30); })();"#;
 
@@ -54,6 +55,14 @@ pub struct Row {
     pub labels: Vec<Label>,
     #[serde(default)]
     pub note: bool,
+    /// waits for an answer (unread, or marked): in «Входящие»; false = only in «Все чаты».
+    /// A page from before «Все чаты» sends only waiting chats.
+    #[serde(default = "yes")]
+    pub w: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Default)]
@@ -105,6 +114,7 @@ pub fn parse(json: &str) -> Option<Vec<Row>> {
                     })
                     .collect(),
                 note: r.note,
+                w: r.w,
             })
             .collect(),
     )
@@ -330,6 +340,8 @@ mod tests {
         assert_eq!(rows[1].status, "");
         assert_eq!(rows[1].unread, 9999);
         assert!(parse("not json").is_none());
+        assert!(rows[0].w, "a page without «w» sends only waiting chats");
+        assert!(!parse(r#"[{"key":"k","w":false}]"#).unwrap()[0].w);
     }
 
     #[test]

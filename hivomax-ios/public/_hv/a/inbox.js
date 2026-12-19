@@ -8,7 +8,8 @@
   var S = H.S, esc = H.esc;
   var STATUS = { new: ["Новый", "#1e88e5"], work: ["В работе", "#f57c00"], wait: ["Ждёт клиента", "#8e24aa"], done: ["Готово", "#007aff"] };
   var ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>';
-  var filter = "all", rows = [];
+  var filter = "all", rows = [], all = false; // all: «Все чаты» (every chat), else «Входящие» (only waiting ones)
+  var CHATS = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z"/></svg>';
 
   function collect() {
     var out = [];
@@ -18,7 +19,7 @@
       (list || []).forEach(function (r) { out.push(Object.assign({ acc: a.id }, r)); });
     });
     out.sort(function (x, y) { return (y.t || 0) - (x.t || 0); });
-    rows = out;
+    rows = all ? out : out.filter(function (r) { return r.w !== false; });
     return out;
   }
   function match(r, f) {
@@ -43,7 +44,7 @@
       ["new", "work", "wait"].map(function (k) { return [k, STATUS[k][0], STATUS[k][1]]; }),
       labels.map(function (l) { return ["#" + l.name, "# " + l.name, l.color]; }));
     if (!opts.some(function (o) { return o[0] === filter; })) filter = "all";
-    var h = H.head("Входящие") + '<div class="chips">' + opts.map(function (o) {
+    var h = H.head(all ? "Все чаты" : "Входящие") + '<div class="chips">' + opts.map(function (o) {
       var n = rows.filter(function (r) { return match(r, o[0]); }).length;
       return '<button class="chip' + (o[0] === filter ? " on" : "") + '" data-in-f="' + esc(o[0]) + '"' + (o[2] ? ' style="--c:' + esc(o[2]) + '"' : "") + ">" + (o[2] ? "<i></i>" : "") + esc(o[1]) + "<span>" + n + "</span></button>";
     }).join("") + '</div><div class="sh-body">';
@@ -57,7 +58,7 @@
           '<span class="in-last"><span style="overflow:hidden;text-overflow:ellipsis">' + (r.note ? "📝 " : "") + esc(r.last || "") + "</span>" + (r.unread ? '<span class="cnt">' + (r.unread > 99 ? "99+" : r.unread) + "</span>" : "") + "</span>" +
           H.accDot(r.acc) + (tags ? "<div>" + tags + "</div>" : "") + "</span></button>";
       }).join("") + "</div>";
-    } else h += '<p class="empty">' + (!S.accounts.length ? "Нет аккаунтов." : filter === "all" ? "Все чаты прочитаны, отмеченных чатов нет." : "В этом фильтре пусто.") + "</p>";
+    } else h += '<p class="empty">' + (!S.accounts.length ? "Нет аккаунтов." : filter === "all" ? (all ? "Чатов пока нет. Откройте аккаунт, и его чаты появятся здесь." : "Все чаты прочитаны, отмеченных чатов нет.") : "В этом фильтре пусто.") + "</p>";
     var asleep = S.accounts.filter(function (a) { return !H.awake(a.id); });
     if (asleep.length) h += '<p class="hint">Спят и не показаны: ' + asleep.map(function (a) { return esc(a.name); }).join(", ") + ". Откройте аккаунт, чтобы его чаты появились здесь.</p>";
     h += '<p class="hint">Статус, метки и заметку чата ставят в полосе под заголовком открытого чата.</p>';
@@ -85,9 +86,13 @@
     S.accounts.forEach(function (a) { n += S.unread[a.id] || 0; });
     return n;
   }
+  H.ext.chats = {
+    render: function () { all = true; return render(); }, click: function (e) { all = true; return click(e); }, open: function () { filter = "all"; all = true; },
+    tile: function () { return { icon: CHATS, label: "Все чаты", on: true, dot: false }; },
+  };
   H.ext.inbox = {
-    render: render, click: click, open: function () { filter = "all"; },
+    render: function () { all = false; return render(); }, click: function (e) { all = false; return click(e); }, open: function () { filter = "all"; all = false; },
     tile: function () { var n = total(); return { icon: ICON, label: "Входящие", on: true, badge: n ? (n > 99 ? "99+" : String(n)) : "" }; },
   };
-  setInterval(function () { if (H.sheet() === "inbox") H.renderSheet(); }, 5000);
+  setInterval(function () { if (H.sheet() === "inbox" || H.sheet() === "chats") H.renderSheet(); }, 5000);
 })();

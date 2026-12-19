@@ -19,16 +19,17 @@ hvAutoMotion(); // data-m elements in settings.html animate when they are shown 
 
 // The rail's «Рассылка» and «Автоответы» open this page with only that module (broadcast.js,
 // autoreply.js); the gear — the settings without them.
-const MODES = { '': 'Настройки', bc: 'Рассылка по базе', ai: 'Автоответы', rp: 'Автоповтор', in: 'Входящие' };
+const MODES = { '': 'Настройки', bc: 'Рассылка по базе', ai: 'Автоответы', rp: 'Автоповтор', in: 'Входящие', all: 'Все чаты' };
 let panelMode = null;
 function applyMode(st) {
-  const m = st && st.panel_open ? (st.panel_broadcast ? 'bc' : st.panel_ai ? 'ai' : st.panel_repeat ? 'rp' : st.panel_inbox ? 'in' : '') : panelMode ?? '';
+  const m = st && st.panel_open ? (st.panel_broadcast ? 'bc' : st.panel_ai ? 'ai' : st.panel_repeat ? 'rp' : st.panel_inbox ? (st.panel_all ? 'all' : 'in') : '') : panelMode ?? '';
   if (m === panelMode) return;
   panelMode = m;
   document.body.classList.toggle('only-bc', m === 'bc');
   document.body.classList.toggle('only-ai', m === 'ai');
   document.body.classList.toggle('only-rp', m === 'rp');
-  document.body.classList.toggle('only-in', m === 'in');
+  document.body.classList.toggle('only-in', m === 'in' || m === 'all');
+  document.body.classList.toggle('in-all', m === 'all');
   $('.head h1').textContent = MODES[m];
   document.title = MODES[m] + ' — Hivo Max';
   page.scrollTop = 0;

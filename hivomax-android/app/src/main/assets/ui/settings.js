@@ -70,15 +70,16 @@ window.hvBc = (view) => emitAi('broadcast', view);
 window.hvRpResult = window.hvAiResult;
 // the module page: «ai» when opened from its button in the account strip, '' for the settings
 let mode = '';
-const aiState = () => Object.assign({}, snap || { accounts: [] }, { panel_open: true, panel_ai: mode === 'ai', panel_repeat: mode === 'rp', panel_inbox: mode === 'in', panel_broadcast: mode === 'bc' });
-const TITLE = { ai: 'Автоответы', rp: 'Автоповтор', in: 'Входящие', bc: 'Рассылка', '': 'Настройки' };
+const aiState = () => Object.assign({}, snap || { accounts: [] }, { panel_open: true, panel_ai: mode === 'ai', panel_repeat: mode === 'rp', panel_inbox: mode === 'in' || mode === 'all', panel_all: mode === 'all', panel_broadcast: mode === 'bc' });
+const TITLE = { ai: 'Автоответы', rp: 'Автоповтор', in: 'Входящие', all: 'Все чаты', bc: 'Рассылка', '': 'Настройки' };
 function setMode(m) {
   // a module starts on «Настройки» every time it is opened (autoreply.js / repeat.js see closed → open)
   emitAi('state', Object.assign(aiState(), { panel_open: false }));
   mode = m;
   document.body.classList.toggle('only-ai', m === 'ai');
   document.body.classList.toggle('only-rp', m === 'rp');
-  document.body.classList.toggle('only-in', m === 'in');
+  document.body.classList.toggle('only-in', m === 'in' || m === 'all');
+  document.body.classList.toggle('in-all', m === 'all');
   document.body.classList.toggle('only-bc', m === 'bc');
   $('.head h1').textContent = TITLE[m];
   document.title = TITLE[m] + ' — Hivo Max';
@@ -392,7 +393,7 @@ $('#permCam button').addEventListener('click', () => call('request_permission', 
 window.hvState = (s) => { snap = s; render(); emitAi('state', aiState()); };
 window.hvOpened = (section) => {
   paletteFor = null;
-  const isModule = ['ai', 'rp', 'in', 'bc'].includes(section);
+  const isModule = ['ai', 'rp', 'in', 'all', 'bc'].includes(section);
   setMode(isModule ? section : '');
   if (isModule) section = '';
   page.classList.remove('enter');

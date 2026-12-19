@@ -11,6 +11,7 @@ const bcastBtn = document.getElementById('bcast');
 const aiBtn = document.getElementById('aiBtn');
 const rpBtn = document.getElementById('rpBtn');
 const inBtn = document.getElementById('inBtn');
+const chBtn = document.getElementById('chBtn');
 let snap = { accounts: [], active: null, panel_open: false };
 let dragId = null;
 let pendingReveal = null; // id of a tile moved with Alt+↑/↓: scroll it into view on the next render
@@ -22,6 +23,7 @@ bcastBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('broadcast');
 aiBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('autoreply');
 rpBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('repeat');
 inBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('inbox');
+chBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('chats');
 document.querySelectorAll('.ripple').forEach(hvRipple);
 
 function fmtTime(sec) {
@@ -184,9 +186,13 @@ function render() {
   rpBtn.title = rp.on ? `Автоповтор — включён, ждут повтора: ${rp.waiting}` : 'Автоповтор — выключен';
   rpBtn.setAttribute('aria-label', rpBtn.title);
   // «Входящие»: how many chats in all loaded accounts wait unread
-  const inIn = snap.panel_open && !!snap.panel_inbox;
+  const inIn = snap.panel_open && !!snap.panel_inbox && !snap.panel_all;
   inBtn.classList.toggle('active', inIn);
   inBtn.setAttribute('aria-pressed', String(inIn));
+  // «Все чаты»: the same page with every chat of the loaded accounts
+  const inAll = snap.panel_open && !!snap.panel_inbox && !!snap.panel_all;
+  chBtn.classList.toggle('active', inAll);
+  chBtn.setAttribute('aria-pressed', String(inAll));
   const inN = snap.inbox_unread || 0;
   let inBadge = inBtn.querySelector('.badge:not(.leaving)');
   if (inN && !inBadge) { inBadge = document.createElement('span'); inBadge.className = 'badge'; inBadge.setAttribute('aria-hidden', 'true'); inBtn.querySelector('.f-icon').append(inBadge); }
@@ -304,8 +310,16 @@ aiBtn.addEventListener('click', () => {
   }
   invoke('ai_open');
 });
+chBtn.addEventListener('click', () => {
+  if (snap.panel_open && snap.panel_inbox && snap.panel_all) {
+    if (snap.accounts.length) invoke('panel_close');
+    else invoke('panel_open', {});
+    return;
+  }
+  invoke('chats_open');
+});
 inBtn.addEventListener('click', () => {
-  if (snap.panel_open && snap.panel_inbox) {
+  if (snap.panel_open && snap.panel_inbox && !snap.panel_all) {
     if (snap.accounts.length) invoke('panel_close');
     else invoke('panel_open', {});
     return;

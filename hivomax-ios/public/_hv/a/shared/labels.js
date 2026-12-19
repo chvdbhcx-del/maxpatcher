@@ -261,6 +261,7 @@
   const row = (key, name, unread, last, t, m) => ({
     key, name: name.slice(0, 80), unread, last: norm(last).slice(0, 90), t,
     status: (m && m.status) || '', labels: ((m && m.labels) || []).map((n) => ({ name: n, color: labelColor(n) })), note: !!(m && m.note),
+    w: !!unread || !!(m && (OPEN.has(m.status) || m.labels.length)),
   });
   window.__hvInboxScan = () => {
     const out = []; const seen = new Set();
@@ -269,7 +270,6 @@
       const c = D.rowInfo(r);
       if (!c.name || c.saved) return;
       const m = metaOf(c.key, c.name);
-      if (!c.unread && !(m && (OPEN.has(m.status) || m.labels.length))) return;
       seen.add(c.key); if (m) seen.add('n:' + m.name);
       out.push(row(c.key, c.name, c.unread, (c.mine ? 'Вы: ' : '') + c.preview, now - i * 60, m));
     });
@@ -278,8 +278,9 @@
       if (seen.has(k) || seen.has('n:' + m.name) || !(OPEN.has(m.status) || m.labels.length)) return;
       out.push(row(k, m.name || '', 0, '', Math.floor((m.at || 0) / 1000), m));
     });
+    // «Входящие» get the chats that wait (w), «Все чаты» every chat in the list: up to 60 of each kind
     out.sort((a, b) => (b.unread ? 1 : 0) - (a.unread ? 1 : 0) || b.t - a.t);
-    return out.slice(0, 60);
+    return out.filter((r) => r.w).slice(0, 60).concat(out.filter((r) => !r.w).slice(0, 60));
   };
   window.__hvOpenChat = (key) => {
     const name = key.startsWith('n:') ? key.slice(2) : ((meta.chats[key] || {}).name || '');

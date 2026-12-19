@@ -237,6 +237,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         }
         Sheet(this).header("Модули", null, "Работают для выбранных аккаунтов, пока Hivo Max на связи")
             .item("fam.inbox", "Входящие · все аккаунты") { openSettings("in") }
+            .item("fam.chats", "Все чаты · все аккаунты") { openSettings("all") }
             .item("fam.broadcast", "Рассылка · ${if (hub.broadcast.live) "идёт" else "не идёт"}") { openSettings("bc") }
             .item("fam.autoreply", "Автоответы · $ai") { openSettings("ai") }
             .item("fam.repeat", "Автоповтор · $rp") { openSettings("rp") }
@@ -529,7 +530,7 @@ class MainActivity : Activity(), AccountBar.Listener {
     companion object {
         const val EXTRA_ACCOUNT = "app.hivo.max.ACCOUNT"
         /** The panel sections that are module pages, not the settings. */
-        val MODULES = setOf("ai", "rp", "in", "bc")
+        val MODULES = setOf("ai", "rp", "in", "all", "bc")
         private const val REQ_FILES = 1
         private const val REQ_INSTALLS = 2
     }

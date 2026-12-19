@@ -382,7 +382,9 @@
     var items = [];
     var ib = EXT.inbox && EXT.inbox.tile && EXT.inbox.tile();
     if (ib) items.push(["inbox", ib]);
-    // порядок семьи Hivo (как в полосе Windows-версии): Входящие, Рассылка, Автоответы, Автоповтор
+    var ch = EXT.chats && EXT.chats.tile && EXT.chats.tile();
+    if (ch) items.push(["chats", ch]);
+    // порядок семьи Hivo (как в полосе Windows-версии): Входящие, Все чаты, Рассылка, Автоответы, Автоповтор
     ["bcast", "ai"].forEach(function (k) { var x = EXT[k] && EXT[k].tile && EXT[k].tile(); if (x) items.push([k, x]); });
     items.push(["repeat", { icon: I.rep, label: "Автоповтор", on: S.repeat.enabled, badge: n ? String(n) : "" }]);
     items.push(["settings", { icon: I.gear, label: "Настройки", on: true }]);
