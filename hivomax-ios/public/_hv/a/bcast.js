@@ -17,7 +17,7 @@
   var S = H.S, esc = H.esc;
   var KEY = "hv.bcast";
   var MAX = 5000, NOT_FOUND_STOP = 5, COOLDOWN = 24 * 3600000;
-  var ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+  var ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z"/></svg>';
   var DEF_LIMITS = { pmin: 35, pmax: 60, hour: 2, day: 20, trial: 3, errs: 3 }; // минуты; ~3–4 новых чата за 2–3 часа с аккаунта
   var STATUS = { pending: ["в очереди", "mute"], sent: ["отправлено", "ok"], not_found: ["нет в Max", "bad"], failed: ["не отправлено", "bad"], unknown: ["проверить вручную", "hand"] };
   var PHASE = {

@@ -23,7 +23,7 @@
     <p class="w-sub">Все ваши аккаунты Max в одном окне</p>
     <div class="w-feats">
       <div class="w-f"><span class="w-ic" data-icon="shield"></span><b>Отдельный вход</b><span>У каждого аккаунта свои данные, как в разных браузерах</span></div>
-      <div class="w-f"><span class="w-ic" data-icon="inbox"></span><b>Входящие</b><span>Непрочитанные чаты всех аккаунтов в одном списке</span></div>
+      <div class="w-f"><span class="w-ic" data-icon="inbox" data-fam="inbox"></span><b>Входящие</b><span>Непрочитанные чаты всех аккаунтов в одном списке</span></div>
       <div class="w-f"><span class="w-ic" data-icon="bell"></span><b>Уведомления</b><span>С именем аккаунта, даже когда окно свёрнуто</span></div>
       <div class="w-f"><span class="w-ic" data-icon="tunnel"></span><b>Свой прокси</b><span>Прокси или WireGuard отдельно для каждого аккаунта</span></div>
     </div>
@@ -55,13 +55,13 @@
     </section>
 
     <section class="card" style="--i:1" id="aiLink">
-      <button class="row ai-go ripple" id="aiGo"><span class="ai-go-ic" data-icon="bot"></span><span><b>Автоответы</b><small id="aiGoNote">Выключен</small></span><span class="ai-go-open">Открыть</span></button>
+      <button class="row ai-go ripple" id="aiGo"><span class="ai-go-ic" data-icon="bot" data-fam="autoreply"></span><span><b>Автоответы</b><small id="aiGoNote">Выключен</small></span><span class="ai-go-open">Открыть</span></button>
     </section>
     <section class="card" style="--i:1" id="rpLink">
-      <button class="row ai-go ripple" id="rpGo"><span class="ai-go-ic" data-icon="repeat"></span><span><b>Автоповтор</b><small id="rpGoNote">Выключен</small></span><span class="ai-go-open">Открыть</span></button>
+      <button class="row ai-go ripple" id="rpGo"><span class="ai-go-ic" data-icon="repeat" data-fam="repeat"></span><span><b>Автоповтор</b><small id="rpGoNote">Выключен</small></span><span class="ai-go-open">Открыть</span></button>
     </section>
     <section class="card" style="--i:1" id="bcLink">
-      <button class="row ai-go ripple" id="bcGo"><span class="ai-go-ic" data-icon="send"></span><span><b>Рассылка по базе</b><small id="bcGoNote">Не идёт</small></span><span class="ai-go-open">Открыть</span></button>
+      <button class="row ai-go ripple" id="bcGo"><span class="ai-go-ic" data-icon="send" data-fam="broadcast"></span><span><b>Рассылка</b><small id="bcGoNote">Не идёт</small></span><span class="ai-go-open">Открыть</span></button>
     </section>
     <section class="card" style="--i:1" id="tpl">
       <h2 data-icon="doc">Шаблоны</h2>
@@ -125,7 +125,7 @@
     <!-- «Рассылка по базе» (shared with the desktop: hivomax/ui/broadcast.js + broadcast.css), shown alone from «Модули». -->
     <div class="bc" id="broadcast">
       <section class="card" style="--i:0">
-        <h2 data-icon="send">Рассылка по базе</h2>
+        <h2 data-icon="send" data-fam="broadcast">Рассылка по базе</h2>
         <p class="hint">Одно сообщение каждому человеку из вашего списка — только тем, кто сам обращался к вам и согласен получить сообщение. Отправляют ваши аккаунты по очереди, медленно и с лимитами; при ошибках или признаках ограничения от Max рассылка останавливается сама. Одному номеру дважды не пишем никогда.</p>
         <div class="bc-status" id="bcStatus" role="status"></div>
         <div class="bc-progress" id="bcProgress" hidden><i></i></div>
@@ -269,7 +269,7 @@
           <p class="empty hv-m-fade" id="aiChatsNone">Таких чатов нет.</p>
         </section>
         <section class="card" style="--i:1">
-          <h2 data-icon="bot">Бот отвечает</h2>
+          <h2 data-icon="bot" data-fam="autoreply">Бот отвечает</h2>
           <p class="hint">Чаты, где бот отвечал за последние сутки. «Не отвечать» — бот замолкает в этом чате, пока вы его не вернёте.</p>
           <div id="aiAnswering" role="list" aria-label="Чаты, где отвечает бот"></div>
           <p class="empty hv-m-fade" id="aiAnsweringNone">За сутки бот никому не отвечал.</p>
@@ -306,7 +306,7 @@
         </section>
 
         <section class="card" style="--i:1">
-          <h2 data-icon="repeat">Когда и что отправлять</h2>
+          <h2 data-icon="repeat" data-fam="repeat">Когда и что отправлять</h2>
           <label class="row sel"><span><b>Повторить, если нет ответа</b><small>Отсчёт от вашего сообщения.</small></span><select id="rpAfter">
             <option value="12">через 12 ч</option><option value="24">через сутки</option><option value="36">через 36 ч</option><option value="48">через 2 суток</option><option value="72">через 3 суток</option></select></label>
           <label class="row radio"><input type="radio" name="rpWhat" value="same" id="rpSame"><i></i><span><b>То же сообщение ещё раз</b><small>Текст вашего сообщения ещё раз. Если вы отправляли фото или файл без подписи, уйдёт текст напоминания.</small></span></label>
@@ -404,6 +404,7 @@
   <div class="toast" id="toast" hidden></div>
   <div id="sr" class="sr-only" role="status" aria-live="polite"></div>
   <script src="icons.js"></script>
+  <script src="family-icons.js"></script>
   <script src="settings.js"></script>
   <script src="autoreply.js"></script>
   <script src="repeat.js"></script>

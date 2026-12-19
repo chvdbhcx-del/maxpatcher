@@ -50,6 +50,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .icon { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* the Hivo family shapes (family-icons.js, data-fam): filled, as on the rail */
+.icon.fam { fill: currentColor; stroke: none; }
 
 /* press feedback for every button without its own (.btn and the rail tiles scale themselves): 100 ms, none with reduce motion */
 :where(button, [role="button"], .bc-zone):where(:not(.btn, .folder, :disabled, [aria-disabled="true"])):active { scale: var(--hv-press-scale, 0.97); }

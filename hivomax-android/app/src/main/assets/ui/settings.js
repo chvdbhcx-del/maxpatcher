@@ -121,7 +121,8 @@ listen('repeat', (e) => {
 });
 
 document.querySelectorAll('[data-icon]').forEach((el) => {
-  const svg = hvIcon(el.dataset.icon);
+  // data-fam: the Hivo family shape (family-icons.js) of «Входящие», «Рассылка», «Автоответы», «Автоповтор»
+  const svg = el.dataset.fam && window.hvFamilyIcon ? hvFamilyIcon(el.dataset.fam) : hvIcon(el.dataset.icon);
   if (el.tagName === 'H2') el.insertAdjacentHTML('afterbegin', svg); else el.innerHTML = svg;
 });
 $('#close').innerHTML = hvIcon('close');
