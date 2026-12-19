@@ -227,19 +227,27 @@
     if (t.dataset.bcBack) { var id = t.dataset.bcBack; delete B.out[id]; B.errs[id] = 0; save(); H.renderSheet(); return true; }
     var a = t.dataset.bc;
     if (a === "trial" || a === "run") {
-      if (!variants().length) { alert("Сначала напишите текст на вкладке «Текст»."); return true; }
-      if (!B.accounts.length) { alert("Выберите аккаунты, с которых отправлять."); return true; }
-      if (!B.list.some(function (x) { return x.status === "pending"; })) { alert("В очереди нет номеров."); return true; }
+      if (!variants().length) { H.alert("Сначала напишите текст на вкладке «Текст»."); return true; }
+      if (!B.accounts.length) { H.alert("Выберите аккаунты, с которых отправлять."); return true; }
+      if (!B.list.some(function (x) { return x.status === "pending"; })) { H.alert("В очереди нет номеров."); return true; }
       if (a === "trial") { B.phase = "trial"; B.trialLeft = B.limits.trial; } else B.phase = "running";
       B.stop = ""; B.nf = 0;
       B.accounts.forEach(function (id) { if (!H.awake(id)) H.wake(id); });
     } else if (a === "stop") stop("Остановлена вами.");
     else if (a === "reset") {
-      if (!confirm("Начать новую рассылку? Очередь и статусы очистятся. Номера, которым уже писали, останутся в списке «не писать повторно».")) return true;
-      B.list = []; B.phase = "draft"; B.stop = ""; B.out = {}; B.errs = {};
+      H.confirm("Начать новую рассылку? Очередь и статусы очистятся. Номера, которым уже писали, останутся в списке «не писать повторно».", { ok: "Начать", danger: true }).then(function (ok) {
+        if (!ok) return;
+        B.list = []; B.phase = "draft"; B.stop = ""; B.out = {}; B.errs = {};
+        save(); H.renderSheet(); H.renderTabs();
+      });
+      return true;
     } else if (a === "clear") {
-      if (!confirm("Убрать из очереди все номера, которым ещё не писали?")) return true;
-      B.list = B.list.filter(function (x) { return x.status !== "pending"; });
+      H.confirm("Убрать из очереди все номера, которым ещё не писали?", { ok: "Убрать", danger: true }).then(function (ok) {
+        if (!ok) return;
+        B.list = B.list.filter(function (x) { return x.status !== "pending"; });
+        save(); H.renderSheet(); H.renderTabs();
+      });
+      return true;
     } else if (a === "import") {
       var r = importText(document.getElementById("bcImport").value);
       importNote = "Добавлено: " + r.added + (r.dup ? " · повторы: " + r.dup : "") + (r.sent ? " · уже писали: " + r.sent : "") + (r.many ? " · не влезло: " + r.many : "") + (r.bad.length ? " · не номер: " + esc(r.bad.slice(0, 3).join(", ")) + (r.bad.length > 3 ? "…" : "") : "");
