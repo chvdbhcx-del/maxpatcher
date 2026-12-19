@@ -464,7 +464,7 @@
           return x ? '<div class="row" data-open="' + k + '"><span class="ic">' + x.icon + "</span><div><b>" + x.title + "</b><small>" + x.sub + '</small></div><span class="muted">›</span></div>' : "";
         }).join("") + "</div>" +
         '<div class="sec">Память</div><div class="card"><div class="row"><div><b>Загружено одновременно</b><small>Больше — быстрее переключение, но iPhone может выгрузить страницу</small></div>' +
-        '<div class="stepper"><button data-step="-1">−</button><span>' + S.maxAwake + '</span><button data-step="1">+</button></div></div></div>' +
+        '<div class="stepper"><button data-step="-1" aria-label="Меньше">−</button><span>' + S.maxAwake + '</span><button data-step="1" aria-label="Больше">+</button></div></div></div>' +
         '<div class="sec">Резервная копия</div><div class="card"><div class="row"><div><b>Сохранить в файл</b><small>Аккаунты, настройки, шаблоны, сортировка, метки и заметки. Без входов в Max и без ключа ИИ.</small></div><button class="pill" data-act="backup">Сохранить</button></div>' +
         '<div class="row"><div><b>Восстановить из файла</b><small>Подходит и файл из Windows-версии. Новые аккаунты попросят войти заново.</small></div><button class="pill" data-act="restore">Открыть</button></div>' + (backupNote ? '<p class="note">' + backupNote + "</p>" : "") + "</div>" +
         '<div class="sec">Hivo Max</div><div class="card"><div class="row"><div><b>Выйти из Hivo Max</b><small>Понадобится пароль. Входы в Max сохранятся.</small></div><button class="btn danger" style="width:auto;margin:0;padding:6px" data-act="logout">Выйти</button></div></div></div>';
@@ -702,6 +702,18 @@
     };
     inp.click();
   }
+  /** Настройки повтора из файла: числа и выбор — только допустимые (они попадают в разметку листа). */
+  function cleanRepeat(r) {
+    var num = function (v, min, max, def) { v = Math.round(Number(v)); return isFinite(v) ? Math.max(min, Math.min(max, v)) : def; };
+    return {
+      enabled: !!r.enabled, enabledAt: num(r.enabledAt, 0, 9e15, 0),
+      delayHours: num(r.delayHours, 1, 500, DEF_REPEAT.delayHours),
+      mode: r.mode === "custom" ? "custom" : "same",
+      customText: typeof r.customText === "string" ? r.customText.slice(0, 4000) : DEF_REPEAT.customText,
+      nightHold: !!r.nightHold, nightFrom: num(r.nightFrom, 0, 23, DEF_REPEAT.nightFrom), nightTo: num(r.nightTo, 0, 23, DEF_REPEAT.nightTo),
+      dailyLimit: num(r.dailyLimit, 1, 500, DEF_REPEAT.dailyLimit),
+    };
+  }
   /** Как restore_into в Windows-версии: свои аккаунты (тот же id) обновляются, новые добавляются, чужие остаются. */
   function restore(b) {
     if (!b || b.app !== "Hivo Max" || b.version !== 1 || !Array.isArray(b.accounts)) return "Это не файл резервной копии Hivo Max.";
@@ -723,13 +735,18 @@
     });
     var io = b.ios;
     if (io) {
-      if (io.repeat) S.repeat = Object.assign({}, S.repeat, io.repeat);
-      if (io.maxAwake) S.maxAwake = Math.max(1, Math.min(4, io.maxAwake));
-      (io.repeatOn || []).forEach(function (id) { var a = acc(id); if (a && !a.repeatOn) { a.repeatOn = true; a.repeatOnAt = Date.now(); } });
+      if (io.repeat && typeof io.repeat === "object") S.repeat = cleanRepeat(Object.assign({}, S.repeat, io.repeat));
+      if (Number(io.maxAwake)) S.maxAwake = Math.max(1, Math.min(4, Math.round(Number(io.maxAwake))));
+      (Array.isArray(io.repeatOn) ? io.repeatOn : []).forEach(function (id) { var a = acc(id); if (a && !a.repeatOn) { a.repeatOn = true; a.repeatOnAt = Date.now(); } });
       if (io.ai) {
         var cur = {};
         try { cur = JSON.parse(localStorage.getItem("hv.ai")) || {}; } catch (e) {}
-        if (io.ai.cfg) cur.cfg = io.ai.cfg;
+        if (io.ai.cfg && typeof io.ai.cfg === "object") {
+          cur.cfg = io.ai.cfg;
+          // числа из файла попадают в разметку листа «Автоответы»: только числа в своих пределах
+          cur.cfg.limit = Math.max(1, Math.min(1000, Math.round(Number(cur.cfg.limit)) || 100));
+          var ps = Number(cur.cfg.pause); cur.cfg.pause = isFinite(ps) ? Math.max(0, Math.min(600, ps)) : 2;
+        }
         if (io.ai.night) cur.night = io.ai.night;
         localStorage.setItem("hv.ai", JSON.stringify(cur));
       }
