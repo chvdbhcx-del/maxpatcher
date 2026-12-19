@@ -9,7 +9,6 @@
 .pool-file { display: inline-flex; align-items: center; gap: 0.375rem; cursor: pointer; }
 .pool-file:focus-within { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .pool-paste { padding: 0.5rem 1.5rem 0.25rem; animation: slide-up var(--duration-slide) var(--ease-slide); }
-.pool-paste.hv-m-out { animation: fade-out 200ms var(--ease-standard) forwards; pointer-events: none; }
 .pool-paste textarea { box-sizing: border-box; width: 100%; min-height: 8rem; resize: vertical; color: var(--color-text); background: var(--color-background);
   border: 1px solid var(--color-borders); border-radius: 0.625rem; padding: 0.5rem 0.75rem; outline: none;
   font: 0.8125rem/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; transition: border-color var(--duration-state), box-shadow var(--duration-state); }

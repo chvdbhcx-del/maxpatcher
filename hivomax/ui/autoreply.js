@@ -56,7 +56,7 @@
       await invoke('ai_account', { id: snapA.accounts[0].id, on: true });
     }
     await save();
-    if (on) toast(v.has_key || keyless(v.config.provider) ? 'Автоответчик включён' : 'Автоответчик включён, но нет ключа API — бот пока молчит');
+    if (on) toast(v.has_key || keyless(v.config.provider) ? 'Автоответы включены' : 'Автоответы включены, но нет ключа API — бот пока молчит');
   });
   for (const id of ['#aiPersona', '#aiKnow', '#aiHandoff', '#aiPause', '#aiLimit', '#aiOpPause', '#aiSkipMuted']) if (opt(id)) opt(id).addEventListener('change', () => save());
 
@@ -157,7 +157,7 @@
         await loadModels({ auto: !det.sure && !!det.provider, check: true });
         paintDet();
       }
-    } catch (e) { toast(String(e), { error: true }); hvPlay($('#aiKey'), 'shake'); } // the key was refused
+    } catch (e) { toast(String(e), { error: true }); hvShake($('#aiKey')); } // the key was refused
     keyBusy = false;
   }
   $('#aiKey').addEventListener('input', () => {
@@ -193,7 +193,7 @@
   const menu = $('#aiModels');
   let active = -1;
   let opts = [];
-  const isOpen = () => hvShown(menu);
+  const isOpen = () => hvIsShown(menu);
   function paintMenu() {
     $('#aiModelBtn').hidden = !(list && list.length);
     if (!isOpen()) return;
@@ -227,7 +227,7 @@
     if (a) a.scrollIntoView({ block: 'nearest' });
   }
   function closeMenu() {
-    hvToggle(menu, false, 200); active = -1;
+    hvToggle(menu, false); active = -1;
     $('#aiModel').setAttribute('aria-expanded', 'false');
     $('#aiModel').removeAttribute('aria-activedescendant');
   }
@@ -282,8 +282,10 @@
   const TABS = ['Settings', 'Chats', 'Journal'];
   let tab = 'Settings';
   function showTab(t, focus) {
+    const back = TABS.indexOf(t) < TABS.indexOf(tab);
     tab = t;
     for (const x of TABS) {
+      $('#aiPane' + x).dataset.mBack = back ? '1' : '';
       const b = $('#aiTab' + x);
       b.setAttribute('aria-selected', String(x === t));
       b.tabIndex = x === t ? 0 : -1;
@@ -312,7 +314,7 @@
   $('#aiGo').addEventListener('click', () => invoke('ai_open').catch((e) => toast(String(e), { error: true })));
 
   $('#aiClear').addEventListener('click', async () => {
-    if (await hvDialog({ title: 'Очистить журнал автоответчика?', text: 'Записи пропадут, настройки и паузы чатов останутся.', ok: 'Очистить' })) invoke('ai_journal_clear');
+    if (await hvDialog({ title: 'Очистить журнал автоответов?', text: 'Записи пропадут, настройки и паузы чатов останутся.', ok: 'Очистить' })) invoke('ai_journal_clear');
   });
 
   // ---------- painting ----------
@@ -326,10 +328,11 @@
       <button class="ai-pp ripple" type="button"></button>
       <label class="sw ai-sw"><input type="checkbox"><i></i></label>`;
     el.querySelectorAll('.ripple').forEach(hvRipple);
-    el.querySelector('input').addEventListener('change', (e) => invoke('ai_account', { id, on: e.target.checked }));
+    el.querySelector('input').addEventListener('change', (e) => invoke('ai_account', { id, on: e.target.checked }).catch((err) => toast(String(err), { error: true })));
     el.querySelector('.ai-pp').addEventListener('click', () => {
       const a = v.accounts.find((x) => x.id === id);
-      invoke('ai_pause', { id, paused: !a.paused });
+      if (!a) return; // the account was just removed
+      invoke('ai_pause', { id, paused: !a.paused }).catch((err) => toast(String(err), { error: true }));
     });
     return el;
   }
@@ -370,16 +373,16 @@
       pp.hidden = !a.on || !v.config.enabled;
       pp.innerHTML = hvIcon(a.paused ? 'play' : 'pause');
       pp.title = a.paused ? 'Продолжить' : 'Пауза';
-      pp.setAttribute('aria-label', `${a.paused ? 'Продолжить' : 'Пауза'}: автоответчик ${hvQ(x.name)}`);
+      pp.setAttribute('aria-label', `${a.paused ? 'Продолжить' : 'Пауза'}: автоответы ${hvQ(x.name)}`);
       const sw = el.querySelector('input');
       sw.checked = a.on;
-      sw.setAttribute('aria-label', `Автоответчик в аккаунте ${hvQ(x.name)}`);
+      sw.setAttribute('aria-label', `Автоответы в аккаунте ${hvQ(x.name)}`);
     }
     have.forEach((el) => el.remove());
     const on = v.accounts.filter((a) => a.on).length;
     $('#aiAccHint').textContent = on
-      ? `Аккаунты с автоответчиком не засыпают. В аккаунте, открытом у вас на экране, бот отвечает, только если вы ${v.idle_min} мин ничего в нём не делали и поле ввода пустое.`
-      : 'Включите автоответчик для нужных аккаунтов.';
+      ? `Аккаунты с автоответами не засыпают. В аккаунте, открытом у вас на экране, бот отвечает, только если вы ${v.idle_min} мин ничего в нём не делали и поле ввода пустое.`
+      : 'Включите автоответы для нужных аккаунтов.';
   }
 
   function paintForm() {
@@ -440,9 +443,9 @@
 
   function paintChats() {
     const fill = (box, list, quiet) => {
-      const rows = list.map((c) => chatRow(c, quiet));
+      const rows = list.map((c) => { const r = chatRow(c, quiet); r.dataset.k = c.account + '\n' + c.key; return r; });
       box.replaceChildren(...rows);
-      hvNewRows(box, rows, (r, i = rows.indexOf(r)) => list[i].account + '\n' + list[i].key);
+      hvRowsIn(box); // only a chat that was not listed before comes in (icons.js)
     };
     const answering = v.answering || [];
     fill($('#aiChats'), v.chats, true);
@@ -450,8 +453,8 @@
     $('#aiChatsNone').hidden = v.chats.length > 0;
     $('#aiAnsweringNone').hidden = answering.length > 0;
     const n = $('#aiChatsN');
+    if (!n.hidden && v.chats.length && n.textContent !== String(v.chats.length)) hvPlay(n, 'badge'); // the count changed
     n.hidden = !v.chats.length;
-    if (n.textContent !== String(v.chats.length) && v.chats.length) hvPlay(n, 'badge'); // the count changed
     n.textContent = v.chats.length;
     $('#aiTabChats').setAttribute('aria-label', v.chats.length ? `Чаты, бот молчит в ${v.chats.length}` : 'Чаты');
   }
@@ -463,9 +466,9 @@
       const who = [x ? x.name : '', e.chat].filter(Boolean).map(esc).join(' · ');
       const body = e.text ? `<span class="ai-text">${esc(e.text)}</span>` : '';
       const note = e.note ? `<small>${esc(e.note)}</small>` : '';
-      return `<div class="ai-log" role="listitem"><time>${when(e.at)}</time><i class="ai-dot" style="--c:${x ? x.color : '#888'}"></i><span class="ai-mid"><span class="ai-who">${who}<em class="ai-tag ${cls}">${label}</em></span>${body}${note}</span></div>`;
+      return `<div class="ai-log" role="listitem" data-k="${esc(e.at + '\n' + e.chat + '\n' + e.result)}"><time>${when(e.at)}</time><i class="ai-dot" style="--c:${x ? x.color : '#888'}"></i><span class="ai-mid"><span class="ai-who">${who}<em class="ai-tag ${cls}">${label}</em></span>${body}${note}</span></div>`;
     }).join('');
-    hvNewRows($('#aiJournal'), $('#aiJournal').children, (el, i = [...el.parentNode.children].indexOf(el)) => v.journal[i].at + '\n' + v.journal[i].chat + '\n' + v.journal[i].result);
+    hvRowsIn($('#aiJournal')); // a new entry comes in, the rest stay still
     $('#aiJournalNone').hidden = v.journal.length > 0;
     $('#aiClear').hidden = !v.journal.length;
   }

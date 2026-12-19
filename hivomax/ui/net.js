@@ -19,6 +19,9 @@
   // errors in what was typed (nothing to save) vs a server that does not answer now (may be saved anyway)
   const MALFORMED = /^(Не понял|Укажите|Прокси должен|HTTPS-прокси|В конфиге|PrivateKey|PublicKey|PresharedKey|Address|Endpoint)/;
 
+  // a proxy host or a WireGuard endpoint comes from what was pasted: text, never markup
+  const escN = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
   function ago(sec) {
     if (sec == null) return '';
     if (sec < 60) return `${sec} с назад`;
@@ -56,7 +59,7 @@
     const name = 'k' + Math.random().toString(36).slice(2);
     el.innerHTML = `
       <div class="net-kinds" role="radiogroup" aria-label="Как выходить в интернет">
-        ${opts.kinds.map((k) => `<label class="net-kind"><input type="radio" name="${name}" value="${k}"><span>${k === 'inherit' ? `${KINDS.inherit} <small>(${describe(snapN.app_net)})</small>` : KINDS[k]}</span></label>`).join('')}
+        ${opts.kinds.map((k) => `<label class="net-kind"><input type="radio" name="${name}" value="${k}"><span>${k === 'inherit' ? `${KINDS.inherit} <small>(${escN(describe(snapN && snapN.app_net))})</small>` : KINDS[k]}</span></label>`).join('')}
       </div>
       <div class="net-proxy" hidden>
         <input type="text" class="net-field" spellcheck="false" autocomplete="off" placeholder="socks5://логин:пароль@1.2.3.4:1080" aria-label="Адрес прокси">

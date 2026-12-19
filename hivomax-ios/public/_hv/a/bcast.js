@@ -227,9 +227,9 @@
     if (t.dataset.bcBack) { var id = t.dataset.bcBack; delete B.out[id]; B.errs[id] = 0; save(); H.renderSheet(); return true; }
     var a = t.dataset.bc;
     if (a === "trial" || a === "run") {
-      if (!variants().length) { H.alert("Сначала напишите текст на вкладке «Текст»."); return true; }
-      if (!B.accounts.length) { H.alert("Выберите аккаунты, с которых отправлять."); return true; }
-      if (!B.list.some(function (x) { return x.status === "pending"; })) { H.alert("В очереди нет номеров."); return true; }
+      if (!variants().length) { H.shake(t); H.alert("Сначала напишите текст на вкладке «Текст»."); return true; }
+      if (!B.accounts.length) { H.shake(t); H.alert("Выберите аккаунты, с которых отправлять."); return true; }
+      if (!B.list.some(function (x) { return x.status === "pending"; })) { H.shake(t); H.alert("В очереди нет номеров."); return true; }
       if (a === "trial") { B.phase = "trial"; B.trialLeft = B.limits.trial; } else B.phase = "running";
       B.stop = ""; B.nf = 0;
       B.accounts.forEach(function (id) { if (!H.awake(id)) H.wake(id); });

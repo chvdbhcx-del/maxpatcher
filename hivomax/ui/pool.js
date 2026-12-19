@@ -52,7 +52,7 @@
       const s = document.createElement('span');
       s.className = 'cc' + (c === '?' ? ' unk' : '');
       s.title = ccTitle(c);
-      s.innerHTML = `${esc(cc(c))} <small>${n}</small>`;
+      s.innerHTML = `${cc(c)} <small>${n}</small>`;
       box.append(s);
     }
   }
@@ -192,7 +192,7 @@
       row.dataset.k = e.id;
       list.append(row);
     }
-    hvNewRows(list, list.children, (el) => el.dataset.k); // a new exit rises in
+    hvRowsIn(list); // a new exit comes in
   }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -243,11 +243,11 @@
   const paste = $('#poolPaste');
   const pasteBtn = $('#poolPasteBtn');
   function showPaste(on) {
-    hvToggle(paste, on, 200); // slides up in (pool.css), fades away (hv-m-out)
+    hvToggle(paste, on);
     pasteBtn.setAttribute('aria-expanded', String(on));
     if (on) $('#poolList').focus(); else pasteBtn.focus();
   }
-  pasteBtn.addEventListener('click', () => showPaste(!hvShown(paste)));
+  pasteBtn.addEventListener('click', () => showPaste(!hvIsShown(paste)));
   $('#poolListCancel').addEventListener('click', () => showPaste(false));
   paste.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); showPaste(false); } });
   $('#poolListAdd').addEventListener('click', async () => {

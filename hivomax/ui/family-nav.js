@@ -35,6 +35,7 @@
         if (card.id === 'aiLink') { card.querySelector('button')?.click(); return; }
         card.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
         mark(card);
+        if (window.hvFlash) hvFlash(card); // the section that was picked gets a short accent wash
       });
       nav.append(b);
       return { card, b };

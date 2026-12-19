@@ -32,11 +32,9 @@ body.only-in .foot { display: none; }
 .in-row { padding: 0.5rem 1.125rem; }
 .in-row:active { background: var(--color-background-secondary); }
 
-/* «Рассылка по базе» on a phone */
+/* «Рассылка по базе» on a phone (the desktop cards of broadcast.css, in one column) */
 body.only-bc .head { padding-left: 0.75rem; }
 body.only-bc .foot { display: none; }
-body.only-bc .bc-pad, body.only-bc .bc-btns { padding-left: 1rem; padding-right: 1rem; }
-body.only-bc .bc-status { margin-left: 1rem; margin-right: 1rem; }
 body.only-bc .bc-table { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 body.only-bc .bc-table table { min-width: 36rem; }
 body.only-bc .bc-grid { grid-template-columns: 1fr 1fr; }

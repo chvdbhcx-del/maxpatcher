@@ -760,7 +760,7 @@ pub fn set_paused<R: Runtime>(app: &AppHandle<R>, id: &str, paused: bool) {
                 "",
                 "",
                 "paused",
-                "Автоответчик поставлен на паузу вручную",
+                "Автоответы поставлены на паузу вручную",
             );
         } else if book.paused.remove(id).is_some() {
             journal(
@@ -769,7 +769,7 @@ pub fn set_paused<R: Runtime>(app: &AppHandle<R>, id: &str, paused: bool) {
                 "",
                 "",
                 "resumed",
-                "Автоответчик снова отвечает",
+                "Автоответы снова отвечают",
             );
         }
         save(app, &book);

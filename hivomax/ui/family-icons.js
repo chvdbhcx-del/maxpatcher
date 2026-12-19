@@ -1,4 +1,4 @@
-// Hivo family icons: the same filled 24×24 shapes for the rail tiles in Hivogram, Hivo WA, Hivo Max and Hivo Space
+// Hivo family icons: the same filled 24×24 shapes for the rail tiles in Hivogram, Hivo Max, Hivo Max and Hivo Space
 // (Material Symbols shapes, Apache-2.0). Keep this file identical in every app; Hivogram has the same paths in
 // host/src/components/Icon.tsx (`S`).
 window.HV_FAMILY_ICONS = {

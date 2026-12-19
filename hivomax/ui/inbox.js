@@ -31,13 +31,17 @@
   }
   function paint() {
     if (!v) return;
+    // the list is rebuilt every 5 s: a keyboard user's focus stays on the same row / filter
+    const f = document.activeElement;
+    const keep = f?.matches?.('#inList .in-row') ? `#inList .in-row[data-k="${CSS.escape(f.dataset.k)}"]`
+      : f?.matches?.('#inFilters .in-f') ? `#inFilters .in-f[data-f="${CSS.escape(f.dataset.f)}"]` : null;
     paintFilters();
     const acc = (id) => v.accounts.find((a) => a.id === id) || { name: '', color: '#888' };
     const rows = v.rows.filter(matches);
     $('#inList').innerHTML = rows.map((r, i) => {
       const a = acc(r.account); const st = STATUS[r.status];
       const chips = (st ? `<span class="in-chip solid" style="--c:${st[1]}">${st[0]}</span>` : '') + r.labels.map((l) => `<span class="in-chip" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('');
-      return `${i ? '<div class="rp-sep"></div>' : ''}<button class="in-row ripple" role="listitem" data-i="${v.rows.indexOf(r)}">
+      return `${i ? '<div class="rp-sep"></div>' : ''}<button class="in-row ripple" role="listitem" data-i="${v.rows.indexOf(r)}" data-k="${esc(r.account + '/' + r.key)}">
         <span class="av" style="--c:${esc(a.color)}">${esc(ini(r.name))}</span>
         <span class="in-mid"><span class="in-top"><span class="nm">${esc(r.name)}</span><span class="rp-acc" style="--c:${esc(a.color)}">${esc(a.name)}</span></span>
         <span class="in-last${r.unread ? ' un' : ''}">${r.note ? '<span title="Есть заметка">📝 </span>' : ''}${esc(r.last || '')}</span>
@@ -45,7 +49,8 @@
         <span class="in-side"><small${r.unread ? ' class="un"' : ''}>${when(r.t)}</small>${r.unread ? `<b class="in-cnt">${r.unread > 99 ? '99+' : r.unread}</b>` : ''}</span>
       </button>`;
     }).join('');
-    hvNewRows($('#inList'), $('#inList').querySelectorAll('.in-row'), (b) => { const r = v.rows[Number(b.dataset.i)]; return r.account + '\n' + r.key; });
+    hvRowsIn($('#inList'));
+    if (keep) document.querySelector(keep)?.focus({ preventScroll: true });
     $('#inList').querySelectorAll('.in-row').forEach((b) => b.addEventListener('click', () => {
       const r = v.rows[Number(b.dataset.i)];
       invoke('inbox_go', { account: r.account, key: r.key }).catch((e) => toast(String(e), { error: true }));
@@ -66,7 +71,7 @@
   let wasOpen = false;
   listen('state', (e) => {
     const open = !!(e.payload.panel_open && e.payload.panel_inbox);
-    if (open && !wasOpen) { filter = 'all'; load(); }
+    if (open && !wasOpen) { filter = 'all'; hvRowsReset($('#inList')); load(); }
     wasOpen = open;
   });
   listen('inbox', (e) => { v = e.payload; paint(); });

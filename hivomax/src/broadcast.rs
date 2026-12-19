@@ -1725,7 +1725,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
     if !crate::page_claim(app, &account, "broadcast") {
         set_doing(
             app,
-            "Ждём: в этом аккаунте сейчас отвечает автоответчик".into(),
+            "Ждём: в этом аккаунте сейчас отвечают автоответы".into(),
         );
         return;
     }

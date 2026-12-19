@@ -127,6 +127,7 @@ document.querySelectorAll('[data-icon]').forEach((el) => {
 });
 $('#close').innerHTML = hvIcon('close');
 document.querySelectorAll('.ripple').forEach(hvRipple);
+hvAutoMotion(); // data-m elements in settings.html animate when they are shown (icons.js, motion.css)
 
 function announce(text) {
   const sr = $('#sr');
@@ -134,16 +135,19 @@ function announce(text) {
   requestAnimationFrame(() => { sr.textContent = text; });
 }
 
-function toast(text) {
+function toast(text, { error = false } = {}) {
   const t = $('#toast');
   t.textContent = text;
   t.hidden = false;
+  t.classList.remove('leaving');
   announce(text);
   t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+  // a refused value: the field being edited shakes (motion.css «shake»)
+  const f = document.activeElement;
+  if (error && f && f.matches('input:not([type=checkbox]):not([type=radio]), textarea, select')) hvShake(f);
   clearTimeout(toast.t);
-  t.classList.remove('leaving');
-  // it slides away (settings.css) instead of vanishing
-  toast.t = setTimeout(() => hvLeave(t, 'leaving', 200).then(() => { if (t.classList.contains('leaving') || hvReduced()) { t.hidden = true; t.classList.remove('leaving'); } }), 3500);
+  // leaving: slides down and fades (settings.css .toast.leaving), then hides
+  toast.t = setTimeout(() => hvLeave(t, 'leaving', 220).then(() => { if (t.classList.contains('leaving')) { t.hidden = true; t.classList.remove('leaving'); } }), error ? 6000 : 3500);
 }
 
 function status(a) {
@@ -230,7 +234,7 @@ function palette(a) {
 
 function renderAccounts() {
   const box = $('#accounts');
-  const have = new Map([...box.querySelectorAll('.acc')].map((el) => [el.dataset.id, el]));
+  const have = new Map([...box.querySelectorAll('.acc:not(.leaving)')].map((el) => [el.dataset.id, el]));
   box.querySelectorAll('.palette').forEach((p) => p.remove());
   const last = snap.accounts.length - 1;
   let prev = null;
@@ -243,13 +247,17 @@ function renderAccounts() {
     avatar(row.querySelector('.av'), a);
     row.querySelector('.av').setAttribute('aria-label', `Цвет ${hvQ(a.name)}`);
     row.querySelector('.av').setAttribute('aria-expanded', String(paletteFor === a.id));
-    if (paletteFor === a.id) row.append(palette(a));
+    if (paletteFor === a.id) {
+      const pal = palette(a);
+      row.append(pal);
+      if (palette.shown !== a.id) hvPlay(pal, 'drop'); // opening the colours: they drop in once
+    }
     const name = row.querySelector('.name');
     if (document.activeElement !== name) name.value = a.name;
     row.querySelector('.st').innerHTML = status(a);
     const u = row.querySelector('.unread');
-    u.hidden = !a.unread;
     if (a.unread && u.textContent && u.textContent !== String(a.unread > 99 ? '99+' : a.unread)) hvPlay(u, 'badge'); // the count changed
+    u.hidden = !a.unread;
     u.textContent = a.unread > 99 ? '99+' : a.unread;
     u.setAttribute('aria-label', `Непрочитанных: ${a.unread}`);
     row.classList.toggle('asleep', a.asleep && !a.checking);
@@ -262,13 +270,15 @@ function renderAccounts() {
     row.querySelector('.dn').disabled = i === last;
     row.querySelectorAll('.mv').forEach((b) => { b.hidden = snap.accounts.length < 2; });
   });
-  // a removed account shrinks away, then the rows below move up
+  palette.shown = paletteFor;
+  // a removed account's row collapses away; a new one comes in (icons.js)
   for (const row of have.values()) {
     if (row.classList.contains('leaving')) continue;
     row.inert = true;
     const rows = () => [...box.querySelectorAll('.acc:not(.leaving)')];
-    hvLeave(row, 'leaving', 260).then(() => { const up = hvFlip(rows); row.remove(); up(); });
+    hvLeave(row, 'leaving', 260).then(() => { const up = hvFlip(rows); row.remove(); up(); }); // then the rows below move up
   }
+  hvRowsIn(box, (el) => (el.classList.contains('acc') ? el.dataset.id : null));
   $('#noMulti').hidden = snap.multi_profile;
   $('#add').hidden = !snap.multi_profile && snap.accounts.length > 0;
 }

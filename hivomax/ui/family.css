@@ -1,4 +1,4 @@
-/* Hivo family layer: the same in Hivogram, Hivo WA, Hivo Max and Hivo Space.
+/* Hivo family layer: the same in Hivogram, Hivo Max, Hivo Max and Hivo Space.
    Values come from Hivogram's design tokens (alltginone/design/tokens.json). Each app keeps its messenger's
    accent for buttons and switches; what makes the family recognisable is set here: Nunito, the shape scale
    (radii, elevation), one motion physics, the honey Hivo mark. Keep this file identical in every app. */
