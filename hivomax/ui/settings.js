@@ -394,6 +394,9 @@ function renderMedia() {
 
 // «Проверить»: the device in this settings page only (it has nothing to do with Max's pages).
 const tests = { mic: null, cam: null };
+// a test that is stopped (or started again) while Windows is still opening the device must not keep it on
+let micGen = 0, camGen = 0;
+const release = (stream) => stream.getTracks().forEach((x) => x.stop());
 function testError(e, what) {
   const n = e && e.name;
   if (n === 'NotAllowedError' || n === 'SecurityError') return `Windows не даёт приложениям доступ к ${what}. Откройте «Параметры Windows» ниже и включите доступ для классических приложений.`;
@@ -409,6 +412,8 @@ function setState(id, text, cls) {
   announce(text);
 }
 function stopMic() {
+  micGen++;
+  $('#micTest').removeAttribute('aria-busy');
   const t = tests.mic;
   if (!t) return;
   tests.mic = null;
@@ -423,10 +428,12 @@ function stopMic() {
 }
 async function startMic(deviceId) {
   stopMic();
+  const gen = ++micGen;
   const btn = $('#micTest');
   btn.setAttribute('aria-busy', 'true');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { deviceId: { exact: deviceId } } : true });
+    if (gen !== micGen) { release(stream); return; } // stopped meanwhile (panel closed, clicked again)
     const ctx = new AudioContext();
     const an = ctx.createAnalyser();
     an.fftSize = 1024;
@@ -462,13 +469,14 @@ async function startMic(deviceId) {
     setState('#micState', testError(e, 'микрофону'), 'err');
     if (e && e.name === 'NotAllowedError') $('#help').open = true;
   } finally {
-    btn.removeAttribute('aria-busy');
+    if (gen === micGen) btn.removeAttribute('aria-busy');
   }
 }
 $('#micTest').addEventListener('click', () => (tests.mic ? stopMic() : startMic()));
 $('#micDev').addEventListener('change', (e) => startMic(e.target.value));
 
 function stopCam() {
+  camGen++;
   if (!tests.cam) return;
   tests.cam.getTracks().forEach((x) => x.stop());
   tests.cam = null;
@@ -479,8 +487,10 @@ function stopCam() {
 }
 $('#camTest').addEventListener('click', async () => {
   if (tests.cam) { stopCam(); setState('#camState', 'Проверка камеры остановлена.'); return; }
+  const gen = ++camGen;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    if (gen !== camGen) { release(stream); return; } // stopped meanwhile (panel closed, clicked again)
     tests.cam = stream;
     const v = $('#camVideo');
     v.srcObject = stream;
