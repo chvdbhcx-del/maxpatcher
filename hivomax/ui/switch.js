@@ -9,12 +9,15 @@ window.hvSwitcher = (() => {
   const norm = (t) => String(t || '').toLowerCase().replace(/ё/g, 'е');
   // as on the rail tiles: two words → their first letters, one word → its first two
   const ini = (n) => { const w = String(n).replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).filter(Boolean); return ((w.length > 1 ? w[0][0] + w[1][0] : (w[0] || '#').slice(0, 2)) || '#').toUpperCase(); };
-  let open = null;
+  let open = null, opening = false;
   return async function show(solo) {
     if (open) { open.querySelector('input').focus(); return; }
-    const snap = await invoke('state_get');
+    if (opening) return; // a second Ctrl+K while the accounts are still being read: one finder only
+    opening = true;
+    let snap;
+    try { snap = await invoke('state_get'); } catch (e) { return; } finally { opening = false; }
     const d = document.createElement('dialog'); open = d;
-    d.className = 'hv-dialog hv-switch';
+    d.className = 'hv-dialog hv-switch hv-m-modal'; // the family `modal` preset, as hvDialog
     d.innerHTML = '<form method="dialog"><input type="search" placeholder="Найти аккаунт" aria-label="Найти аккаунт" autocomplete="off"><div class="sw-list" role="listbox" aria-label="Аккаунты"></div><p class="sw-hint">↑ ↓ выбрать · Enter открыть · Esc закрыть</p></form>';
     document.body.append(d);
     const inp = d.querySelector('input'); const box = d.querySelector('.sw-list');
@@ -40,7 +43,7 @@ window.hvSwitcher = (() => {
     let closing = false;
     const close = async (fromSelect) => {
       if (closing) return; closing = true;
-      await hvLeave(d, 'leaving', 160); d.close(); d.remove(); open = null;
+      await hvLeave(d, 'hv-m-out', 220); d.close(); d.remove(); open = null;
       if (!fromSelect && solo && snap.accounts.length) invoke('panel_close').catch(() => {});
     };
     const go = (a) => { invoke('account_select', { id: a.id }).catch(() => {}); close(true); };
