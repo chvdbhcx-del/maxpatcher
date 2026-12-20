@@ -15,19 +15,21 @@ document.querySelectorAll('[data-icon]').forEach((el) => {
 });
 $('#close').innerHTML = hvIcon('close');
 document.querySelectorAll('.ripple').forEach(hvRipple);
+hvAutoMotion(); // data-m elements in settings.html animate when they are shown (icons.js, motion.css)
 
 // The rail's «Рассылка» and «Автоответы» open this page with only that module (broadcast.js,
 // autoreply.js); the gear — the settings without them.
-const MODES = { '': 'Настройки', bc: 'Рассылка по базе', ai: 'Автоответы', rp: 'Автоповтор', in: 'Входящие' };
+const MODES = { '': 'Настройки', bc: 'Рассылка по базе', ai: 'Автоответы', rp: 'Автоповтор', in: 'Входящие', all: 'Все чаты' };
 let panelMode = null;
 function applyMode(st) {
-  const m = st && st.panel_open ? (st.panel_broadcast ? 'bc' : st.panel_ai ? 'ai' : st.panel_repeat ? 'rp' : st.panel_inbox ? 'in' : '') : panelMode ?? '';
+  const m = st && st.panel_open ? (st.panel_broadcast ? 'bc' : st.panel_ai ? 'ai' : st.panel_repeat ? 'rp' : st.panel_inbox ? (st.panel_all ? 'all' : 'in') : '') : panelMode ?? '';
   if (m === panelMode) return;
   panelMode = m;
   document.body.classList.toggle('only-bc', m === 'bc');
   document.body.classList.toggle('only-ai', m === 'ai');
   document.body.classList.toggle('only-rp', m === 'rp');
-  document.body.classList.toggle('only-in', m === 'in');
+  document.body.classList.toggle('only-in', m === 'in' || m === 'all');
+  document.body.classList.toggle('in-all', m === 'all');
   $('.head h1').textContent = MODES[m];
   document.title = MODES[m] + ' — Hivo Max';
   page.scrollTop = 0;
@@ -39,6 +41,7 @@ function enter() {
   page.classList.remove('enter');
   void page.offsetWidth;
   page.classList.add('enter');
+  hvPlay(document.querySelector('.hv-nav'), 'side'); // the sections list comes in next to the rail
   // give the scroller focus so PageDown/Space/End/arrows scroll at once (focus-account focuses the name field instead)
   if (!focusId) page.focus({ preventScroll: true });
 }
@@ -55,6 +58,9 @@ function toast(text, { error = false } = {}) {
   t.textContent = text;
   t.classList.toggle('err', error);
   t.hidden = false;
+  // a refused value: the field being edited shakes (motion.css «shake»)
+  const f = document.activeElement;
+  if (error && f && f.matches('input:not([type=checkbox]):not([type=radio]), textarea, select')) hvShake(f);
   announce(text);
   t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
   clearTimeout(toast.t);
@@ -132,6 +138,7 @@ function accountRow(a) {
   row.querySelector('input[type=color]').addEventListener('change', (e) => invoke('account_update', { id, patch: { color: e.target.value } }));
   row.querySelector('.keep').addEventListener('click', () => {
     const cur = snap.accounts.find((x) => x.id === id);
+    if (!cur) return; // the account was just removed: its row is leaving
     invoke('account_update', { id, patch: { keep_awake: !cur.keep_awake } });
   });
   row.querySelector('.rl').addEventListener('click', () => {
@@ -226,8 +233,8 @@ function renderAccounts() {
     if (document.activeElement !== name) name.value = a.name;
     row.querySelector('.st').innerHTML = status(a);
     const u = row.querySelector('.unread');
-    u.hidden = !a.unread;
     if (a.unread && u.textContent && u.textContent !== String(a.unread > 99 ? '99+' : a.unread)) hvPlay(u, 'badge'); // the count changed
+    u.hidden = !a.unread;
     u.textContent = a.unread > 99 ? '99+' : a.unread;
     u.setAttribute('aria-label', `Непрочитанных: ${a.unread}`);
     // status line and unread count are not focusable: read them with the name field; a zero count is left out, like the badge

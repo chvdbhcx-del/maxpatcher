@@ -553,7 +553,7 @@
   function renderTpl() {
     var h = H.head("Шаблоны") + '<div class="sh-body"><p class="hint">Наберите «/» в начале сообщения в Max — появится список шаблонов. {имя} заменится на имя собеседника, {дата} и {время} — на сегодняшние.</p><div class="card">';
     h += tpl.length ? tpl.map(function (t, i) {
-      return '<div class="row"><div><b>/' + esc(t.title || "без названия") + "</b><small>" + esc(t.text) + '</small></div><button class="pill" data-tpl-edit="' + i + '">Изменить</button><button class="pill bad-t" data-tpl-rm="' + i + '">✕</button></div>';
+      return '<div class="row"><div><b>/' + esc(t.title || "без названия") + "</b><small>" + esc(t.text) + '</small></div><button class="pill" data-tpl-edit="' + i + '">Изменить</button><button class="pill bad-t" data-tpl-rm="' + i + '" aria-label="Удалить шаблон /' + esc(t.title || "без названия") + '">✕</button></div>';
     }).join("") : '<p class="note">Шаблонов пока нет.</p>';
     h += "</div>";
     if (tplEdit >= 0) {
@@ -664,7 +664,7 @@
     else if (t.dataset.tplDo === "cancel") tplEdit = -1;
     else if (t.dataset.tplDo === "save") {
       var item = { title: document.getElementById("tplTitle").value.trim().replace(/^\//, ""), text: document.getElementById("tplText").value.trim() };
-      if (!item.text) { H.alert("Напишите текст шаблона"); return true; }
+      if (!item.text) { H.shake(document.getElementById("tplText")); H.alert("Напишите текст шаблона"); return true; }
       tpl[tplEdit] = item; pushTpl(); tplEdit = -1;
     }
     H.renderSheet();

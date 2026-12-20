@@ -66,7 +66,8 @@
     });
     el.querySelector('.ai-pp').addEventListener('click', () => {
       const a = v.accounts.find((x) => x.id === id);
-      invoke('ai_pause', { id, paused: !a.paused });
+      if (!a) return; // the account was just removed
+      invoke('ai_pause', { id, paused: !a.paused }).catch((err) => toast(String(err), { error: true }));
     });
     return el;
   }
@@ -112,7 +113,8 @@
       ob.setAttribute('aria-label', `Свой текст автоответа для ${hvQ(x.name)}`);
       ob.hidden = !on;
       const box2 = el.querySelector('.n-own-text');
-      box2.hidden = !on || !shown;
+      box2.dataset.m = 'drop';
+      hvToggle(box2, on && shown);
       const ta = box2.querySelector('textarea');
       if (ta !== focused) ta.value = own || '';
       ta.placeholder = `Пусто — уходит общий текст. Для ${x.name} можно написать свой.`;
@@ -166,7 +168,7 @@
         : `С ${c.from} до ${c.to} ${zone} · аккаунтов: ${n}${v.night_now ? ' · сейчас нерабочее время' : ''}.`;
     $('#nAwayNote').textContent = c.away_min === 0
       ? 'Отвечает в эти часы всегда, даже если вы сидите в Hivo Max (кроме открытого у вас на экране аккаунта, пока вы в нём работаете).'
-      : `Hivo Max свёрнут, открыта другая программа или никто не трогает мышь и клавиатуру ${c.away_min} мин.${c.enabled && v.night_now ? (v.away_for >= c.away_min ? ' Сейчас: вас нет — отвечает.' : ' Сейчас: вы здесь — молчит.') : ''}`;
+      : `${window.hvDevice === 'телефоне' ? 'Hivo Max свёрнут, экран погас или вы не трогаете телефон' : 'Hivo Max свёрнут, открыта другая программа или никто не трогает мышь и клавиатуру'} ${c.away_min} мин.${c.enabled && v.night_now ? (v.away_for >= c.away_min ? ' Сейчас: вас нет — отвечает.' : ' Сейчас: вы здесь — молчит.') : ''}`;
     paintPreview();
     paintAccounts();
     paintLog();

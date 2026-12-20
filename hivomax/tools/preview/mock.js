@@ -81,7 +81,7 @@ var AI_MODELS = {
       scen,
       listeners: [],
       state: {
-        accounts, active: accounts[0]?.id ?? null, panel_open: /settings|bcpage|aipage|rppage|inpage/.test(scen), panel_repeat: /rppage/.test(scen), panel_inbox: /inpage/.test(scen), inbox_unread: 5, repeat: { on: /rp/.test(scen) && !/rpoff/.test(scen), waiting: /rp/.test(scen) && !/rpoff/.test(scen) ? 4 : 0 }, panel_broadcast: /bcpage/.test(scen), panel_ai: /aipage/.test(scen), broadcasting: /bcpage/.test(scen) && !/bcempty|bcdraft|bcpaused|bctrial/.test(scen),
+        accounts, active: accounts[0]?.id ?? null, panel_open: /settings|bcpage|aipage|rppage|inpage/.test(scen), panel_repeat: /rppage/.test(scen), panel_inbox: /inpage/.test(scen), panel_all: /inall/.test(scen), inbox_unread: 5, repeat: { on: /rp/.test(scen) && !/rpoff/.test(scen), waiting: /rp/.test(scen) && !/rpoff/.test(scen) ? 4 : 0 }, panel_broadcast: /bcpage/.test(scen), panel_ai: /aipage/.test(scen), broadcasting: /bcpage/.test(scen) && !/bcempty|bcdraft|bcpaused|bctrial/.test(scen),
         app_net: appNet, calls_direct_now: false, pool,
         update: /update/.test(scen) ? { version: '0.1.4', build: 42 } : null,
         version: '0.1.3', build: 17,
@@ -112,7 +112,8 @@ var AI_MODELS = {
     broadcast_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: true, panel_ai: false, panel_repeat: false, panel_inbox: false }); },
     ai_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: false, panel_ai: true, panel_repeat: false, panel_inbox: false }); },
     repeat_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: false, panel_ai: false, panel_repeat: true, panel_inbox: false }); },
-    inbox_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: false, panel_ai: false, panel_repeat: false, panel_inbox: true }); },
+    inbox_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: false, panel_ai: false, panel_repeat: false, panel_inbox: true, panel_all: false }); },
+    chats_open: () => { Object.assign(H().state, { panel_open: true, panel_broadcast: false, panel_ai: false, panel_repeat: false, panel_inbox: true, panel_all: true }); },
     inbox_get: () => inDemo(H().scen, H().state.accounts),
     inbox_go: ({ account }) => { const s = H().state; s.active = account; s.panel_open = false; s.panel_inbox = false; },
     backup_export: () => 'C:\\Users\\Andi\\Downloads\\Hivo Max\\HivoMax-копия-2026-12-18.json',
@@ -321,7 +322,7 @@ function rpDemo(scen, now) {
 function inDemo(scen, accs) {
   const now = Math.floor(Date.now() / 1000);
   const L = (name, color) => ({ name, color });
-  const r = (account, key, name, unread, last, ago, status, labels, note) => ({ account, key, name, unread, last, t: now - ago, status: status || '', labels: labels || [], note: !!note });
+  const r = (account, key, name, unread, last, ago, status, labels, note) => ({ account, key, name, unread, last, t: now - ago, status: status || '', labels: labels || [], note: !!note, w: !!unread || !!status || !!(labels && labels.length) });
   const rows = /inempty/.test(scen) ? [] : [
     r('a1', 'k1', 'Клиенты VIP', 4, 'Новый заказ #1042', 120, 'work', [L('VIP', '#e53935'), L('опт', '#1e88e5')], true),
     r('a4', 'k2', 'Анна Белова', 2, 'А можно с доставкой в субботу?', 560, 'new', [L('доставка', '#f57c00')]),
@@ -331,6 +332,10 @@ function inDemo(scen, accs) {
     r('a4', 'k6', 'Сергей (сервис)', 0, 'Вы: Счёт отправил, жду оплату', 7200, 'wait', [L('опт', '#1e88e5')]),
     r('a2', 'k7', '+7 916 555-12-34', 1, 'Фото', 86400 + 400),
     r('a1', 'k8', 'ООО «Вектор»', 0, 'Вы: Договор во вложении', 86400 * 2, 'work', [L('VIP', '#e53935')], true),
+    // read and unmarked: only in «Все чаты»
+    r('a2', 'k9', 'Дмитрий', 0, 'Вы: Договорились, до завтра', 2400),
+    r('a1', 'k10', 'Склад', 0, 'Отгрузка ушла', 5400),
+    r('a4', 'k11', 'Курьер Алексей', 0, 'Буду через 20 минут', 86400 + 3600),
   ];
   const accounts = accs.map((a) => ({ id: a.id, name: a.name, color: a.color, on: !a.asleep }));
   return { accounts, rows };

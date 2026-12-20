@@ -60,7 +60,8 @@ class Inbox(private val hub: Hub) {
     }
 
     companion object {
-        const val ROWS_MAX = 60
+        /** up to 60 chats that wait and 60 more for «Все чаты» (labels.js) */
+        const val ROWS_MAX = 120
         val STATUSES = setOf("new", "work", "wait", "done")
         private const val SCAN_JS = "(() => { try { return window.__hvInboxScan ? JSON.stringify(window.__hvInboxScan()) : null; } catch (e) { return null; } })()"
         private val COLOR = Regex("^#[0-9a-fA-F]{6}$")
@@ -93,6 +94,8 @@ class Inbox(private val hub: Hub) {
                     .put("unread", r.optLong("unread").coerceIn(0, 9999)).put("last", r.optString("last").take(120))
                     .put("t", r.optLong("t")).put("status", if (status in STATUSES) status else "").put("labels", labels)
                     .put("note", r.optBoolean("note"))
+                    // waits for an answer: in «Входящие»; false = only in «Все чаты» (an older page sends only waiting chats)
+                    .put("w", r.optBoolean("w", true))
             }
             return out
         }

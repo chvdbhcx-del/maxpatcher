@@ -333,7 +333,7 @@
     q('#bcRun').hidden = live() || c.phase === 'draft';
     q('#bcStop').hidden = !live();
     document.querySelectorAll('.bc-tools button').forEach((b) => { b.disabled = live(); });
-    for (const id of ['#bcList', '#bcText', '#bcAdd', '#bcFile', '#bcAttFile', '#bcNew', '#bcDropPending', '#bcPmin', '#bcPmax', '#bcHour', '#bcDay', '#bcTrialN', '#bcErr', '#bcPhotos']) q(id).disabled = live();
+    for (const id of ['#bcList', '#bcText', '#bcAdd', '#bcFile', '#bcChats', '#bcAttFile', '#bcNew', '#bcDropPending', '#bcPmin', '#bcPmax', '#bcHour', '#bcDay', '#bcTrialN', '#bcErr', '#bcPhotos']) { const el = q(id); if (el) el.disabled = live(); } // #bcChats is only on Windows
     q('.bc-file').setAttribute('aria-disabled', String(live()));
     if (!editing && document.activeElement !== q('#bcText')) q('#bcText').value = c.variants.join('\n---\n');
     const L = c.limits;
@@ -435,6 +435,37 @@
       t.dispatchEvent(new Event('input'));
     }
   });
+  // «Из своих чатов»: people of the personal chats with a label or a status (Метки, статусы и заметки)
+  const STATUS_NAMES = { new: 'Новый', work: 'В работе', wait: 'Ждёт клиента', done: 'Готово' };
+  async function fillChats() {
+    let list = [];
+    try { list = await invoke('bc_chat_filters'); } catch (e) { return; }
+    const sel = q('#bcChats');
+    sel.textContent = '';
+    const head = document.createElement('option'); head.value = ''; head.textContent = list.length ? 'Из своих чатов…' : 'Из своих чатов: нет чатов с метками'; sel.append(head);
+    for (const [f, n] of list || []) {
+      const i = f.indexOf(':'); const k = f.slice(0, i); const v = f.slice(i + 1);
+      const o = document.createElement('option'); o.value = f;
+      o.textContent = (k === 'status' ? 'Статус «' + (STATUS_NAMES[v] || v) + '»' : 'Метка «' + v + '»') + ` (${n})`;
+      sel.append(o);
+    }
+  }
+  if (q('#bcChats')) { // only on Windows: Android has no labels of its own chats to pick from
+    q('#bcChats').addEventListener('focus', fillChats);
+    q('#bcChats').addEventListener('change', async () => {
+      const f = q('#bcChats').value;
+      if (!f) return;
+      q('#bcChats').value = '';
+      try {
+        const r = await invoke('bc_from_chats', { filter: f });
+        let msg = `Добавлено из чатов: ${r.added}.`;
+        if (r.duplicates) msg += ` Уже в списке: ${r.duplicates}.`;
+        if (r.already_sent) msg += ` Им уже писали раньше, пропущены: ${r.already_sent}.`;
+        toast(msg, { error: !r.added });
+      } catch (e) { fail(e); }
+    });
+    fillChats();
+  }
   // {имя}, Ж, К, З: put the marks around the selection (or the cursor between them).
   const textArea = q('#bcText');
   const typeIn = (before, after = '') => {
@@ -455,7 +486,7 @@
     shownVariant = 1e9; // the new (last) variant is shown
     typeIn(textArea.value.trim() ? '\n---\n' : '');
   });
-  const toggle = (btn, box) => btn.addEventListener('click', () => { const open = !hvShown(box); hvToggle(box, open); btn.setAttribute('aria-expanded', String(open)); });
+  const toggle = (btn, box) => btn.addEventListener('click', () => { const open = !hvIsShown(box); hvToggle(box, open); btn.setAttribute('aria-expanded', String(open)); });
   toggle(q('#bcMore'), q('#bcMoreText'));
   toggle(q('#bcFormat'), q('#bcFormatText'));
   document.querySelectorAll('#bcSteps [data-go]').forEach((b) => b.addEventListener('click', () => {

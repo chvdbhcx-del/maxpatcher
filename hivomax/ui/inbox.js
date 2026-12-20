@@ -19,8 +19,15 @@
   const matches = (r) => filter === 'all' || (filter === 'unread' ? r.unread > 0
     : filter.startsWith('#') ? r.labels.some((l) => l.name === filter.slice(1)) : r.status === filter);
 
+  // «Все чаты» (the rail's second button) is this page with every chat; «Входящие» only the waiting ones
+  const allMode = () => document.body.classList.contains('in-all');
+  const base = () => (v ? v.rows.filter((r) => allMode() || r.w !== false) : []);
+  const LEAD = {
+    in: 'Чаты всех открытых аккаунтов, где есть непрочитанные, и чаты со статусом «Новый», «В работе», «Ждёт клиента» или с меткой. Статус и метки ставятся в полосе под заголовком чата.',
+    all: 'Все чаты открытых аккаунтов в одном списке, новые сверху. Нажмите на чат, чтобы открыть его в своём аккаунте.',
+  };
   function paintFilters() {
-    const rows = v ? v.rows : [];
+    const rows = base();
     const count = (f) => rows.filter((r) => (f === 'all' ? true : f === 'unread' ? r.unread > 0 : f.startsWith('#') ? r.labels.some((l) => l.name === f.slice(1)) : r.status === f)).length;
     const labels = [];
     rows.forEach((r) => r.labels.forEach((l) => { if (!labels.some((x) => x.name === l.name)) labels.push(l); }));
@@ -31,13 +38,20 @@
   }
   function paint() {
     if (!v) return;
+    // the list is rebuilt every 5 s: a keyboard user's focus stays on the same row / filter
+    const f = document.activeElement;
+    const keep = f?.matches?.('#inList .in-row') ? `#inList .in-row[data-k="${CSS.escape(f.dataset.k)}"]`
+      : f?.matches?.('#inFilters .in-f') ? `#inFilters .in-f[data-f="${CSS.escape(f.dataset.f)}"]` : null;
     paintFilters();
     const acc = (id) => v.accounts.find((a) => a.id === id) || { name: '', color: '#888' };
-    const rows = v.rows.filter(matches);
+    const rows = base().filter(matches);
+    const lead = LEAD[allMode() ? 'all' : 'in'];
+    if ($('#inLead') && $('#inLead').textContent !== lead) $('#inLead').textContent = lead;
+    $('#inList').setAttribute('aria-label', allMode() ? 'Все чаты' : 'Входящие');
     $('#inList').innerHTML = rows.map((r, i) => {
       const a = acc(r.account); const st = STATUS[r.status];
       const chips = (st ? `<span class="in-chip solid" style="--c:${st[1]}">${st[0]}</span>` : '') + r.labels.map((l) => `<span class="in-chip" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('');
-      return `${i ? '<div class="rp-sep"></div>' : ''}<button class="in-row ripple" role="listitem" data-i="${v.rows.indexOf(r)}">
+      return `${i ? '<div class="rp-sep"></div>' : ''}<button class="in-row ripple" role="listitem" data-i="${v.rows.indexOf(r)}" data-k="${esc(r.account + '/' + r.key)}">
         <span class="av" style="--c:${esc(a.color)}">${esc(ini(r.name))}</span>
         <span class="in-mid"><span class="in-top"><span class="nm">${esc(r.name)}</span><span class="rp-acc" style="--c:${esc(a.color)}">${esc(a.name)}</span></span>
         <span class="in-last${r.unread ? ' un' : ''}">${r.note ? '<span title="Есть заметка">📝 </span>' : ''}${esc(r.last || '')}</span>
@@ -45,7 +59,8 @@
         <span class="in-side"><small${r.unread ? ' class="un"' : ''}>${when(r.t)}</small>${r.unread ? `<b class="in-cnt">${r.unread > 99 ? '99+' : r.unread}</b>` : ''}</span>
       </button>`;
     }).join('');
-    hvNewRows($('#inList'), $('#inList').querySelectorAll('.in-row'), (b) => { const r = v.rows[Number(b.dataset.i)]; return r.account + '\n' + r.key; });
+    hvRowsIn($('#inList'));
+    if (keep) document.querySelector(keep)?.focus({ preventScroll: true });
     $('#inList').querySelectorAll('.in-row').forEach((b) => b.addEventListener('click', () => {
       const r = v.rows[Number(b.dataset.i)];
       invoke('inbox_go', { account: r.account, key: r.key }).catch((e) => toast(String(e), { error: true }));
@@ -54,8 +69,9 @@
     none.hidden = rows.length > 0;
     // the family's empty state (as «Все чаты» in Hivo Space): icon, what is empty, what will show up here
     const [title, line] = !v.accounts.length ? ['Аккаунтов пока нет', 'Добавьте аккаунт, и его чаты появятся здесь']
-      : filter === 'all' ? ['Всё прочитано', 'Здесь появятся непрочитанные чаты и чаты со статусом или меткой'] : ['В этом фильтре пусто', 'Выберите другой фильтр сверху'];
-    none.innerHTML = `${window.hvFamilyIcon ? hvFamilyIcon('inbox', 'fam') : ''}<b></b><span></span>`;
+      : filter !== 'all' ? ['В этом фильтре пусто', 'Выберите другой фильтр сверху']
+      : allMode() ? ['Чатов пока нет', 'Откройте аккаунт, и его чаты появятся здесь'] : ['Всё прочитано', 'Здесь появятся непрочитанные чаты и чаты со статусом или меткой'];
+    none.innerHTML = `${window.hvFamilyIcon ? hvFamilyIcon(allMode() ? 'chats' : 'inbox', 'fam') : ''}<b></b><span></span>`;
     none.querySelector('b').textContent = title;
     none.querySelector('span').textContent = line;
     const asleep = v.accounts.filter((a) => !a.on);
@@ -63,10 +79,10 @@
     $('#inAsleep').textContent = asleep.length ? `Спят и не показаны: ${asleep.map((a) => a.name).join(', ')}. Откройте аккаунт, чтобы его чаты появились здесь.` : '';
   }
   const load = () => invoke('inbox_get').then((r) => { v = r; paint(); }).catch(() => {});
-  let wasOpen = false;
+  let wasOpen = '';
   listen('state', (e) => {
-    const open = !!(e.payload.panel_open && e.payload.panel_inbox);
-    if (open && !wasOpen) { filter = 'all'; load(); }
+    const open = e.payload.panel_open && e.payload.panel_inbox ? (e.payload.panel_all ? 'all' : 'in') : '';
+    if (open && open !== wasOpen) { filter = 'all'; hvRowsReset($('#inList')); setTimeout(load); }
     wasOpen = open;
   });
   listen('inbox', (e) => { v = e.payload; paint(); });

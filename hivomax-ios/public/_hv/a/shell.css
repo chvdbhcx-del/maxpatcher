@@ -20,7 +20,7 @@ svg{display:block}
 .tile.sleep .a{opacity:.55}
 .tile .z{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border-radius:50%;background:var(--strip);color:var(--t2);display:flex;align-items:center;justify-content:center}
 .tile .z svg{width:12px;height:12px;fill:currentColor}
-.badge{position:absolute;top:-4px;right:-6px;background:var(--acc);color:#fff;border-radius:10px;font:700 11px/18px "Nunito",-apple-system,system-ui,sans-serif;padding:0 5px;min-width:18px;text-align:center;box-shadow:0 0 0 2px var(--strip)}
+.badge{position:absolute;top:-4px;right:-6px;background:var(--acc);color:#fff;border-radius:999px;font:700 11px/18px "Nunito",-apple-system,system-ui,sans-serif;padding:0 5px;min-width:18px;text-align:center;box-shadow:0 0 0 2px var(--strip)}
 .tile .ico{width:46px;height:46px;border-radius:50%;background:var(--bg);color:var(--acc2);display:flex;align-items:center;justify-content:center;position:relative}
 .tile .ico svg{width:24px;height:24px}
 .tile .ico.off{color:var(--t2)}
@@ -36,13 +36,13 @@ body.chat-open #pages{bottom:0}
 
 /* ---------- первый запуск ---------- */
 #home{position:fixed;inset:0;bottom:var(--tabs);top:calc(76px + env(safe-area-inset-top));overflow:auto;padding:30px 22px calc(30px + env(safe-area-inset-bottom));text-align:center}
-#home .logo{width:88px;height:88px;border-radius:22px;margin:10px auto 16px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center}
+#home .logo{width:88px;height:88px;border-radius:24px;margin:10px auto 16px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center}
 #home .logo svg{width:52px;height:52px}
 #home .logo:has(img){background:none}
 #home .logo img{width:100%;height:100%;display:block}
 #home h1{font-size:30px;margin:0 0 6px}
 #home p{color:var(--t2);margin:0 0 22px}
-.feat{background:var(--card);border-radius:14px;padding:14px 16px;margin:10px 0;text-align:left;display:flex;gap:14px;align-items:flex-start}
+.feat{background:var(--card);border-radius:16px;padding:14px 16px;margin:10px 0;text-align:left;display:flex;gap:14px;align-items:flex-start}
 .feat svg{flex:none;width:26px;height:26px;color:var(--acc2)}
 .feat b{display:block;font-size:16px}.feat span{color:var(--t2);font-size:14px}
 .btn{display:block;width:100%;border:0;border-radius:12px;background:var(--acc);color:#fff;font-weight:600;font-size:17px;padding:14px;margin-top:18px}
@@ -63,7 +63,7 @@ body.chat-open #pages{bottom:0}
 .seg button:first-child{border-radius:9px 0 0 9px}.seg button:last-child{border-radius:0 9px 9px 0}
 .seg button.on{background:var(--card);color:var(--t1);box-shadow:inset 0 0 0 2px var(--line)}
 .sh-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
-.card{background:var(--card);border-radius:14px;margin:12px 14px;padding:2px 16px}
+.card{background:var(--card);border-radius:16px;margin:12px 14px;padding:2px 16px}
 .sec{font-size:13px;color:var(--t2);text-transform:uppercase;letter-spacing:.3px;margin:18px 30px 6px}
 .row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:0}
@@ -74,7 +74,7 @@ body.chat-open #pages{bottom:0}
 .hint{margin:12px 18px 0}.empty{text-align:center;margin:40px 20px}
 select,input[type=number]{border:0;background:none;color:var(--t2);font-size:16px;text-align:right;max-width:170px;font-family:inherit}
 input[type=number]{width:70px}
-textarea,input[type=text]{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--t1);font:16px/1.35 inherit;padding:10px 12px;margin:4px 0 10px;font-family:inherit}
+textarea,input[type=text]{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--t1);font:16px/1.35 inherit;padding:10px 12px;margin:4px 0 10px;font-family:inherit}
 .sw{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:16px;background:#d1d7db;position:relative;flex:none;margin:0;transition:background .2s}
 @media (prefers-color-scheme:dark){.sw{background:#39444b}}
 .sw:after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .2s}
@@ -91,7 +91,7 @@ textarea,input[type=text]{width:100%;border:1px solid var(--line);border-radius:
 .colors button{width:36px;height:36px;border-radius:50%;border:0}
 .colors button.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--t1)}
 .lbl{font-size:13px;color:var(--t2);text-transform:uppercase;letter-spacing:.3px;margin-top:8px}
-.stepper{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px}
+.stepper{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:12px}
 .stepper button{border:0;background:none;width:34px;height:32px;font-size:18px}
 .stepper span{min-width:18px;text-align:center;font-weight:600}
 
@@ -118,8 +118,8 @@ body.chat-open .sheet:not([hidden]) ~ #tabs{display:flex}
 
 /* ---------- модули: общие мелочи ---------- */
 .card.pad{padding:8px 16px 12px}
-select.full{width:100%;max-width:none;text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--t1);padding:10px 12px;margin:4px 0 10px;-webkit-appearance:none;appearance:none}
-input[type=password]{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--t1);font:16px inherit;padding:10px 12px;margin:4px 0 10px;font-family:inherit}
+select.full{width:100%;max-width:none;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--t1);padding:10px 12px;margin:4px 0 10px;-webkit-appearance:none;appearance:none}
+input[type=password]{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--t1);font:16px inherit;padding:10px 12px;margin:4px 0 10px;font-family:inherit}
 input[type=time]{border:0;background:none;color:var(--acc2);font:16px inherit;font-family:inherit}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 6px}
 .pill{border:0;border-radius:16px;background:var(--bg);color:var(--acc2);font-weight:600;font-size:14px;padding:7px 12px;flex:none}
@@ -129,10 +129,10 @@ input[type=time]{border:0;background:none;color:var(--acc2);font:16px inherit;fo
 .row .ic svg{width:19px;height:19px}
 .row>textarea{margin:0 0 10px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:4px 14px 8px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
-.chip{flex:none;border:0;border-radius:15px;background:var(--card);color:var(--t1);font-size:14px;padding:6px 11px;display:flex;align-items:center;gap:6px}
+.chip{flex:none;border:0;border-radius:16px;background:var(--card);color:var(--t1);font-size:14px;padding:6px 11px;display:flex;align-items:center;gap:6px}
 .chip i{width:8px;height:8px;border-radius:50%;background:var(--c)}.chip span{color:var(--t2);font-size:12.5px}
 .chip.on{background:var(--acc);color:#fff}.chip.on span{color:#e6fff7}
-.tag{display:inline-block;font-size:11.5px;line-height:18px;padding:0 7px;border-radius:9px;margin:4px 4px 0 0;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.tag{display:inline-block;font-size:11.5px;line-height:18px;padding:0 7px;border-radius:999px;margin:4px 4px 0 0;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
 .tag.solid{color:#fff;background:var(--c)}
 .in-row{display:flex;gap:12px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:10px 0;border-bottom:1px solid var(--line)}
 .in-row:last-child{border-bottom:0}
@@ -141,7 +141,7 @@ input[type=time]{border:0;background:none;color:var(--acc2);font:16px inherit;fo
 .in-top b{font-weight:600;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .in-top small{color:var(--t2);font-size:12.5px;flex:none}.in-top small.un{color:var(--acc2);font-weight:600}
 .in-last{color:var(--t2);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;justify-content:space-between;gap:8px}
-.in-last .cnt{flex:none;background:var(--acc);color:#fff;border-radius:10px;font-size:12px;font-weight:700;padding:0 6px;line-height:19px}
+.in-last .cnt{flex:none;background:var(--acc);color:#fff;border-radius:999px;font-size:12px;font-weight:700;padding:0 6px;line-height:19px}
 .stat{display:flex;gap:8px;margin:12px 14px 0}
 .stat div{flex:1;background:var(--card);border-radius:12px;padding:10px 12px}
 .stat b{display:block;font-size:22px;font-weight:700}.stat small{color:var(--t2);font-size:12.5px}
@@ -161,22 +161,24 @@ body.kb #pages,body.kb .sheet{bottom:0}
 .feat{box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .feat svg{width:36px;height:36px;padding:7px;box-sizing:border-box;border-radius:12px;background:color-mix(in srgb,var(--acc2) 14%,transparent)}
 
-/* ---------- анимации семьи Hivo (motion.css: hv-m-*; появление и уход листов, меню, баннера — в shell.js) ---------- */
-#tabs button,.tile,.seg button,.chip,.pill,.acts button{transition:color .15s,background-color .15s,box-shadow .15s}
-.tile .a,#tabs .ti{transition:scale .1s,box-shadow .15s,opacity .15s}
-.tile:active .a,#tabs button:active .ti{scale:.92}
-.btn,.pill,.chip,.acts button,.stepper button,.menu button,.x,.colors button,.in-row,.feat,.banner{transition:scale .1s,background-color .15s,color .15s,box-shadow .15s}
-:is(.btn,.pill,.chip,.acts button,.stepper button,.menu button,.x,.colors button,.in-row,.banner):active:not(:disabled){scale:.96}
-.menu .box{transform-origin:50% 100%}
-#pages iframe.on{animation:hv-m-fade-in .2s cubic-bezier(.33,1,.68,1)}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important}#pages iframe.on{animation:none}}
-/* окно подтверждения семьи вместо системных confirm()/alert() (shell.js hvConfirm), как в Hivo WA */
+/* ---------- Hivo family motion (motion.css presets; shell.js hvM*) ---------- */
+/* press feedback: scale .96 while pressed, 100 ms */
+.tile .a,.tile .ico,#tabs .ti,.btn,.pill,.chip,.seg button,.acts button,.stepper button,.colors button,.x,.in-row,.hv-dlg button{transition:transform .1s ease,background-color .15s ease,color .15s ease,box-shadow .2s ease,opacity .15s ease}
+.tile:active .a,.tile:active .ico,#tabs button:active .ti,.btn:active,.pill:active,.chip:active,.seg button:active,.acts button:active,.stepper button:active,.colors button:active,.x:active,.hv-dlg button:active{transform:scale(.96)}
+.menu button{transition:background-color .15s ease}
+.menu button:active,.in-row:active{background:var(--line)}
+#tabs button{transition:color .15s ease}
+.sw:after{transition:left .2s cubic-bezier(.25,1,.5,1)}
+.menu .box{transform-origin:bottom center}
+/* family dialog instead of the system confirm()/alert() (shell.js hvConfirm) */
 .hv-dlg{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.4)}
-.hv-dlg .box{width:100%;max-width:340px;background:var(--card);color:var(--t1);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:20px 20px 12px}
-.hv-dlg p{margin:0 0 14px;font-size:16px;line-height:1.4}
+.hv-dlg .box{width:100%;max-width:340px;background:var(--card);color:var(--t1);border-radius:20px;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:20px 20px 12px}
+.hv-dlg h3{margin:0 0 6px;font-size:17px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.hv-dlg p{margin:0 0 14px;font-size:14px;line-height:1.45;color:var(--t2)}
+.hv-dlg h3[hidden]{display:none}.hv-dlg .plain p{font-size:16px;line-height:1.4;color:var(--t1)}
 .hv-dlg .b{display:flex;justify-content:flex-end;gap:6px}
-.hv-dlg button{border:0;border-radius:10px;background:none;color:var(--acc2);font-weight:600;font-size:16px;padding:10px 14px;font-family:inherit;transition:scale .1s,background-color .15s}
-.hv-dlg button:active{scale:.96}
+.hv-dlg button{border:0;border-radius:12px;background:none;color:var(--acc2);font-weight:600;font-size:16px;padding:10px 14px}
 .hv-dlg button.mute{color:var(--t2)}
 .hv-dlg button.danger{color:var(--bad)}
 .hv-dlg button:focus{outline:none}.hv-dlg button:focus-visible{background:var(--line)}
+@media (prefers-reduced-motion:reduce){.tile .a,.tile .ico,#tabs .ti,.btn,.pill,.chip,.seg button,.acts button,.stepper button,.colors button,.x,.in-row,.hv-dlg button,.sw:after{transition:none}}

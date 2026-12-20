@@ -519,7 +519,7 @@ class BroadcastEngine(private val hub: Hub) {
             return
         }
         if (!holdAwake(account)) return setDoing("Загружается аккаунт для отправки…")
-        if (!hub.pageClaim(account, WHO)) return setDoing("Ждём: в этом аккаунте сейчас работает автоответчик или автоповтор")
+        if (!hub.pageClaim(account, WHO)) return setDoing("Ждём: в этом аккаунте сейчас работают автоответы или автоповтор")
 
         val (variant, files) = synchronized(lock) {
             val v = Broadcast.pickVariant(next.variants.size, lastVariant, rand())

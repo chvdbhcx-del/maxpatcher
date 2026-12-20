@@ -97,14 +97,14 @@
         <span class="rp-msg"><b>Вы, ${day(w.sent_at)} в ${hm(w.sent_at)}:</b> ${w.media ? esc(w.media) + ' · ' : ''}${esc(w.text)}</span>
         <span class="rp-act"><button class="ai-link" data-a="now">Повторить сейчас</button><button class="ai-link q" data-a="cancel">Не повторять</button></span></span>
         <span class="rp-when${soon ? ' soon' : ''}"><b>через ${left(w.due_at)}</b><small>${day(w.due_at)} в ${hm(w.due_at)}</small></span>`;
-      el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => invoke('rp_chat', { key: w.key, action: b.dataset.a })));
+      el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => invoke('rp_chat', { key: w.key, action: b.dataset.a }).catch((err) => toast(String(err), { error: true }))));
       el.dataset.k = w.key;
       box.append(el);
       if (i < list.length - 1) { const s = document.createElement('div'); s.className = 'rp-sep'; box.append(s); }
     });
-    hvNewRows(box, box.querySelectorAll('.rp-chat'), (el) => el.dataset.k);
+    hvRowsIn(box, (el) => el.dataset.k || null); // a chat that starts waiting comes in
     $('#rpWaitingNone').hidden = list.length > 0;
-    const n = $('#rpWaitN'); n.hidden = !list.length; if (list.length && n.textContent !== String(list.length)) hvPlay(n, 'badge'); n.textContent = list.length;
+    const n = $('#rpWaitN'); if (!n.hidden && list.length && n.textContent !== String(list.length)) hvPlay(n, 'badge'); n.hidden = !list.length; n.textContent = list.length;
   }
 
   // ---------- journal ----------
@@ -118,7 +118,7 @@
       el.innerHTML = `<time>${when(j.at)}</time><span class="ai-dot" style="--c:${x.color}"></span><span class="ai-mid"><span class="ai-who">${esc(j.chat)} <i class="ai-tag ${cls}">${tag}</i></span>${j.text ? `<span class="ai-text">${esc(j.text)}</span>` : ''}${j.note ? `<small>${esc(j.note)}</small>` : ''}</span>`;
       box.append(el);
     }
-    hvNewRows(box, box.children, (el) => el.dataset.k);
+    hvRowsIn(box); // a new entry comes in
     $('#rpJournalNone').hidden = v.journal.length > 0;
   }
 
@@ -141,8 +141,12 @@
 
   // ---------- tabs ----------
   const TABS = ['Settings', 'Waiting', 'Journal'];
+  let cur = 'Settings';
   function showTab(t, focus) {
+    const back = TABS.indexOf(t) < TABS.indexOf(cur);
+    cur = t;
     for (const x of TABS) {
+      $('#rpPane' + x).dataset.mBack = back ? '1' : '';
       const b = $('#rpTab' + x);
       b.setAttribute('aria-selected', String(x === t)); b.tabIndex = x === t ? 0 : -1;
       $('#rpPane' + x).hidden = x !== t;
