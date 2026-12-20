@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 export NODE_PATH="${NODE_PATH:-$(npm root -g)}"
 APP=hivomax; S=hivomax/docs/screens; T=$(mktemp -d)
 
-# ПК: окно 1440×900, масштаб 1. имя в README = сценарий shoot.mjs
+# ПК: окно 1440×900, масштаб 2. имя в README = сценарий shoot.mjs
 DESK=(
   desktop-main:main-light desktop-welcome:welcome-light desktop-main-dark:main-dark
   desktop-inbox:in-1-light desktop-allchats:all-1-light desktop-broadcast:broadcast-light
@@ -36,7 +36,7 @@ from PIL import Image
 out = sys.argv[1]
 for p in sys.argv[2:]:
     name, src = p.split(':', 1)
-    Image.open(src + '.png').convert('RGB').resize((540, 1169), Image.LANCZOS).save(f'{out}/{name}.png', optimize=True)
+    Image.open(src + '.png').convert('RGB').resize((1080, 2338), Image.LANCZOS).save(f'{out}/{name}.png', optimize=True)
 PY
 rm -rf "$T"
 python3 docs/make-grids.py

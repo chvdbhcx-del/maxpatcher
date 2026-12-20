@@ -17,9 +17,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', 'hivomax', 'docs', 'screens')
 FONT = os.path.join(HERE, 'fonts', 'Nunito-SemiBold.ttf')
 
-PHONE = (540, 1169)      # all phone tiles
-DESK = (1440, 900)       # all desktop tiles
-GAP = 40
+S = 2                    # tiles keep the shots' @2x pixels: sharp when GitHub's viewer zooms in
+PHONE = (540 * S, 1169 * S)  # all phone tiles
+DESK = (1440 * S, 900 * S)   # all desktop tiles
+GAP = 40 * S
 PILL_BG = (40, 42, 46, 255)
 PILL_FG = (240, 240, 242, 255)
 
@@ -77,10 +78,10 @@ def rounded(img, r):
 
 def build(name, kind, cols, items):
     tw, th = PHONE if kind == 'phone' else DESK
-    fsize = 44 if kind == 'phone' else 52
+    fsize = (44 if kind == 'phone' else 52) * S
     font = ImageFont.truetype(FONT, fsize)
     pill_h = int(fsize * 1.9)
-    cell_h = th + 20 + pill_h
+    cell_h = th + 20 * S + pill_h
     rows = (len(items) + cols - 1) // cols
     W = cols * tw + (cols - 1) * GAP
     H = rows * cell_h + (rows - 1) * GAP
@@ -92,11 +93,11 @@ def build(name, kind, cols, items):
         shot = Image.open(os.path.join(ROOT, src + '.png')).convert('RGB')
         assert abs(shot.width / shot.height - tw / th) < 0.003, src
         shot = shot.resize((tw, th), Image.LANCZOS)
-        canvas.alpha_composite(rounded(shot, 36 if kind == 'phone' else 20), (x, y))
+        canvas.alpha_composite(rounded(shot, (36 if kind == 'phone' else 20) * S), (x, y))
         tw_txt = d.textlength(caption, font=font)
         pw = int(tw_txt + fsize * 1.4)
         px = x + (tw - pw) // 2
-        py = y + th + 20
+        py = y + th + 20 * S
         d.rounded_rectangle((px, py, px + pw, py + pill_h), pill_h // 2, fill=PILL_BG)
         # vertical centring by the glyph box, not the ascent
         bb = d.textbbox((0, 0), caption, font=font, anchor='ls')
