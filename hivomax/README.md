@@ -52,9 +52,9 @@
 - **Закрытый доступ к памяти устройства** (ниже).
 - **Облачные обновления** с проверкой подписи.
 
-<p align="center"><img src="docs/screens/grid-desktop-main.png" width="100%" alt="Рассылка по базе, Автоответы, пул VPN и прокси, автоответ в нерабочее время"></p>
+<p align="center"><img src="docs/screens/grid-desktop-main.png" width="100%" alt="Входящие, Все чаты, Рассылка, Автоответы"></p>
 
-<p align="center"><img src="docs/screens/grid-desktop-more.png" width="100%" alt="Прокси и WireGuard, звонки и микрофон, запрос микрофона, настройки"></p>
+<p align="center"><img src="docs/screens/grid-desktop-accounts.png" width="100%" alt="Настройки, новый аккаунт с прокси, прокси и WireGuard, звонки и микрофон"></p>
 
 <sub>Скриншоты в демо-режиме (`tools/preview`), аккаунты и чаты выдуманные. Окно 1440×900, тёмная тема.
 Как пересобрать — в разделе «Сборка».</sub>
@@ -343,17 +343,9 @@ cargo tauri build --bundles nsis
 `cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis`.
 Номер сборки для обновлений — переменная `HIVOMAX_BUILD` при компиляции (в CI — номер запуска).
 
-Скриншоты для README (окно 1440×900 @2x, тёмная тема, сетки 2×2 с подписями, как в README Hivogram):
-
-```sh
-export NODE_PATH=$(npm root -g)
-node tools/preview/shoot.mjs /tmp/rd readme-main readme-broadcast readme-ai readme-pool readme-night readme-net readme-calls readme-settings readme-ask
-cp /tmp/rd/readme-main.png docs/screens/desktop-main.png
-node tools/preview/grid.mjs docs/screens/grid-desktop-main.png desktop /tmp/rd/readme-broadcast.png='Рассылка по базе' /tmp/rd/readme-ai.png='Автоответы' /tmp/rd/readme-pool.png='Пул VPN и прокси' /tmp/rd/readme-night.png='Автоответ ночью'
-node tools/preview/grid.mjs docs/screens/grid-desktop-more.png desktop /tmp/rd/readme-net.png='Прокси и WireGuard' /tmp/rd/readme-calls.png='Звонки и микрофон' /tmp/rd/readme-ask.png='Запрос микрофона' /tmp/rd/readme-settings.png='Настройки'
-A=../hivomax-android/docs/screens
-node tools/preview/grid.mjs docs/screens/grid-phone.png phone $A/main-dark.png='Android: аккаунты' $A/menu-dark.png='Меню аккаунта' $A/settings-dark.png='Настройки' $A/settings-update.png='Обновление'
-```
+Скриншоты для README (окно 1440×900, телефон 390×844, сетки 2×2 и 4 в ряд с подписями — как во всех README семейства Hivo)
+снимаются одной командой из корня репозитория: `bash docs/make-screens.sh` (сценарии `tools/preview/shoot.mjs` с `HV_SIZE=1440x900`,
+Android — `hivomax-android/tools/preview/shoot.cjs`, сетки — `docs/make-grids.py`).
 
 Демо-режим для скриншотов: `HIVOMAX_DEMO=1` — вместо web.max.ru аккаунты показывают локальную
 страницу `ui/demo.html` с выдуманными чатами, в сеть ничего не уходит.

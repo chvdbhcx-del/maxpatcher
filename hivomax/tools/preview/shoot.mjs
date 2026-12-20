@@ -139,13 +139,15 @@ const ALL = {
   'readme-settings': { s: 'settings', scheme: 'dark', w: 1440, h: 900, dpr: 2 },
   'readme-ask': { s: 'main-ask-mic', scheme: 'dark', w: 1440, h: 900, dpr: 2 },
 };
+// HV_SIZE=1440x900: every shot at that window size, scale 1 (README grids, docs/make-grids.py)
+const SIZE = process.env.HV_SIZE ? process.env.HV_SIZE.split('x').map(Number) : null;
 const pick = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(ALL);
 const srv = await serve(); const port = srv.address().port;
 // fake microphone / camera for «Проверить» (a beep and a test picture), no permission prompt
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 for (const name of pick) {
   const c = ALL[name];
-  const ctx = await browser.newContext({ viewport: { width: c.w || 1280, height: c.h || 820 }, colorScheme: c.scheme, deviceScaleFactor: c.dpr || 1, reducedMotion: 'reduce', locale: 'ru-RU' });
+  const ctx = await browser.newContext({ viewport: SIZE ? { width: SIZE[0], height: SIZE[1] } : { width: c.w || 1280, height: c.h || 820 }, colorScheme: c.scheme, deviceScaleFactor: SIZE ? 1 : c.dpr || 1, reducedMotion: 'reduce', locale: 'ru-RU' });
   const page = await ctx.newPage();
   page.on('dialog', (d) => d.accept()); const errs = []; page.on('pageerror', (e) => errs.push(String(e))); page.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
   await page.goto(`http://127.0.0.1:${port}/?s=${c.s}`); await page.waitForTimeout(700);
