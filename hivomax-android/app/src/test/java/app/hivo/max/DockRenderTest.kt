@@ -72,6 +72,13 @@ class DockRenderTest {
         bar.render(tiles, settingsOpen = false, updateReady = false)
         bar.draw(c)
 
+        // the fade under the capsule, down to a 24dp gesture bar in the page colour
+        val fadeH = (MainActivity.FADE_H * dp).toInt()
+        val fd = MainActivity.fadeDrawable(activity)
+        fd.setBounds(0, h - (24 * dp).toInt() - fadeH, w, h - (24 * dp).toInt())
+        fd.draw(c)
+        p.color = activity.getColor(R.color.bg)
+        c.drawRect(0f, h - 24 * dp, w.toFloat(), h.toFloat(), p)
         val dock = Dock(activity) { _, _ -> }
         val dw = w - (24 * dp).toInt()
         val dh = (MainActivity.DOCK_H * dp).toInt()
