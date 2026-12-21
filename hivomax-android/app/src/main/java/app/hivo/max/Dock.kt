@@ -89,6 +89,10 @@ class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(c
     private val rect = RectF()
     private val clip = Path()
 
+    /** Frosted glass from what lies under the capsule ([FeatureMenu.frosted]); null: the plain dense glass. */
+    var backdrop: Drawable? = null
+        set(v) { field = v; v?.setBounds(0, 0, width, height); invalidate() }
+
     val keys = listOf("chats", "features", "settings")
     private val labels = listOf("Чаты", "Функции", "Настройки")
     private val icons = listOf(CHATS, GRID, GEAR)
@@ -168,6 +172,7 @@ class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(c
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         glass.setBounds(0, 0, w, h)
+        backdrop?.setBounds(0, 0, w, h)
         if (w > 0) pillX = centerOf(selected)
         clip.reset()
         clip.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), h / 2f, h / 2f, Path.Direction.CW)
@@ -213,7 +218,7 @@ class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(c
         shade.color = p.color
         canvas.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, shade)
         canvas.restore()
-        glass.draw(canvas)
+        (backdrop ?: glass).draw(canvas)
 
         val slotW = w / keys.size
         if (pillX >= 0) {

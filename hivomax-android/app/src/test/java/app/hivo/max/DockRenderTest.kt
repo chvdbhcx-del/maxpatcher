@@ -86,6 +86,9 @@ class DockRenderTest {
         dock.render(if (menu) "features" else "chats", 3, false)
         val dx = 12 * dp
         val dy = h - dh - 6 * dp - 24 * dp // over a 24dp gesture bar
+        // as on the phone: what lies under the capsule, copied and frosted (DockWindow)
+        dock.backdrop = FeatureMenu.frosted(activity, Bitmap.createBitmap(bmp, dx.toInt(), dy.toInt(), dw, dh), 32f)
+        val under = bmp.copy(Bitmap.Config.ARGB_8888, false) // the menu's copy does not hold the capsule (its own window)
         c.save(); c.translate(dx, dy); dock.draw(c); c.restore()
 
         if (menu) {
@@ -98,9 +101,11 @@ class DockRenderTest {
             val card = FeatureMenu.card(activity, items) {}
             val cw = (300 * dp).toInt()
             lay(card, cw, h, exactH = false)
-            val cx = dx + dock.centerOf("features") - cw / 2f
+            val cx = (dx + dock.centerOf("features") - cw / 2f).coerceIn(12 * dp, w - cw - 12 * dp)
             val cy = dy - 10 * dp - card.measuredHeight
-            c.save(); c.translate(cx.coerceIn(12 * dp, w - cw - 12 * dp), cy); card.draw(c); c.restore()
+            card.background = FeatureMenu.frosted(activity, Bitmap.createBitmap(under, cx.toInt(), cy.toInt(), cw, card.measuredHeight))
+            lay(card, cw, h, exactH = false)
+            c.save(); c.translate(cx, cy); card.draw(c); c.restore()
         }
 
         // the capsule is there: the pill under the open button is not the page's colour
