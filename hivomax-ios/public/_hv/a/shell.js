@@ -376,6 +376,24 @@
     });
     renderTabs();
   }
+
+  // motion: подложка активной кнопки капсулы плавно переезжает (как в Hivogram и iOS 26)
+  var indWas = {};
+  function slideInd(box, key) {
+    if (!box) return;
+    var bs = Array.prototype.filter.call(box.children, function (x) { return x.tagName === "BUTTON"; });
+    var i = -1;
+    bs.forEach(function (b, k) { if (b.classList.contains("open")) i = k; });
+    if (i < 0) bs.forEach(function (b, k) { if (i < 0 && b.classList.contains("on")) i = k; });
+    var ind = box.querySelector(".tb-ind");
+    if (!ind) { ind = document.createElement("span"); ind.className = "tb-ind"; ind.setAttribute("aria-hidden", "true"); box.insertBefore(ind, box.firstChild); }
+    ind.style.width = "calc((100% - 8px) / " + bs.length + ")";
+    var from = indWas[key];
+    if (from === undefined || from < 0 || i < 0) { ind.style.transition = "none"; ind.style.setProperty("--i", i < 0 ? from || 0 : i); ind.offsetWidth; ind.style.transition = ""; }
+    else { ind.style.transition = "none"; ind.style.setProperty("--i", from); ind.offsetWidth; ind.style.transition = ""; ind.style.setProperty("--i", i); }
+    ind.classList.toggle("off", i < 0);
+    indWas[key] = i;
+  }
   var stripWas = null, tabsWas = null;
   /** Модули для меню «Функции», в порядке семьи Hivo: Входящие, Рассылка, Автоответы, Автоповтор. */
   function featureItems() {
@@ -405,6 +423,7 @@
         (x.badge ? '<span class="badge' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : x.on && x.dot !== false && it[0] !== "settings" && it[0] !== "inbox" ? '<span class="dot' + (x.warn ? " warn" : "") + '"></span>' : "") +
         "</span>" + x.label + "</button>";
     }).join("");
+    slideInd($("tabs"), "tabs");
     // motion: a tab's counter or dot that appears or changes bounces in
     var was = tabsWas;
     tabsWas = {};
@@ -477,6 +496,7 @@
     m.style.setProperty("--ox", (r.left + r.width / 2 - left) + "px");
     fmenu = m;
     btn.classList.add("open");
+    slideInd($("tabs"), "tabs");
     m.addEventListener("click", function (e) {
       var b = e.target.closest("[data-k]");
       if (b) { closeFmenu(); openSheet(b.dataset.k); }
@@ -488,6 +508,7 @@
     fmenu = null;
     var b = document.querySelector('#tabs [data-act="features"]');
     if (b) b.classList.remove("open");
+    slideInd($("tabs"), "tabs");
     m.classList.add("out");
     setTimeout(function () { m.remove(); }, 160);
   }
