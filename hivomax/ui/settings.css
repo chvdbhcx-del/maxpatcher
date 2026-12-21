@@ -200,3 +200,7 @@ details:is(.help, .pool-more, .bc-limits) > :not(summary) { animation: slide-up 
 .card h2 { color: var(--color-text); }
 .card h2 .icon { color: var(--color-text-secondary); }
 
+/* «Кнопки на полосе»: the module's family icon, «Открыть» only while its button is hidden */
+.rail-row { gap: 0.875rem; }
+.rail-row .rail-ic .icon, .rail-row .rail-ic svg { width: 1.375rem; height: 1.375rem; fill: currentColor; color: var(--color-text-secondary); }
+.rail-row .rail-open[hidden] { display: none; }

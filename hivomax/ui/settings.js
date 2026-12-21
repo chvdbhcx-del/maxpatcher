@@ -298,6 +298,8 @@ function renderSettings() {
     if (el.type === 'checkbox') el.checked = !!v; else el.value = String(v);
   });
   document.querySelectorAll('input[name=files]').forEach((r) => { r.checked = r.value === s.files; });
+  // «Кнопки на полосе»: a hidden module opens from its row
+  document.querySelectorAll('.rail-open').forEach((b) => { b.hidden = s[b.nextElementSibling.dataset.k] !== false; });
   document.querySelectorAll('.dep').forEach((d) => { d.classList.toggle('off', !s[d.dataset.dep]); d.inert = !s[d.dataset.dep]; });
   $('#ver').textContent = `Hivo Max ${snap.version} · сборка\u00a0${snap.build}`;
   $('#install').hidden = !snap.update;
@@ -541,6 +543,7 @@ function save(patch) {
   invoke('settings_set', { settings });
 }
 
+document.querySelectorAll('.rail-open').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); invoke(b.dataset.open); }));
 document.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('change', () => {
   save({ [el.dataset.k]: el.type === 'checkbox' ? el.checked : 'num' in el.dataset ? Number(el.value) : el.value });
 }));
@@ -650,6 +653,12 @@ listen('opened', () => enter());
 async function runIntent(intent, solo) {
   await ready;
   let stay = false;
+  if (intent === 'rail') { // the rail's right-click menu: «Кнопки на полосе…»
+    const c = $('#railCard');
+    c.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (window.hvFlash) hvFlash(c);
+    return;
+  }
   if (intent.startsWith('remove:')) await askRemove(intent.slice(7));
   else if (intent === 'install') stay = await installNow();
   else if (intent === 'switch') { await window.hvSwitcher(solo); return; }

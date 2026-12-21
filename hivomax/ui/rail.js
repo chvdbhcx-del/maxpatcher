@@ -129,7 +129,17 @@ function popOut(el) {
   hvLeave(el, 'leaving', 200).then(() => el.remove());
 }
 
+// «Кнопки на полосе»: a module button can be hidden (right click, or Настройки → Кнопки на полосе)
+const railButtons = [[inBtn, 'rail_inbox'], [chBtn, 'rail_chats'], [bcastBtn, 'rail_bcast'], [aiBtn, 'rail_ai'], [rpBtn, 'rail_repeat']];
+railButtons.forEach(([b, key]) => b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); invoke('rail_button_menu', { key }); }));
+function renderRailButtons() {
+  const s = snap.settings || {};
+  railButtons.forEach(([b, key]) => { b.hidden = s[key] === false; });
+  document.querySelector('.divider.top').hidden = railButtons.every(([b]) => b.hidden); // no line over nothing
+}
+
 function render() {
+  renderRailButtons();
   // keep existing tiles (no re-animation), add new, drop removed, reorder
   const focused = document.activeElement;
   const tilesNow = () => [...list.querySelectorAll('.acct:not(.leaving)')];
