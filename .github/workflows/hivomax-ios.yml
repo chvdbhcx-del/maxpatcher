@@ -1,5 +1,7 @@
 # Hivo Max для iPhone: проверки на PR и выкладка Worker на Cloudflare вручную
 # (Actions → «Hivo Max iPhone: выложить на Cloudflare»).
+# Рабочий сайт https://hivomax.chvdbhcx-pill.workers.dev выкладывается из whatsaihelper
+# (тот же workflow там, с ключами Cloudflare whatsaihelper); здесь выкладка нужна только при своих секретах.
 # Для выкладки нужны секреты репозитория: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, HIVOMAX_APP_PASSWORD.
 name: "Hivo Max iPhone: выложить на Cloudflare"
 on:

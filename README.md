@@ -31,11 +31,11 @@ Windows и Android лежат на одной странице выпуска, �
 |---|---|---|---|
 | **Windows** | Windows 10/11 x64 | [Скачать](https://github.com/chvdbhcx-del/maxpatcher/releases/latest) | ![версия](https://img.shields.io/github/v/release/chvdbhcx-del/maxpatcher?label=&color=2f7cf6) |
 | **Android** | Android 8+ | [Скачать](https://github.com/chvdbhcx-del/maxpatcher/releases/latest) | ![версия](https://img.shields.io/github/v/release/chvdbhcx-del/maxpatcher?label=&color=2f7cf6) |
-| **iPhone** | iPhone и iPad, Safari | [Свой сайт на Cloudflare](#iphone) | всегда свежий |
+| **iPhone** | iPhone и iPad, Safari | [hivomax.chvdbhcx-pill.workers.dev](https://hivomax.chvdbhcx-pill.workers.dev) | всегда свежий |
 
 - **Windows** — файл `HivoMax-<версия>-windows-x64-setup.exe`. Если SmartScreen ругается: «Подробнее» → «Выполнить в любом случае». Ставится без прав администратора, WebView2 Runtime скачивается сам, если его нет.
 - **Android** — файл `HivoMax-<версия>-android.apk`, разрешите установку из браузера или файлового менеджера. Для нескольких аккаунтов нужен Android System WebView не старше 2024 года (обновляется в Google Play), на старом работает один аккаунт.
-- **iPhone** — Hivo Max для iPhone работает как ваш сайт на Cloudflare. Открыть в Safari → «Поделиться» → «На экран „Домой“».
+- **iPhone** — Hivo Max для iPhone работает как сайт на Cloudflare: [hivomax.chvdbhcx-pill.workers.dev](https://hivomax.chvdbhcx-pill.workers.dev). Открыть в Safari → «Поделиться» → «На экран „Домой“».
 
 Дальше Windows и Android обновляются сами, проверяя подпись выпуска и контрольную сумму. Старые сборки: [все релизы](https://github.com/chvdbhcx-del/maxpatcher/releases).
 
@@ -109,7 +109,7 @@ Windows и Android лежат на одной странице выпуска, �
 
 ### iPhone
 
-На iPhone нельзя поставить своё приложение для веб-версии Max, поэтому Hivo Max для iPhone — ваш сайт на Cloudflare Workers (бесплатного тарифа достаточно), закрытый паролем. Он показывает настоящий web.max.ru, подогнанный под экран телефона, с той же оболочкой и модулями, что у Hivo WA для iPhone. Подробнее: [hivomax-ios/README.md](hivomax-ios/README.md).
+На iPhone нельзя поставить своё приложение для веб-версии Max, поэтому Hivo Max для iPhone — сайт на Cloudflare Workers (https://hivomax.chvdbhcx-pill.workers.dev, пароль на вход по желанию). Он показывает настоящий web.max.ru, подогнанный под экран телефона, с той же оболочкой и модулями, что у Hivo WA для iPhone. Подробнее: [hivomax-ios/README.md](hivomax-ios/README.md).
 
 ## Ограничения
 

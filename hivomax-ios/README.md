@@ -6,12 +6,17 @@
 «Только личные». Открывается в Safari и ставится на экран «Домой» как приложение.
 Сделано так же, как Hivo WA для iPhone (`whatsaihelper/hivowa-ios`): та же оболочка и те же модули.
 
+Рабочий адрес: **https://hivomax.chvdbhcx-pill.workers.dev**. Выкладывается из репозитория
+[whatsaihelper](https://github.com/chvdbhcx-del/whatsaihelper/actions/workflows/hivomax-ios.yml)
+(Actions → «Hivo Max iPhone: выложить на Cloudflare» → Run workflow): там лежат ключи Cloudflare,
+код берётся отсюда.
+
 ## Как устроено
 
 - **Cloudflare Worker** (`src/worker.js`, `src/rewrite.js`) проксирует `web.max.ru` и хосты Max
   (`*.oneme.ru`, `*.max.ru`, `*.okcdn.ru`, `*.mycdn.me`) через `/_hv/p/<хост>/…`, включая соединение
-  WebSocket с Origin `web.max.ru`. Max видит обычный Safari на Mac. Вход в Hivo Max закрыт паролем,
-  чтобы прокси не мог использовать кто угодно.
+  WebSocket с Origin `web.max.ru`. Max видит обычный Safari на Mac. Пароль на вход необязателен
+  (секрет `APP_PASSWORD`); без него запросы к ИИ идут только к известным сервисам.
 - **Оболочка** (`public/_hv/a/shell.*`, `ai.js`, `bcast.js`, `inbox.js`) — как у Hivo WA для iPhone:
   полоса аккаунтов сверху, спящий режим, нижняя панель модулей. Каждый бодрствующий аккаунт — фрейм
   с Max на этом же адресе. Запросы к сервисам ИИ идут через Worker (`/_hv/ai`).
@@ -65,7 +70,7 @@ npx wrangler deploy
 
 ## На iPhone
 
-1. Откройте адрес в Safari, введите пароль.
+1. Откройте адрес в Safari (если задан пароль, введите его).
 2. «Поделиться» → «На экран „Домой“». Дальше открывайте Hivo Max с иконки.
 3. «Добавить первый аккаунт», название и цвет. На экране входа Max выберите «Войти по номеру
    телефона» и введите код из СМС (QR-код на том же iPhone не отсканировать).
