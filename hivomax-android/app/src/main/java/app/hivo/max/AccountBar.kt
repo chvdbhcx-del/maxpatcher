@@ -22,7 +22,8 @@ import androidx.core.graphics.withScale
 import androidx.core.graphics.withTranslation
 
 /**
- * The Hivo account strip, at the bottom of the screen on a phone (the desktop has it on the left): a tile per
+ * The Hivo account strip, at the top of the screen on a phone as on the iPhone sites (the desktop has it on the left;
+ * «Функции» and «Настройки» are in the floating [Dock] at the bottom): a tile per
  * account with its colour and initials, unread badge, a pill under the open one, a moon on sleeping accounts
  * and a bolt on «Не усыплять»; then «+», «Модули» (four filled squares with a dot: green when автоответы, автоповтор or a
  * broadcast work, grey when they are paused; it opens a menu of the modules) and the settings gear (with a dot when an
@@ -30,7 +31,7 @@ import androidx.core.graphics.withTranslation
  * Tap opens, long press opens the account menu.
  */
 @SuppressLint("ViewConstructor")
-class AccountBar(context: Context, private val listener: Listener) : LinearLayout(context) {
+class AccountBar(context: Context, private val listener: Listener, private val withTools: Boolean = false) : LinearLayout(context) {
     /** What one account tile shows. */
     data class TileState(
         val id: String,
@@ -78,8 +79,11 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
         gear.contentDescription = "Настройки Hivo Max"
         gear.setOnClickListener { listener.onSettings() }
         addView(add, LayoutParams((48 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
-        addView(ai, LayoutParams((48 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
-        addView(gear, LayoutParams((48 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+        // «Модули» and the gear moved to the Dock; kept here only for a strip without one (tests, old callers)
+        if (withTools) {
+            addView(ai, LayoutParams((48 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(gear, LayoutParams((48 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+        }
         setPadding(0, 0, (4 * dp).toInt(), 0)
     }
 
@@ -87,7 +91,8 @@ class AccountBar(context: Context, private val listener: Listener) : LinearLayou
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawRect(0f, 0f, width.toFloat(), dp.coerceAtLeast(1f), sep)
+        // a hairline under the strip, at the top of the screen
+        canvas.drawRect(0f, height - dp.coerceAtLeast(1f), width.toFloat(), height.toFloat(), sep)
     }
 
     /** [aiMark]: the modules together "on", "paused" or "off"; [aiOpen]: a module page is open. */

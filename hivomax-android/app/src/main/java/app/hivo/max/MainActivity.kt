@@ -30,6 +30,10 @@ class MainActivity : Activity(), AccountBar.Listener {
     private lateinit var column: LinearLayout
     private lateinit var content: FrameLayout
     private lateinit var bar: AccountBar
+    private lateinit var dock: Dock
+    private var fmenu: FeatureMenu? = null
+    private var keyboardUp = false
+    private var chatOpen = false
     private lateinit var aiBar: AiBar
     private lateinit var hint: TextView
     private var panel: SettingsPanel? = null
@@ -55,10 +59,15 @@ class MainActivity : Activity(), AccountBar.Listener {
         bar = AccountBar(this, this)
         aiBar = AiBar(this) { b -> hub.ai.barAction(b) }
         aiBar.visibility = View.GONE
+        // as on the iPhone sites: the accounts on top, the page under them, a floating glass capsule over its bottom
+        column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (60 * dp).toInt()))
         column.addView(aiBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (44 * dp).toInt()))
         column.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (60 * dp).toInt()))
         root.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        dock = Dock(this) { key, d -> onDock(key, d) }
+        root.addView(dock, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (DOCK_H * dp).toInt(), Gravity.BOTTOM).apply {
+            setMargins((12 * dp).toInt(), 0, (12 * dp).toInt(), (DOCK_GAP * dp).toInt())
+        })
 
         hint = TextView(this).apply {
             setBackgroundResource(R.drawable.hint_bg)
@@ -145,10 +154,14 @@ class MainActivity : Activity(), AccountBar.Listener {
                 val ime = insets.getInsets(WindowInsets.Type.ime())
                 val keyboard = ime.bottom > bars.bottom
                 v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
-                bar.visibility = if (keyboard && hub.store.settings.hideBarOnKeyboard) View.GONE else View.VISIBLE
+                keyboardUp = keyboard
+                gap(bars.bottom)
+                syncDock()
             } else {
                 @Suppress("DEPRECATION")
                 v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                @Suppress("DEPRECATION")
+                gap(insets.stableInsetBottom)
             }
             if (Build.VERSION.SDK_INT >= 30) WindowInsets.CONSUMED else @Suppress("DEPRECATION") insets.consumeSystemWindowInsets()
         }
@@ -195,6 +208,13 @@ class MainActivity : Activity(), AccountBar.Listener {
     private fun render() {
         if (isDestroyed) return
         bar.render(hub.tiles(), hub.panelOpen, hub.update != null, hub.modulesMark(), hub.panelOpen && hub.panelModule.isNotEmpty())
+        val sel = when {
+            fmenu?.isShowing == true || (hub.panelOpen && hub.panelModule.isNotEmpty()) -> "features"
+            hub.panelOpen -> "settings"
+            else -> "chats"
+        }
+        dock.render(sel, hub.repeat.summary().second, hub.update != null)
+        syncDock()
         aiBar.render(if (hub.panelOpen || fullscreen != null) null else hub.ai.bar(hub.store.active))
         showPages()
         panel?.push()
@@ -242,6 +262,91 @@ class MainActivity : Activity(), AccountBar.Listener {
             .item("fam.autoreply", "Автоответы · $ai") { openSettings("ai") }
             .item("fam.repeat", "Автоповтор · $rp") { openSettings("rp") }
             .show()
+    }
+
+    // ---- floating capsule -------------------------------------------------------------------------------
+
+    /** Space under the capsule: the system bar's own height is already padding, then 6dp (14dp with no bar). */
+    private fun gap(navBar: Int) {
+        val dp = resources.displayMetrics.density
+        val want = if (navBar > 0) (6 * dp).toInt() else (DOCK_GAP * dp).toInt()
+        val lp = dock.layoutParams as FrameLayout.LayoutParams
+        if (lp.bottomMargin != want) {
+            lp.bottomMargin = want
+            dock.layoutParams = lp
+        }
+    }
+
+    /** The capsule rides away while the keyboard is up or a chat is open (its own box for the message is at the bottom). */
+    private fun syncDock() {
+        if (!::dock.isInitialized) return
+        val away = fullscreen != null || (keyboardUp && hub.store.settings.hideBarOnKeyboard) || (chatOpen && !hub.panelOpen)
+        dock.hide(away)
+    }
+
+    private val chatWatch = object : Runnable {
+        override fun run() {
+            if (isDestroyed) return
+            val w = hub.store.active?.let { hub.pages[it]?.web }
+            if (w != null && !hub.panelOpen && w.isVisible) {
+                w.evaluateJavascript(CHAT_OPEN_JS) { v ->
+                    val open = v == "true"
+                    if (open != chatOpen) { chatOpen = open; syncDock() }
+                }
+            } else if (chatOpen) { chatOpen = false; syncDock() }
+            root.postDelayed(this, 700)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        root.removeCallbacks(chatWatch)
+        root.post(chatWatch)
+    }
+
+    override fun onPause() {
+        root.removeCallbacks(chatWatch)
+        super.onPause()
+    }
+
+    private fun onDock(key: String, d: Dock) {
+        when (key) {
+            "chats" -> {
+                fmenu?.dismiss(null)
+                if (hub.panelOpen && hub.store.accounts.isNotEmpty()) closeSettings()
+                else hub.store.active?.let { id -> hub.pages[id]?.web?.evaluateJavascript("window.scrollTo({top:0,behavior:'smooth'})", null) }
+            }
+            "settings" -> { fmenu?.dismiss(null); onSettings() }
+            "features" -> {
+                val open = fmenu
+                if (open != null && open.isShowing) { open.dismiss(null); return }
+                val m = FeatureMenu(this)
+                fmenu = m
+                m.show(d, featureItems()) { if (fmenu === m) fmenu = null; render() }
+                render()
+            }
+        }
+    }
+
+    /** The menu of «Функции», the same four as on the sites: Входящие, Рассылка, Автоответы, Автоповтор. */
+    private fun featureItems(): List<FeatureMenu.Item> {
+        val unread = hub.store.accounts.sumOf { it.unread }
+        val ai = when (hub.ai.mark()) {
+            "on" -> "включено"
+            "paused" -> "на паузе"
+            else -> "выключено"
+        }
+        val (rpOn, rpWaiting) = hub.repeat.summary()
+        return listOf(
+            FeatureMenu.Item("fam.inbox", "Входящие", if (unread > 0) "новых: $unread" else "новых нет", unread) { openSettings("in") },
+            FeatureMenu.Item("fam.broadcast", "Рассылка", if (hub.broadcast.live) "идёт" else "одно сообщение в выбранные чаты", 0) { openSettings("bc") },
+            FeatureMenu.Item("fam.autoreply", "Автоответы", ai, 0) { openSettings("ai") },
+            FeatureMenu.Item("fam.repeat", "Автоповтор", when {
+                !rpOn -> "выключено"
+                rpWaiting > 0 -> "ждут повтора: $rpWaiting"
+                else -> "включено"
+            }, rpWaiting) { openSettings("rp") },
+        )
     }
 
     override fun onMenu(id: String, anchor: View) {
@@ -531,6 +636,15 @@ class MainActivity : Activity(), AccountBar.Listener {
         const val EXTRA_ACCOUNT = "app.hivo.max.ACCOUNT"
         /** The panel sections that are module pages, not the settings. */
         val MODULES = setOf("ai", "rp", "in", "all", "bc")
+        /** The capsule: 64dp high, 14dp over the bottom edge when there is no system bar under it. */
+        const val DOCK_H = 64
+        const val DOCK_GAP = 14
+        /** Space the pages keep under their last line for the capsule (the settings page, the chat list). */
+        const val DOCK_SPACE = DOCK_H + DOCK_GAP + 8
+        /** A chat is open: a box for the message (editable) sits in the lower part of the page, as on the sites. */
+        const val CHAT_OPEN_JS = "(()=>{const h=innerHeight;for(const e of document.querySelectorAll('[contenteditable=\"true\"],textarea')){" +
+            "const r=e.getBoundingClientRect();if(r.width>0&&r.height>0&&r.top>h*0.45&&r.bottom>h-220)return true}return false})()"
+
         private const val REQ_FILES = 1
         private const val REQ_INSTALLS = 2
     }
