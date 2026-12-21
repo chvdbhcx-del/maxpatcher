@@ -78,3 +78,9 @@ test("ИИ через Worker: только https, только нужные за
   assert.ok(relayRequest({ url: "https://u:p@api.openai.com/" }, "x").error);
   assert.ok(relayRequest(null, "x").error);
 });
+
+test("без пароля: запросы к ИИ только к известным сервисам", () => {
+  assert.ok(relayRequest({ url: "https://api.openai.com/v1/chat/completions" }, "x", true).url);
+  assert.ok(relayRequest({ url: "https://example.com/" }, "x", true).error);
+  assert.ok(relayRequest({ url: "https://example.com/" }, "x", false).url);
+});

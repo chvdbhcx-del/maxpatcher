@@ -563,7 +563,7 @@
         '<div class="stepper"><button data-step="-1" aria-label="Меньше">−</button><span>' + S.maxAwake + '</span><button data-step="1" aria-label="Больше">+</button></div></div></div>' +
         '<div class="sec">Резервная копия</div><div class="card"><div class="row"><div><b>Сохранить в файл</b><small>Аккаунты, настройки, шаблоны, метки и заметки. Без входов в Max и без ключа ИИ.</small></div><button class="pill" data-act="backup">Сохранить</button></div>' +
         '<div class="row"><div><b>Восстановить из файла</b><small>Подходит и файл из Windows-версии. Новые аккаунты попросят войти заново.</small></div><button class="pill" data-act="restore">Открыть</button></div>' + (backupNote ? '<p class="note">' + backupNote + "</p>" : "") + "</div>" +
-        '<div class="sec">Hivo Max</div><div class="card"><div class="row"><div><b>Выйти из Hivo Max</b><small>Понадобится пароль. Входы в Max сохранятся.</small></div><button class="btn danger" style="width:auto;margin:0;padding:6px" data-act="logout">Выйти</button></div></div></div>';
+        (window.__hvNoPw ? "" : '<div class="sec">Hivo Max</div><div class="card"><div class="row"><div><b>Выйти из Hivo Max</b><small>Понадобится пароль. Входы в Max сохранятся.</small></div><button class="btn danger" style="width:auto;margin:0;padding:6px" data-act="logout">Выйти</button></div></div></div>');
     }
     el.innerHTML = h;
   }
