@@ -64,6 +64,16 @@
       <label class="row sw"><span><b>Запускать вместе с Windows</b></span><input type="checkbox" data-k="autostart"><i></i></label>
     </section>
 
+    <section class="card" id="railCard" style="--i:1">
+      <h2 data-icon="list" data-fam="sort">Кнопки на полосе</h2>
+      <p class="hint">Что показывать сверху левой полосы. Скрытое открывается здесь, кнопкой «Открыть». Скрыть можно и правым кликом по кнопке.</p>
+      <label class="row sw rail-row" for="s-rail_inbox"><span class="ic rail-ic" data-icon="list" data-fam="inbox"></span><span><b>Входящие</b><small>Новые сообщения всех аккаунтов</small></span><button type="button" class="btn ghost ripple rail-open" data-open="inbox_open">Открыть</button><input type="checkbox" id="s-rail_inbox" data-k="rail_inbox"><i></i></label>
+      <label class="row sw rail-row" for="s-rail_chats"><span class="ic rail-ic" data-icon="list" data-fam="chats"></span><span><b>Все чаты</b><small>Чаты всех аккаунтов одним списком</small></span><button type="button" class="btn ghost ripple rail-open" data-open="chats_open">Открыть</button><input type="checkbox" id="s-rail_chats" data-k="rail_chats"><i></i></label>
+      <label class="row sw rail-row" for="s-rail_bcast"><span class="ic rail-ic" data-icon="list" data-fam="broadcast"></span><span><b>Рассылка</b><small>Рассылка по базе</small></span><button type="button" class="btn ghost ripple rail-open" data-open="broadcast_open">Открыть</button><input type="checkbox" id="s-rail_bcast" data-k="rail_bcast"><i></i></label>
+      <label class="row sw rail-row" for="s-rail_ai"><span class="ic rail-ic" data-icon="list" data-fam="autoreply"></span><span><b>Автоответы</b><small>В нерабочее время и ответы ИИ</small></span><button type="button" class="btn ghost ripple rail-open" data-open="ai_open">Открыть</button><input type="checkbox" id="s-rail_ai" data-k="rail_ai"><i></i></label>
+      <label class="row sw rail-row" for="s-rail_repeat"><span class="ic rail-ic" data-icon="list" data-fam="repeat"></span><span><b>Автоповтор</b><small>Повтор рассылки тем, кто не ответил</small></span><button type="button" class="btn ghost ripple rail-open" data-open="repeat_open">Открыть</button><input type="checkbox" id="s-rail_repeat" data-k="rail_repeat"><i></i></label>
+    </section>
+
     <section class="card" id="sleepCard" style="--i:2">
       <h2 data-icon="moon" data-fam="moon">Спящий режим</h2>
       <label class="row sw"><span><b>Усыплять неактивные аккаунты</b><small>Экономит память: загружены только активный, последние и «Не усыплять». Спящие проверяются по очереди, счётчики обновляются. Для каждого аккаунта можно включить «Не усыплять».</small></span><input type="checkbox" data-k="sleep"><i></i></label>
