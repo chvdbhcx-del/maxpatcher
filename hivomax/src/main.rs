@@ -2100,11 +2100,24 @@ fn show_current<R: Runtime>(app: &AppHandle<R>) {
     } else {
         want.clone()
     };
-    let changed = {
+    let (changed, before) = {
         let mut shown = state.shown.lk();
         let changed = *shown != target;
+        let before = shown.clone();
         shown.clone_from(&target);
-        changed
+        (changed, before)
+    };
+    // where the new account is on the rail relative to the one before: its page comes from that side
+    let dir = {
+        let store = state.store.lk();
+        let at = |l: &Option<String>| {
+            l.as_ref().and_then(|l| store.accounts.iter().position(|a| &label_of(&a.id) == l))
+        };
+        match (at(&before), at(&target)) {
+            (Some(a), Some(b)) if b > a => 1,
+            (Some(a), Some(b)) if b < a => -1,
+            _ => 0,
+        }
     };
     for (label, webview) in app.webviews() {
         if label == PANEL_LABEL {
@@ -2120,7 +2133,7 @@ fn show_current<R: Runtime>(app: &AppHandle<R>) {
                 let _ = webview.set_focus();
                 // another account or back from the settings: the page slides in (motion.js)
                 if changed {
-                    let _ = webview.eval("window.__hvEnter && window.__hvEnter()");
+                    let _ = webview.eval(format!("window.__hvEnter && window.__hvEnter({dir})"));
                 }
             } else {
                 let _ = webview.hide();
