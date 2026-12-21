@@ -84,6 +84,8 @@ const ALL = {
   'nl-draft-dark': { s: 'bcpage-bcdraft-bcatt', scheme: 'dark', w: 1440, h: 1900 }, 'nl-narrow-dark': { s: 'bcpage-bcatt', scheme: 'dark', w: 760, h: 3400 },
   'nl-pick-light': { s: 'bcpage-bcdraft-bccompany', scheme: 'light', w: 1440, h: 1500, click: 'pane:.bc-att .goes' },
   'rail-bc-click': { s: 'main', scheme: 'light', click: 'rail:#bcast' },
+  // «шаблон» over the text of the broadcast
+  'bc-templates': { s: 'bcpage-bcdraft', scheme: 'dark', el: '#bcCard2', click: 'pane:#bcTpl' },
   'calls-light': { s: 'settings-calls', scheme: 'light', calls: true }, 'calls-dark': { s: 'settings-calls', scheme: 'dark', calls: true },
   'calls-small': { s: 'settings-calls', scheme: 'light', w: 600, h: 440, calls: true },
   'calls-mictest': { s: 'settings-calls', scheme: 'light', calls: true, click: 'pane:#micTest', wait: 1200 },
@@ -159,6 +161,7 @@ for (const name of pick) {
   if (c.scroll) await page.frameLocator('#pane').locator('#page').evaluate((el, y) => el.scrollTo(0, y), c.scroll);
   if (c.hover) { const [fr, sel] = c.hover.split(':'); await page.frameLocator('#' + fr).locator(sel).hover(); await page.waitForTimeout(400); }
   if (c.rail) { await page.frameLocator('#rail').locator('body').evaluate((b) => { b.tabIndex = -1; b.focus(); }); for (const k of c.rail) { await page.keyboard.press(k); await page.waitForTimeout(60); } await page.waitForTimeout(200); }
+  if (c.select) { const [fr, sel] = c.select[0].split(':'); await page.frameLocator('#' + fr).locator(sel).selectOption(c.select[1]); await page.waitForTimeout(400); }
   if (c.click) { const [fr, sel] = c.click.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); await page.mouse.move(0, 0); }
   if (c.then) { const [fr, sel] = c.then.split(':'); await page.frameLocator('#' + fr).locator(sel).first().click(); await page.waitForTimeout(300); }
   if (c.type) { const [fr, sel] = c.type[0].split(':'); await page.frameLocator('#' + fr).locator(sel).fill(c.type[1]); await page.waitForTimeout(c.typeWait || 150); }

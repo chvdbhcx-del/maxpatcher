@@ -28,6 +28,12 @@
     if (f.charAt(0) === "#") return (r.labels || []).some(function (l) { return l.name === f.slice(1); });
     return r.status === f;
   }
+  // the reminder's time: «17:00» today, «завтра 9:00», «23.12 9:00»
+  function remindShort(at) {
+    var d = new Date(at), now = new Date(), t = new Date(now); t.setDate(now.getDate() + 1);
+    var hm = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
+    return d.toDateString() === now.toDateString() ? hm : d.toDateString() === t.toDateString() ? "завтра " + hm : d.getDate() + "." + String(d.getMonth() + 1).padStart(2, "0") + " " + hm;
+  }
   function when(sec) {
     if (!sec) return "";
     var d = new Date(sec * 1000), now = new Date(), y = new Date(now);
@@ -41,7 +47,7 @@
     var labels = [];
     rows.forEach(function (r) { (r.labels || []).forEach(function (l) { if (!labels.some(function (x) { return x.name === l.name; })) labels.push(l); }); });
     var opts = [["all", "Все"], ["unread", "Непрочитанные"]].concat(
-      ["new", "work", "wait"].map(function (k) { return [k, STATUS[k][0], STATUS[k][1]]; }),
+      (all || filter === "done" ? ["new", "work", "wait", "done"] : ["new", "work", "wait"]).map(function (k) { return [k, STATUS[k][0], STATUS[k][1]]; }),
       labels.map(function (l) { return ["#" + l.name, "# " + l.name, l.color]; }));
     if (!opts.some(function (o) { return o[0] === filter; })) filter = "all";
     var h = H.head(all ? "Все чаты" : "Входящие") + '<div class="chips">' + opts.map(function (o) {
@@ -54,9 +60,9 @@
         var a = H.acc(r.acc) || { name: "", color: "#888" }, st = STATUS[r.status];
         var tags = (st ? '<span class="tag solid" style="--c:' + st[1] + '">' + st[0] + "</span>" : "") + (r.labels || []).map(function (l) { return '<span class="tag" style="--c:' + esc(l.color) + '">' + esc(l.name) + "</span>"; }).join("");
         return '<button class="in-row" data-in-acc="' + r.acc + '" data-in-key="' + esc(r.key) + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(H.initials(r.name)) + "</span>" +
-          '<span class="in-mid"><span class="in-top"><b>' + esc(r.name) + "</b><small" + (r.unread ? ' class="un"' : "") + ">" + when(r.t) + "</small></span>" +
-          '<span class="in-last"><span style="overflow:hidden;text-overflow:ellipsis">' + (r.note ? "📝 " : "") + esc(r.last || "") + "</span>" + (r.unread ? '<span class="cnt">' + (r.unread > 99 ? "99+" : r.unread) + "</span>" : "") + "</span>" +
-          H.accDot(r.acc) + (tags ? "<div>" + tags + "</div>" : "") + "</span></button>";
+          '<span class="in-mid"><span class="in-top"><b>' + esc(r.name) + "</b>" + (r.rem ? '<small class="in-rem' + (r.rem <= Date.now() ? " due" : "") + '">⏰ ' + esc(remindShort(r.rem)) + "</small>" : "") + "<small" + (r.unread ? ' class="un"' : "") + ">" + when(r.t) + "</small></span>" +
+          '<span class="in-last"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(r.last || "") + "</span>" + (r.unread ? '<span class="cnt">' + (r.unread > 99 ? "99+" : r.unread) + "</span>" : "") + "</span>" +
+          H.accDot(r.acc) + (r.nt || r.note ? '<span class="in-note">📝 ' + esc(r.nt || "Есть заметка") + "</span>" : "") + (tags ? "<div>" + tags + "</div>" : "") + "</span></button>";
       }).join("") + "</div>";
     } else h += '<p class="empty">' + (!S.accounts.length ? "Нет аккаунтов." : filter === "all" ? (all ? "Чатов пока нет. Откройте аккаунт, и его чаты появятся здесь." : "Все чаты прочитаны, отмеченных чатов нет.") : "В этом фильтре пусто.") + "</p>";
     var asleep = S.accounts.filter(function (a) { return !H.awake(a.id); });

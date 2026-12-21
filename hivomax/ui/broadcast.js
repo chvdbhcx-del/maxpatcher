@@ -450,14 +450,47 @@
       sel.append(o);
     }
   }
+  // the people of a label or status, to tick one by one or all at once before they go into the list
+  async function pickChats(f, title) {
+    let lines = [];
+    try { lines = String(await invoke('bc_chats_list', { filter: f })).split('\n').filter(Boolean); } catch (e) { fail(e); return null; }
+    if (!lines.length) { toast('В чатах с такой меткой или статусом нет номеров', { error: true }); return null; }
+    const box = document.createElement('div');
+    box.innerHTML = '<div class="hv-pick-bar"><span></span><button type="button" class="hv-link"></button></div><div class="hv-pick" role="group"></div>';
+    const list = box.querySelector('.hv-pick');
+    lines.forEach((l) => {
+      const i = l.indexOf(';'); const phone = i < 0 ? l : l.slice(0, i); const name = i < 0 ? '' : l.slice(i + 1);
+      const row = document.createElement('label'); row.className = 'hv-pick-row';
+      row.innerHTML = '<input type="checkbox"><b></b><small></small>';
+      row.querySelector('input').value = l; row.querySelector('b').textContent = name || phone; row.querySelector('small').textContent = name ? phone : '';
+      list.append(row);
+    });
+    const boxes = [...list.querySelectorAll('input')];
+    const bar = box.querySelector('.hv-pick-bar span'); const allBtn = box.querySelector('.hv-link');
+    const paint = () => {
+      const n = boxes.filter((x) => x.checked).length;
+      bar.textContent = `${lines.length} ${lines.length === 1 ? 'человек' : 'человек'}${n ? `, отмечено ${n}` : ''}`;
+      allBtn.textContent = n === boxes.length ? 'Снять отметки' : `Отметить всех (${boxes.length})`;
+    };
+    list.addEventListener('change', paint);
+    allBtn.addEventListener('click', () => { const on = boxes.some((x) => !x.checked); boxes.forEach((x) => { x.checked = on; }); paint(); });
+    paint();
+    if (!(await hvDialog({ title, text: 'Отметьте, кому отправить. Можно всех сразу.', ok: 'Добавить в очередь', body: box }))) return null;
+    const picked = boxes.filter((x) => x.checked).map((x) => x.value);
+    if (!picked.length) { toast('Никто не отмечен', { error: true }); return null; }
+    return picked.join('\n');
+  }
   if (q('#bcChats')) { // only on Windows: Android has no labels of its own chats to pick from
     q('#bcChats').addEventListener('focus', fillChats);
     q('#bcChats').addEventListener('change', async () => {
       const f = q('#bcChats').value;
       if (!f) return;
+      const title = q('#bcChats').selectedOptions[0]?.textContent.replace(/\s*\(\d+\)$/, '') || 'Из своих чатов';
       q('#bcChats').value = '';
+      const text = await pickChats(f, title);
+      if (!text) return;
       try {
-        const r = await invoke('bc_from_chats', { filter: f });
+        const r = await invoke('bc_import', { text });
         let msg = `Добавлено из чатов: ${r.added}.`;
         if (r.duplicates) msg += ` Уже в списке: ${r.duplicates}.`;
         if (r.already_sent) msg += ` Им уже писали раньше, пропущены: ${r.already_sent}.`;
@@ -465,6 +498,39 @@
       } catch (e) { fail(e); }
     });
     fillChats();
+  }
+  // «Шаблон»: a saved template (Настройки → Шаблоны, the same as the quick replies in chats) goes into the
+  // text; the text in the field can be kept as a new template
+  const tools = q('.bc-tools');
+  if (tools && !q('#bcTpl')) {
+    const tb = document.createElement('button');
+    tb.className = 'bc-chip'; tb.id = 'bcTpl'; tb.type = 'button';
+    tb.title = 'Вставить сохранённый шаблон или сохранить этот текст как шаблон';
+    tb.innerHTML = '<span class="ic">' + hvIcon('bolt') + '</span>шаблон';
+    tools.append(tb);
+    tb.addEventListener('click', async () => {
+      let list = [];
+      try { list = (await invoke('tpl_get')) || []; } catch (e) { list = []; }
+      const cur = q('#bcText').value.trim();
+      const box = document.createElement('div');
+      box.innerHTML = '<div class="hv-pick"></div>' + (cur ? '<div class="hv-pick-bar"><span></span><button type="button" class="hv-link">Сохранить текст как шаблон</button></div>' : '');
+      let chosen = null;
+      list.forEach((t) => {
+        const b = document.createElement('button'); b.className = 'hv-pick-row'; b.value = 'yes';
+        b.innerHTML = '<b></b><small></small>'; b.querySelector('b').textContent = t.title || 'Без названия'; b.querySelector('small').textContent = t.text;
+        b.addEventListener('click', () => { chosen = t; });
+        box.querySelector('.hv-pick').append(b);
+      });
+      const saveBtn = box.querySelector('.hv-link');
+      if (saveBtn) saveBtn.addEventListener('click', async () => {
+        try {
+          await invoke('tpl_set', { list: list.concat({ title: cur.split('\n')[0].slice(0, 30), text: cur }) });
+          saveBtn.disabled = true; saveBtn.textContent = 'Сохранено'; toast('Шаблон сохранён');
+        } catch (e) { fail(e); }
+      });
+      const ok = await hvDialog({ title: 'Шаблоны', text: list.length ? 'Выберите шаблон: он заменит текст рассылки.' : 'Шаблонов пока нет. Сохраните этот текст или добавьте шаблоны в Настройках.', ok: null, cancel: 'Закрыть', body: box });
+      if (ok && chosen) { const ta = q('#bcText'); ta.value = chosen.text; ta.dispatchEvent(new Event('input')); ta.focus(); }
+    });
   }
   // {имя}, Ж, К, З: put the marks around the selection (or the cursor between them).
   const textArea = q('#bcText');

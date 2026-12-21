@@ -168,7 +168,8 @@ window.hvShake = (el) => hvPlay(el, 'shake');
 // Something got saved / updated in place: a short accent wash.
 window.hvFlash = (el) => hvPlay(el, 'flash');
 // A Hivo dialog instead of the system confirm(): animated in and out, Esc / Enter, focus kept inside.
-window.hvDialog = ({ title, text = '', ok = 'OK', cancel = 'Отмена', danger = false }) => new Promise((resolve) => {
+// `body`: an element of the caller's (a list to pick from...) under the text.
+window.hvDialog = ({ title, text = '', ok = 'OK', cancel = 'Отмена', danger = false, body = null }) => new Promise((resolve) => {
   const d = document.createElement('dialog');
   d.className = 'hv-dialog hv-m-modal'; // motion.css: modal in / out, the backdrop fades (hivo.css)
   d.innerHTML = '<form method="dialog"><h3></h3><p></p><div class="hv-dialog-btns"><button class="btn ghost" value="no"></button><button class="btn" value="yes"></button></div></form>';
@@ -179,7 +180,9 @@ window.hvDialog = ({ title, text = '', ok = 'OK', cancel = 'Отмена', dange
   no.textContent = cancel;
   no.hidden = cancel === null;
   yes.textContent = ok;
+  yes.hidden = ok === null;
   yes.classList.toggle('danger', danger);
+  if (body) { d.classList.add('wide'); d.querySelector('p').after(body); }
   d.setAttribute('aria-labelledby', (d.querySelector('h3').id = 'hvdt' + Math.random().toString(36).slice(2)));
   document.body.append(d);
   let answer = false;

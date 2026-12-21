@@ -147,6 +147,16 @@
     const day = d.toDateString() === now.toDateString() ? 'сегодня' : d.toDateString() === new Date(now.getTime() + 864e5).toDateString() ? 'завтра' : `${d.getDate()}.${two(d.getMonth() + 1)}`;
     return `${day} ${d.getHours()}:${two(d.getMinutes())}`;
   };
+  // in the chat list: «17:00» today, «завтра 9:00», «23.12 9:00»
+  const remindShort = (at) => whenText(at).replace(/^сегодня /, '');
+  const noteLine = (n) => String(n || '').split('\n')[0].trim().slice(0, 80);
+  // the note's first words as a chip that gives way first when the row is short
+  const noteChip = (tiny, note, color, max) => {
+    const n = tiny('📝 ' + noteLine(note), color);
+    Object.assign(n.style, { flex: '0 1 auto', minWidth: '34px', maxWidth: max + 'px', overflow: 'hidden', textOverflow: 'ellipsis', fontStyle: 'italic' });
+    n.title = note;
+    return n;
+  };
   const remindEdit = (a, c) => popup(a, (box, p) => {
     const r = rec(c);
     box.style.width = '300px';
@@ -233,12 +243,12 @@
     D.rows().forEach((row) => {
       const i = D.rowInfo(row);
       const r = metaOf(i.key, i.name);
-      if (!r || (!r.status && !r.labels.length)) return;
+      if (!r || (!r.status && !r.labels.length && !r.note && !r.remind)) return;
       const b = row.getBoundingClientRect();
       if (!clip || b.bottom < clip.top || b.top > clip.bottom || !b.height) return;
       want.push({ r, b, row, badge: !!i.unread });
     });
-    const sig = JSON.stringify(want.map((w) => [w.r.status, w.r.labels, Math.round(w.b.left), Math.round(w.b.top), Math.round(w.b.width), rowBg(w.row), w.badge]).concat(meta.labels.length));
+    const sig = JSON.stringify(want.map((w) => [w.r.status, w.r.labels, w.r.note, w.r.remind && w.r.remind.at, Math.round(w.b.left), Math.round(w.b.top), Math.round(w.b.width), rowBg(w.row), w.badge]).concat(meta.labels.length));
     if (layer.dataset.sig === sig) return;
     layer.dataset.sig = sig; layer.textContent = '';
     want.forEach(({ r, b, row, badge }) => {
@@ -249,6 +259,9 @@
       const tiny = (t, c, solid) => el('span', `height:17px;line-height:17px;padding:0 7px;border-radius:9px;font:600 11px system-ui,-apple-system,"Segoe UI",sans-serif;white-space:nowrap;${solid ? `background:${c};color:#fff` : `background:color-mix(in srgb, ${c} 16%, ${bg});color:${c}`}`, t);
       if (st) box2.append(tiny(st.name, st.color, true));
       r.labels.slice(0, 3).forEach((n) => box2.append(tiny(n, labelColor(n))));
+      // the reminder's time and the note's first words, read without opening the chat
+      if (r.remind) box2.append(tiny('⏰ ' + remindShort(r.remind.at), r.remind.at <= Date.now() ? '#e53935' : '#1e88e5', r.remind.at <= Date.now()));
+      if (r.note) box2.append(noteChip(tiny, r.note, pal().mut, 150));
       layer.append(box2);
     });
   };
@@ -260,6 +273,7 @@
   const row = (key, name, unread, last, t, m) => ({
     key, name: name.slice(0, 80), unread, last: norm(last).slice(0, 90), t,
     status: (m && m.status) || '', labels: ((m && m.labels) || []).map((n) => ({ name: n, color: labelColor(n) })), note: !!(m && m.note),
+    nt: m && m.note ? noteLine(m.note) : '', rem: (m && m.remind && m.remind.at) || 0,
     w: !!unread || !!(m && (OPEN.has(m.status) || m.labels.length)),
   });
   window.__hvInboxScan = () => {

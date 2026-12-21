@@ -93,7 +93,7 @@ class Inbox(private val hub: Hub) {
                 out += JSONObject().put("key", key).put("name", r.optString("name").take(80))
                     .put("unread", r.optLong("unread").coerceIn(0, 9999)).put("last", r.optString("last").take(120))
                     .put("t", r.optLong("t")).put("status", if (status in STATUSES) status else "").put("labels", labels)
-                    .put("note", r.optBoolean("note"))
+                    .put("note", r.optBoolean("note")).put("nt", r.optString("nt").take(80)).put("rem", r.optLong("rem"))
                     // waits for an answer: in «Входящие»; false = only in «Все чаты» (an older page sends only waiting chats)
                     .put("w", r.optBoolean("w", true))
             }

@@ -142,6 +142,8 @@ input[type=time]{border:0;background:none;color:var(--acc2);font:16px inherit;fo
 .in-top small{color:var(--t2);font-size:12.5px;flex:none}.in-top small.un{color:var(--acc2);font-weight:600}
 .in-last{color:var(--t2);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;justify-content:space-between;gap:8px}
 .in-last .cnt{flex:none;background:var(--acc);color:#fff;border-radius:999px;font-size:12px;font-weight:700;padding:0 6px;line-height:19px}
+.in-note{display:block;color:var(--t2);font-size:13px;font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.in-top .in-rem{margin-left:auto;margin-right:6px;font-weight:600;white-space:nowrap}.in-top .in-rem.due{color:#e53935}
 .stat{display:flex;gap:8px;margin:12px 14px 0}
 .stat div{flex:1;background:var(--card);border-radius:12px;padding:10px 12px}
 .stat b{display:block;font-size:22px;font-weight:700}.stat small{color:var(--t2);font-size:12.5px}

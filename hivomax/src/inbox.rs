@@ -55,6 +55,12 @@ pub struct Row {
     pub labels: Vec<Label>,
     #[serde(default)]
     pub note: bool,
+    /// the note's first line, shown in the row
+    #[serde(default)]
+    pub nt: String,
+    /// the reminder's time (ms), 0 = none
+    #[serde(default)]
+    pub rem: u64,
     /// waits for an answer (unread, or marked): in «Входящие»; false = only in «Все чаты».
     /// A page from before «Все чаты» sends only waiting chats.
     #[serde(default = "yes")]
@@ -114,6 +120,8 @@ pub fn parse(json: &str) -> Option<Vec<Row>> {
                     })
                     .collect(),
                 note: r.note,
+                nt: r.nt.chars().take(80).collect(),
+                rem: r.rem,
                 w: r.w,
             })
             .collect(),
