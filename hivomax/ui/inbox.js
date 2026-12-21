@@ -16,6 +16,12 @@
     if (d.toDateString() === y.toDateString()) return 'вчера';
     return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
   };
+  // the reminder's time: «17:00» today, «завтра 9:00», «23.12 9:00»
+  const remindShort = (at) => {
+    const d = new Date(at); const now = new Date(); const t = new Date(now); t.setDate(now.getDate() + 1);
+    const hm = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+    return d.toDateString() === now.toDateString() ? hm : d.toDateString() === t.toDateString() ? 'завтра ' + hm : d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + hm;
+  };
   const matches = (r) => filter === 'all' || (filter === 'unread' ? r.unread > 0
     : filter.startsWith('#') ? r.labels.some((l) => l.name === filter.slice(1)) : r.status === filter);
 
@@ -31,7 +37,7 @@
     const count = (f) => rows.filter((r) => (f === 'all' ? true : f === 'unread' ? r.unread > 0 : f.startsWith('#') ? r.labels.some((l) => l.name === f.slice(1)) : r.status === f)).length;
     const labels = [];
     rows.forEach((r) => r.labels.forEach((l) => { if (!labels.some((x) => x.name === l.name)) labels.push(l); }));
-    const opts = [['all', 'Все'], ['unread', 'Непрочитанные'], ...Object.entries(STATUS).filter(([k]) => k !== 'done').map(([k, [n, c]]) => [k, n, c]), ...labels.map((l) => ['#' + l.name, '# ' + l.name, l.color])];
+    const opts = [['all', 'Все'], ['unread', 'Непрочитанные'], ...Object.entries(STATUS).filter(([k]) => k !== 'done' || allMode() || filter === 'done').map(([k, [n, c]]) => [k, n, c]), ...labels.map((l) => ['#' + l.name, '# ' + l.name, l.color])];
     if (!opts.some(([k]) => k === filter)) filter = 'all';
     $('#inFilters').innerHTML = opts.map(([k, n, c]) => `<button class="in-f${k === filter ? ' on' : ''}" data-f="${esc(k)}"${c ? ` style="--c:${esc(c)}"` : ''} aria-pressed="${k === filter}">${c ? '<i></i>' : ''}${esc(n)}<span>${count(k)}</span></button>`).join('');
     $('#inFilters').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.f; paint(); }));
@@ -54,9 +60,10 @@
       return `${i ? '<div class="rp-sep"></div>' : ''}<button class="in-row ripple" role="listitem" data-i="${v.rows.indexOf(r)}" data-k="${esc(r.account + '/' + r.key)}">
         <span class="av" style="--c:${esc(a.color)}">${esc(ini(r.name))}</span>
         <span class="in-mid"><span class="in-top"><span class="nm">${esc(r.name)}</span><span class="rp-acc" style="--c:${esc(a.color)}">${esc(a.name)}</span></span>
-        <span class="in-last${r.unread ? ' un' : ''}">${r.note ? '<span title="Есть заметка">📝 </span>' : ''}${esc(r.last || '')}</span>
+        <span class="in-last${r.unread ? ' un' : ''}">${esc(r.last || '')}</span>
+        ${r.nt || (r.note && !r.nt) ? `<span class="in-note" title="Заметка">📝 ${esc(r.nt || 'Есть заметка')}</span>` : ''}
         ${chips ? `<span class="in-chips">${chips}</span>` : ''}</span>
-        <span class="in-side"><small${r.unread ? ' class="un"' : ''}>${when(r.t)}</small>${r.unread ? `<b class="in-cnt">${r.unread > 99 ? '99+' : r.unread}</b>` : ''}</span>
+        <span class="in-side"><small${r.unread ? ' class="un"' : ''}>${when(r.t)}</small>${r.rem ? `<small class="in-rem${r.rem <= Date.now() ? ' due' : ''}" title="Напоминание">⏰ ${esc(remindShort(r.rem))}</small>` : ''}${r.unread ? `<b class="in-cnt">${r.unread > 99 ? '99+' : r.unread}</b>` : ''}</span>
       </button>`;
     }).join('');
     hvRowsIn($('#inList'));
