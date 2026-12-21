@@ -220,6 +220,36 @@ struct Settings {
     /// With a proxy or WireGuard, calls go straight (the computer's IP) instead of only through the
     /// proxy. For when calls through the proxy do not connect. Applies after a restart.
     calls_direct: bool,
+    /// The module buttons on top of the rail («Кнопки на полосе»): hidden ones open from the settings card.
+    rail_inbox: bool,
+    rail_chats: bool,
+    rail_bcast: bool,
+    rail_ai: bool,
+    rail_repeat: bool,
+}
+
+/// Module buttons of the rail that can be hidden: settings key and the name on the button.
+const RAIL_BUTTONS: [(&str, &str); 5] = [
+    ("rail_inbox", "Входящие"),
+    ("rail_chats", "Все чаты"),
+    ("rail_bcast", "Рассылка"),
+    ("rail_ai", "Автоответы"),
+    ("rail_repeat", "Автоповтор"),
+];
+
+impl Settings {
+    fn rail_set(&mut self, key: &str, on: bool) -> bool {
+        let slot = match key {
+            "rail_inbox" => &mut self.rail_inbox,
+            "rail_chats" => &mut self.rail_chats,
+            "rail_bcast" => &mut self.rail_bcast,
+            "rail_ai" => &mut self.rail_ai,
+            "rail_repeat" => &mut self.rail_repeat,
+            _ => return false,
+        };
+        *slot = on;
+        true
+    }
 }
 
 impl Default for Settings {
@@ -234,6 +264,11 @@ impl Default for Settings {
             notifications: true,
             autostart: false,
             calls_direct: false,
+            rail_inbox: true,
+            rail_chats: true,
+            rail_bcast: true,
+            rail_ai: true,
+            rail_repeat: true,
         }
     }
 }
@@ -3757,6 +3792,37 @@ async fn account_remove<R: Runtime>(
     Ok(())
 }
 
+/// Native context menu for a module button of the rail: «Скрыть» (it comes back in Настройки → Кнопки на полосе).
+#[tauri::command(async)]
+fn rail_button_menu<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
+    key: String,
+) -> Result<(), String> {
+    from_ui(&webview)?;
+    let Some((_, name)) = RAIL_BUTTONS.iter().find(|(k, _)| *k == key) else {
+        return Err("unknown button".into());
+    };
+    let e = |e: tauri::Error| e.to_string();
+    let menu = MenuBuilder::new(&app)
+        .item(
+            &MenuItemBuilder::with_id(format!("railhide:{key}"), format!("Скрыть «{name}»"))
+                .build(&app)
+                .map_err(e)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id("railset:", "Кнопки на полосе…")
+                .build(&app)
+                .map_err(e)?,
+        )
+        .build()
+        .map_err(e)?;
+    if let Some(window) = app.get_window("main") {
+        window.popup_menu(&menu).map_err(e)?;
+    }
+    Ok(())
+}
+
 /// Native context menu for an account tile (a page menu could not draw over the Max webview).
 #[tauri::command(async)]
 fn account_menu<R: Runtime>(
@@ -3919,6 +3985,7 @@ fn panel_open<R: Runtime>(
     from_ui(&webview)?;
     if let Some(i) = &intent {
         let ok = i == "install"
+            || i == "rail"
             || i == "add"
             || i == "switch"
             || i.starts_with("notice:")
@@ -4488,6 +4555,17 @@ fn on_menu<R: Runtime>(app: &AppHandle<R>, raw: &str) {
         return;
     };
     match action {
+        "railhide" => {
+            {
+                let state = app.state::<State>();
+                let mut store = state.store.lk();
+                if store.settings.rail_set(id, false) {
+                    save_store(app, &store);
+                }
+            }
+            notify_changed(app);
+        }
+        "railset" => open_panel_for(app, None, Some("rail".into())),
         "reload" => reload(app, id),
         "ai-pause" => autoreply::set_paused(app, id, true),
         "ai-resume" => autoreply::set_paused(app, id, false),
@@ -4737,6 +4815,7 @@ pub fn main() {
             pool_check,
             account_remove,
             account_menu,
+            rail_button_menu,
             panel_open,
             panel_close,
             broadcast_open,
