@@ -113,6 +113,7 @@
   /** One-button notice (instead of alert()). */
   function hvAlert(text) { return hvConfirm(text, { cancel: null, ok: "Понятно" }); }
   var I = {
+    grid: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>',
     rep: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>',
     gear: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>',
@@ -375,25 +376,54 @@
     });
     renderTabs();
   }
+
+  // motion: подложка активной кнопки капсулы плавно переезжает (как в Hivogram и iOS 26)
+  var indWas = {};
+  function slideInd(box, key) {
+    if (!box) return;
+    var bs = Array.prototype.filter.call(box.children, function (x) { return x.tagName === "BUTTON"; });
+    var i = -1;
+    bs.forEach(function (b, k) { if (b.classList.contains("open")) i = k; });
+    if (i < 0) bs.forEach(function (b, k) { if (i < 0 && b.classList.contains("on")) i = k; });
+    var ind = box.querySelector(".tb-ind");
+    if (!ind) { ind = document.createElement("span"); ind.className = "tb-ind"; ind.setAttribute("aria-hidden", "true"); box.insertBefore(ind, box.firstChild); }
+    ind.style.width = "calc((100% - 8px) / " + bs.length + ")";
+    var from = indWas[key];
+    if (from === undefined || from < 0 || i < 0) { ind.style.transition = "none"; ind.style.setProperty("--i", i < 0 ? from || 0 : i); ind.offsetWidth; ind.style.transition = ""; }
+    else { ind.style.transition = "none"; ind.style.setProperty("--i", from); ind.offsetWidth; ind.style.transition = ""; ind.style.setProperty("--i", i); }
+    ind.classList.toggle("off", i < 0);
+    indWas[key] = i;
+  }
   var stripWas = null, tabsWas = null;
+  /** Модули для меню «Функции», в порядке семьи Hivo: Входящие, Рассылка, Автоответы, Автоповтор. */
+  function featureItems() {
+    var n = waitingCount(), out = [];
+    var ib = EXT.inbox && EXT.inbox.tile && EXT.inbox.tile();
+    if (ib) out.push(["inbox", ib]);
+    ["bcast", "ai"].forEach(function (k) { var x = EXT[k] && EXT[k].tile && EXT[k].tile(); if (x) out.push([k, x]); });
+    out.push(["repeat", { icon: I.rep, label: "Автоповтор", on: S.repeat.enabled, badge: n ? String(n) : "",
+      sub: "Клиент не ответил на первое сообщение — через сутки оно уйдёт ещё раз" }]);
+    return out;
+  }
   // Нижняя панель модулей, как вкладки iOS. Пока в аккаунте открыт чат, она прячется — чату нужна высота.
   function renderTabs() {
     var n = waitingCount(), cur = $("sheet").hidden ? "" : sheetKind;
     var items = [];
-    var ib = EXT.inbox && EXT.inbox.tile && EXT.inbox.tile();
-    if (ib) items.push(["inbox", ib]);
     var ch = EXT.chats && EXT.chats.tile && EXT.chats.tile();
-    if (ch) items.push(["chats", ch]);
-    // порядок семьи Hivo (как в полосе Windows-версии): Входящие, Все чаты, Рассылка, Автоответы, Автоповтор
-    ["bcast", "ai"].forEach(function (k) { var x = EXT[k] && EXT[k].tile && EXT[k].tile(); if (x) items.push([k, x]); });
-    items.push(["repeat", { icon: I.rep, label: "Автоповтор", on: S.repeat.enabled, badge: n ? String(n) : "" }]);
+    if (ch) items.push(["chats", Object.assign({}, ch, { label: "Чаты" })]);
+    // Внизу 3 вкладки: Чаты, Функции, Настройки. «Функции» открывает меню со всеми модулями
+    // (Входящие, Рассылка, Автоответы, Автоповтор); на её значке — счётчики модулей, кроме непрочитанных.
+    var fx = featureItems(), fb = 0, fwarn = false;
+    fx.forEach(function (it) { if (it[0] !== "inbox") fb += Number(it[1].badge) || 0; fwarn = fwarn || !!it[1].warn; });
+    items.push(["features", { icon: I.grid, label: "Функции", on: true, dot: false, badge: fb ? String(fb) : "", warn: fwarn }]);
     items.push(["settings", { icon: I.gear, label: "Настройки", on: true }]);
     $("tabs").innerHTML = items.map(function (it) {
       var x = it[1];
-      return '<button data-act="' + it[0] + '" class="' + (cur === it[0] || (it[0] === "settings" && /^(settings|tpl|night|sort)$/.test(cur)) ? "on" : "") + '"><span class="ti' + (x.on ? "" : " off") + '">' + x.icon +
+      return '<button data-act="' + it[0] + '" class="' + (cur === it[0] || (it[0] === "settings" && /^(settings|tpl|night|sort)$/.test(cur)) || (it[0] === "features" && /^(features|inbox|bcast|ai|repeat)$/.test(cur)) ? "on" : "") + '"><span class="ti' + (x.on ? "" : " off") + '">' + x.icon +
         (x.badge ? '<span class="badge' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : x.on && x.dot !== false && it[0] !== "settings" && it[0] !== "inbox" ? '<span class="dot' + (x.warn ? " warn" : "") + '"></span>' : "") +
         "</span>" + x.label + "</button>";
     }).join("");
+    slideInd($("tabs"), "tabs");
     // motion: a tab's counter or dot that appears or changes bounces in
     var was = tabsWas;
     tabsWas = {};
@@ -433,6 +463,7 @@
       else show(t.dataset.id);
     } else if (t.dataset.act === "add") openSheet("add");
     else if (t.dataset.act === "repeat") openSheet("repeat");
+    else if (t.dataset.act === "features") openSheet("features");
     else if (t.dataset.act === "settings") openSheet("settings");
     else if (EXT[t.dataset.act]) openSheet(t.dataset.act);
   });
@@ -441,9 +472,49 @@
     var t = e.target.closest("[data-act]");
     if (!t) return;
     var k = t.dataset.act;
+    if (k === "features") return fmenu ? closeFmenu() : openFmenu(t);
+    closeFmenu();
     if (!$("sheet").hidden && sheetKind === k) return closeSheet();
     openSheet(k);
   });
+  // «Функции»: стеклянное меню выплывает над кнопкой (как контекстное меню iOS 26), экран под ним остаётся
+  var fmenu = null;
+  function openFmenu(btn) {
+    var m = document.createElement("div");
+    m.id = "fmenu";
+    m.setAttribute("role", "menu");
+    m.innerHTML = featureItems().map(function (it) {
+      var x = it[1];
+      return '<button role="menuitem" data-k="' + it[0] + '"><span class="ic">' + x.icon + "</span><span class=\"fl\"><b>" + x.label + "</b><small>" +
+        esc(it[0] === "inbox" ? (x.badge ? "новых: " + x.badge : "новых нет") : x.on ? (x.badge && it[0] === "repeat" ? "ждут повтора: " + x.badge : "включено") : "выключено") + "</small></span>" +
+        (x.badge ? '<span class="pillc' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : "") + "</button>";
+    }).join("");
+    var r = btn.getBoundingClientRect();
+    document.body.appendChild(m);
+    var w = m.offsetWidth, left = Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2));
+    m.style.left = left + "px";
+    m.style.setProperty("--ox", (r.left + r.width / 2 - left) + "px");
+    fmenu = m;
+    btn.classList.add("open");
+    slideInd($("tabs"), "tabs");
+    m.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-k]");
+      if (b) { closeFmenu(); openSheet(b.dataset.k); }
+    });
+  }
+  function closeFmenu() {
+    if (!fmenu) return;
+    var m = fmenu;
+    fmenu = null;
+    var b = document.querySelector('#tabs [data-act="features"]');
+    if (b) b.classList.remove("open");
+    slideInd($("tabs"), "tabs");
+    m.classList.add("out");
+    setTimeout(function () { m.remove(); }, 160);
+  }
+  document.addEventListener("click", function (e) {
+    if (fmenu && !e.target.closest("#fmenu") && !e.target.closest('#tabs [data-act="features"]')) closeFmenu();
+  }, true);
 
   // ---------- первый запуск ----------
   function renderHome() {
@@ -495,12 +566,21 @@
     return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) + " в " + hm;
   }
   var RESULT = { sent: ["повтор отправлен", "ok"], replied: ["клиент ответил", "hand"], own: ["вы написали сами", "hand"], cancel: ["отменено вами", "mute"], late: ["не отправлено: прошло больше 3 суток", "bad"], error: ["ошибка", "bad"] };
+  var FEAT_SUB = { inbox: "Непрочитанные чаты всех аккаунтов в одном списке", bcast: "Сообщение по списку номеров, по одному с паузой", ai: "Ответы по правилам и с помощью ИИ, шаблоны" };
   function head(title, titled) { return '<div class="sh-head"><h1' + (titled ? ' class="hv-titled"' : "") + '>' + title + '</h1><button class="x" data-act="close" aria-label="Закрыть">✕</button></div>'; }
   function accDot(id) { var a = acc(id); return a ? '<span class="who"><i style="color:' + esc(a.color) + '">●</i> ' + esc(a.name) + "</span>" : ""; }
 
   function renderSheet() {
     var el = $("sheet"), s = S.repeat, h = "";
     if (EXT[sheetKind]) h = EXT[sheetKind].render();
+    else if (sheetKind === "features") {
+      h = head("Функции", true) + '<div class="sh-body"><div class="card">' + featureItems().map(function (it) {
+        var x = it[1];
+        return '<div class="row" data-open="' + it[0] + '"><span class="ic">' + x.icon + "</span><div><b>" + x.label + "</b><small>" +
+          esc(x.sub || FEAT_SUB[it[0]] || "") + (x.on ? "" : " · выключено") + "</small></div>" +
+          (x.badge ? '<span class="pillc' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : "") + '<span class="muted">›</span></div>';
+      }).join("") + "</div></div>";
+    }
     else if (sheetKind === "repeat") {
       var all = [];
       S.accounts.forEach(function (a) { if (a.repeatOn) (S.waiting[a.id] || []).forEach(function (w) { all.push(Object.assign({ acc: a.id }, w)); }); });
