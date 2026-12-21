@@ -1,5 +1,5 @@
 /* Hivo Max для iPhone: оболочка с аккаунтами (полоса сверху, фреймы Max, панель «Авто-повтор»). */
-:root{--tabs:calc(50px + env(safe-area-inset-bottom));--acc:#007aff;--acc2:#0062cc;--warn:#b26b00;--bad:#d9534f;--bg:#f0f2f5;--card:#fff;--t1:#111b21;--t2:#667781;--line:#e9edef;--strip:#fff;--honey:#e0861a}
+:root{--tabs:calc(62px + env(safe-area-inset-bottom));--acc:#007aff;--acc2:#0062cc;--warn:#b26b00;--bad:#d9534f;--bg:#f0f2f5;--card:#fff;--t1:#111b21;--t2:#667781;--line:#e9edef;--strip:#fff;--honey:#e0861a}
 @media (prefers-color-scheme:dark){:root{--acc2:#4da3ff;--warn:#f0b232;--bg:#0b141a;--card:#111b21;--t1:#e9edef;--t2:#8696a0;--line:#222d34;--strip:#111b21;--honey:#f2a73b}}
 /* Hivo family: Nunito, as in every Hivo app */
 @font-face{font-family:"Nunito";src:url("fonts/Nunito.woff2") format("woff2");font-weight:200 1000;font-display:swap}
@@ -108,10 +108,10 @@ textarea,input[type=text]{width:100%;border:1px solid var(--line);border-radius:
 #tabs{position:fixed;left:0;right:0;bottom:0;z-index:55;height:var(--tabs);padding-bottom:env(safe-area-inset-bottom);background:var(--strip);border-top:1px solid var(--line);display:flex;-webkit-user-select:none;user-select:none}
 body.chat-open #tabs{display:none}
 body.chat-open .sheet:not([hidden]) ~ #tabs{display:flex}
-#tabs button{flex:1;min-width:0;border:0;background:none;padding:5px 0 0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;color:var(--t2);white-space:nowrap}
+#tabs button{flex:1;min-width:0;border:0;background:none;padding:8px 0 0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:600;color:var(--t2);white-space:nowrap}
 #tabs button.on{color:var(--acc2)}
-#tabs .ti{position:relative;width:28px;height:26px;display:flex;align-items:center;justify-content:center}
-#tabs .ti svg{width:25px;height:25px}
+#tabs .ti{position:relative;width:30px;height:28px;display:flex;align-items:center;justify-content:center}
+#tabs .ti svg{width:27px;height:27px}
 #tabs .badge{top:-3px;right:-10px;box-shadow:0 0 0 2px var(--strip)}
 #tabs .dot{position:absolute;top:0;right:-3px;width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2px var(--strip)}
 .badge.warn,.dot.warn{background:var(--bad)!important}
