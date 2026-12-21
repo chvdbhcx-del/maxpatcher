@@ -187,6 +187,9 @@ class MainActivity : Activity(), AccountBar.Listener {
 
     // ---- pages -------------------------------------------------------------------------------------------
 
+    /** The account whose page was shown last: the next one slides in from its side. */
+    private var lastShownPage: String? = null
+
     /** Puts every loaded page into this screen; only the open one is visible. */
     fun showPages() {
         val active = hub.store.active
@@ -203,10 +206,19 @@ class MainActivity : Activity(), AccountBar.Listener {
             val hidden = if (hub.moduleWantsAwake(p.account.id)) View.INVISIBLE else View.GONE
             w.visibility = if (show) View.VISIBLE else hidden
             if (show && !was) {
-                // switching accounts: the page fades in
+                // switching accounts: the page slides in from the side of its account on the strip (the family
+                // `slide` preset: 48 dp, 300 ms) and fades in
+                val ids = hub.store.accounts.map { it.id }
+                val from = ids.indexOf(lastShownPage)
+                val to = ids.indexOf(p.account.id)
+                val dir = if (from < 0 || to < 0 || from == to) 0 else if (to > from) 1 else -1
+                w.animate().cancel()
                 w.alpha = 0f
-                w.animate().alpha(1f).setDuration(160).setInterpolator(Sheet.EASE_STANDARD).start()
+                w.translationX = dir * 48 * resources.displayMetrics.density
+                w.animate().alpha(1f).translationX(0f).setDuration(if (dir == 0) 200 else 300)
+                    .setInterpolator(Sheet.EASE_SLIDE).start()
             }
+            if (show) lastShownPage = p.account.id
             if (show && !hub.panelOpen && !w.hasFocus() && fullscreen == null) w.requestFocus()
         }
         hintFor?.let { (id, _) -> if (id != active) hideHint() }

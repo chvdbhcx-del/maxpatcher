@@ -252,6 +252,7 @@
       .forEach(function (a) { if (over-- > 0) sleep(a.id); });
   }
   function show(id) {
+    var before = S.active;
     S.active = id;
     save();
     if (id) $("home").hidden = true; else mShow($("home"), "fade");
@@ -260,7 +261,12 @@
       var f = wake(id);
       live[id].used = Date.now();
       live[id].patrol = false;
-      if (!f.classList.contains("on")) mPlay(f, "fade"); // switching accounts: the page fades in
+      if (!f.classList.contains("on")) {
+        // switching accounts: the page slides in from the side of its account on the strip (back = from the left)
+        var ix = function (x) { return S.accounts.findIndex(function (a) { return a.id === x; }); };
+        var from = ix(before), to = ix(id);
+        if (from < 0 || from === to) mPlay(f, "fade"); else mPlay(f, "slide", to < from);
+      }
       Array.prototype.forEach.call(pages.children, function (x) { x.classList.toggle("on", x === f); });
       var fb = null;
       try { fb = f.contentDocument && f.contentDocument.body; } catch (e) {}
