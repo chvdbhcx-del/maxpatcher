@@ -32,6 +32,7 @@ class MainActivity : Activity(), AccountBar.Listener {
     private lateinit var bar: AccountBar
     private lateinit var dock: Dock
     private lateinit var fade: View
+    private lateinit var dockWin: DockWindow
     private var fmenu: FeatureMenu? = null
     private var keyboardUp = false
     private var chatOpen = false
@@ -69,9 +70,9 @@ class MainActivity : Activity(), AccountBar.Listener {
         fade = View(this).apply { background = fadeDrawable(this@MainActivity); isClickable = false }
         root.addView(fade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (FADE_H * dp).toInt(), Gravity.BOTTOM))
         dock = Dock(this) { key, d -> onDock(key, d) }
-        root.addView(dock, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (DOCK_H * dp).toInt(), Gravity.BOTTOM).apply {
-            setMargins((12 * dp).toInt(), 0, (12 * dp).toInt(), (DOCK_GAP * dp).toInt())
-        })
+        // in a window of its own: what lies under it is copied from this one and frosted (DockWindow)
+        dockWin = DockWindow(this, dock)
+        root.post { dockWin.show() }
 
         hint = TextView(this).apply {
             setBackgroundResource(R.drawable.hint_bg)
@@ -106,6 +107,8 @@ class MainActivity : Activity(), AccountBar.Listener {
 
     override fun onDestroy() {
         hub.offChange(onChange)
+        dockWin.dismiss()
+        fmenu?.dismiss(null)
         panel?.destroy()
         hub.panelOpen = false
         // the pages live on in the hub (and keep receiving messages); only this screen goes away
@@ -274,11 +277,7 @@ class MainActivity : Activity(), AccountBar.Listener {
     private fun gap(navBar: Int) {
         val dp = resources.displayMetrics.density
         val want = if (navBar > 0) (6 * dp).toInt() else (DOCK_GAP * dp).toInt()
-        val lp = dock.layoutParams as FrameLayout.LayoutParams
-        if (lp.bottomMargin != want) {
-            lp.bottomMargin = want
-            dock.layoutParams = lp
-        }
+        dockWin.place(navBar, want)
     }
 
     /** The capsule rides away while the keyboard is up or a chat is open (its own box for the message is at the bottom). */
@@ -308,10 +307,12 @@ class MainActivity : Activity(), AccountBar.Listener {
         super.onResume()
         root.removeCallbacks(chatWatch)
         root.post(chatWatch)
+        dockWin.live(true)
     }
 
     override fun onPause() {
         root.removeCallbacks(chatWatch)
+        dockWin.live(false)
         super.onPause()
     }
 
@@ -628,6 +629,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         v.setBackgroundColor(android.graphics.Color.BLACK)
         root.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         if (Build.VERSION.SDK_INT >= 30) window.insetsController?.hide(WindowInsets.Type.systemBars())
+        syncDock()
     }
 
     fun hideFullscreen() {
@@ -636,6 +638,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         fullscreenCb = null
         root.removeView(v)
         if (Build.VERSION.SDK_INT >= 30) window.insetsController?.show(WindowInsets.Type.systemBars())
+        syncDock()
     }
 
     companion object {
@@ -646,7 +649,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         const val DOCK_H = 64
         const val DOCK_GAP = 14
         /** The fade under the capsule: from clear to the page colour at the system bar. */
-        const val FADE_H = 96
+        const val FADE_H = DOCK_GAP + 30
 
         fun fadeDrawable(c: android.content.Context): android.graphics.drawable.Drawable {
             val bg = c.getColor(R.color.bg)
