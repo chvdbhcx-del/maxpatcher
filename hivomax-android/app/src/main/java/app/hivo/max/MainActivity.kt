@@ -31,6 +31,7 @@ class MainActivity : Activity(), AccountBar.Listener {
     private lateinit var content: FrameLayout
     private lateinit var bar: AccountBar
     private lateinit var dock: Dock
+    private lateinit var fade: View
     private var fmenu: FeatureMenu? = null
     private var keyboardUp = false
     private var chatOpen = false
@@ -64,6 +65,9 @@ class MainActivity : Activity(), AccountBar.Listener {
         column.addView(aiBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (44 * dp).toInt()))
         column.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // the page fades out towards the system bar under the capsule instead of a hard edge
+        fade = View(this).apply { background = fadeDrawable(this@MainActivity); isClickable = false }
+        root.addView(fade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (FADE_H * dp).toInt(), Gravity.BOTTOM))
         dock = Dock(this) { key, d -> onDock(key, d) }
         root.addView(dock, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (DOCK_H * dp).toInt(), Gravity.BOTTOM).apply {
             setMargins((12 * dp).toInt(), 0, (12 * dp).toInt(), (DOCK_GAP * dp).toInt())
@@ -282,6 +286,8 @@ class MainActivity : Activity(), AccountBar.Listener {
         if (!::dock.isInitialized) return
         val away = fullscreen != null || (keyboardUp && hub.store.settings.hideBarOnKeyboard) || (chatOpen && !hub.panelOpen)
         dock.hide(away)
+        fade.animate().cancel()
+        fade.animate().alpha(if (away) 0f else 1f).setDuration(if (away) 180 else 320).start()
     }
 
     private val chatWatch = object : Runnable {
@@ -639,6 +645,15 @@ class MainActivity : Activity(), AccountBar.Listener {
         /** The capsule: 64dp high, 14dp over the bottom edge when there is no system bar under it. */
         const val DOCK_H = 64
         const val DOCK_GAP = 14
+        /** The fade under the capsule: from clear to the page colour at the system bar. */
+        const val FADE_H = 96
+
+        fun fadeDrawable(c: android.content.Context): android.graphics.drawable.Drawable {
+            val bg = c.getColor(R.color.bg)
+            val clear = bg and 0x00FFFFFF
+            return android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(bg, (bg and 0x00FFFFFF) or 0xE6000000.toInt(), (bg and 0x00FFFFFF) or 0x66000000, clear))
+        }
         /** Space the pages keep under their last line for the capsule (the settings page, the chat list). */
         const val DOCK_SPACE = DOCK_H + DOCK_GAP + 8
         /** A chat is open: a box for the message (editable) sits in the lower part of the page, as on the sites. */

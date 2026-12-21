@@ -76,7 +76,7 @@ class Glass(context: Context, private val radius: Float, private val fill: Float
 class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(context) {
     private val dp = resources.displayMetrics.density
     private val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    private val glass = Glass(context, 32 * dp, if (night) 0.88f else 0.86f)
+    private val glass = Glass(context, 32 * dp, if (night) 0.94f else 0.93f)
     private val fg2 = context.getColor(R.color.fg2)
     private val accent = context.getColor(R.color.accent)
     private val pillColor = ColorUtils.setAlphaComponent(context.getColor(R.color.pill), if (night) 230 else 215)
@@ -236,10 +236,10 @@ class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(c
             text.textSize = 11.5f * dp
             text.color = color
             canvas.drawText(labels[i], cx, h / 2 + 18 * dp, text)
-            if (keys[i] == "features" && badge > 0) badge(canvas, cx + 13 * dp, h / 2 - 17 * dp, if (badge > 99) "99+" else badge.toString())
+            if (keys[i] == "features" && badge > 0) badge(canvas, cx + 19 * dp, h / 2 - 20 * dp, if (badge > 99) "99+" else badge.toString())
             if (keys[i] == "settings" && dot) {
                 p.color = accent
-                canvas.drawCircle(cx + 11 * dp, h / 2 - 18 * dp, 4 * dp, p)
+                canvas.drawCircle(cx + 14 * dp, h / 2 - 21 * dp, 4 * dp, p)
             }
             canvas.restore()
         }
