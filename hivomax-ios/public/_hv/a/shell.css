@@ -186,7 +186,7 @@ body.kb #pages,body.kb .sheet{bottom:0}
 /* Нижняя панель — плавающая стеклянная капсула, как в Hivogram для телефона (host.css .tabbar) и в iOS 26:
    полупрозрачная заливка, размытие фона, блик сверху, светлый кант и тень. Аккаунты и разделы идут под ней. */
 :root{--tabsH:64px;--tabsGap:max(env(safe-area-inset-bottom),12px);--tabs:calc(var(--tabsH) + var(--tabsGap) + 8px);
-  --glass:color-mix(in srgb,var(--strip) 84%,transparent);--glass-hi:#ffffffc7;--glass-bd:#0000000f;--el2:0 0 0 1px #1616160f,0 4px 16px #16161614}
+  --glass:color-mix(in srgb,var(--strip) 55%,transparent);--glass-hi:#ffffffc7;--glass-bd:#0000000f;--el2:0 0 0 1px #1616160f,0 4px 16px #16161614}
 @media (prefers-color-scheme:dark){:root{--glass-hi:#ffffff2e;--glass-bd:#ffffff17;--el2:0 0 0 1px #ffffff14,0 4px 16px #0000004d}}
 #pages{bottom:0}
 #home{bottom:0;padding-bottom:calc(30px + var(--tabs))}
@@ -195,7 +195,7 @@ body.kb #pages,body.kb .sheet{bottom:0}
 #tabs{left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));bottom:var(--tabsGap);height:var(--tabsH);
   padding:4px;box-sizing:border-box;border:0;border-radius:999px;
   background:linear-gradient(to bottom,color-mix(in srgb,var(--glass-hi) 45%,transparent),transparent 60%),var(--glass);
-  -webkit-backdrop-filter:blur(2rem) saturate(1.4);backdrop-filter:blur(2rem) saturate(1.4);
+  -webkit-backdrop-filter:blur(1.25rem) saturate(1.8);backdrop-filter:blur(1.25rem) saturate(1.8);
   box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 0 0 1px var(--glass-bd),var(--el2)}
 #tabs button{padding:0;justify-content:center;gap:2px;border-radius:999px;font-size:11px;transition:background-color .2s,color .2s,scale .1s}
 #tabs button:active{scale:.94}
@@ -204,3 +204,23 @@ body.kb #pages,body.kb .sheet{bottom:0}
 #tabs .ti svg{width:25px;height:25px}
 #tabs .badge{box-shadow:none}
 @media (prefers-reduced-motion:reduce){#tabs button{transition:none}#tabs button:active{scale:1}}
+
+/* меню «Функции»: стеклянное, выплывает из кнопки над капсулой */
+#fmenu{position:fixed;z-index:60;bottom:calc(var(--tabsGap) + var(--tabsH) + 10px);width:min(300px,calc(100% - 24px));padding:6px;box-sizing:border-box;border-radius:26px;
+  background:linear-gradient(to bottom,color-mix(in srgb,var(--glass-hi) 45%,transparent),transparent 60%),var(--glass);
+  -webkit-backdrop-filter:blur(1.25rem) saturate(1.8);backdrop-filter:blur(1.25rem) saturate(1.8);
+  box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 0 0 1px var(--glass-bd),0 12px 40px rgba(0,0,0,.18),var(--el2);
+  transform-origin:var(--ox,50%) calc(100% + 40px);animation:fmIn .26s cubic-bezier(.2,.9,.25,1.15) both}
+#fmenu.out{animation:fmOut .16s ease-in both}
+#fmenu button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:10px 12px;border-radius:20px;text-align:left;color:var(--t1);font:inherit}
+#fmenu button:active{background:color-mix(in srgb,var(--t1) 10%,transparent)}
+#fmenu .ic{width:34px;height:34px;flex:none;border-radius:11px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center}
+#fmenu .ic svg{width:20px;height:20px;fill:currentColor}
+#fmenu .fl{flex:1;min-width:0;display:flex;flex-direction:column}
+#fmenu b{font-size:16px;font-weight:600}
+#fmenu small{font-size:12.5px;color:var(--t2)}
+#tabs button.open{background:color-mix(in srgb,var(--t1) 10%,transparent);color:var(--acc2)}
+@keyframes fmIn{from{opacity:0;transform:scale(.6) translateY(30px)}}
+@keyframes fmOut{to{opacity:0;transform:scale(.8) translateY(16px)}}
+@media (prefers-reduced-motion:reduce){#fmenu,#fmenu.out{animation:none}}
+#tabs:has(.open) button.on:not(.open){background:none;color:var(--t2)}

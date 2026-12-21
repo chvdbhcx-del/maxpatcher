@@ -453,9 +453,47 @@
     var t = e.target.closest("[data-act]");
     if (!t) return;
     var k = t.dataset.act;
+    if (k === "features") return fmenu ? closeFmenu() : openFmenu(t);
+    closeFmenu();
     if (!$("sheet").hidden && sheetKind === k) return closeSheet();
     openSheet(k);
   });
+  // «Функции»: стеклянное меню выплывает над кнопкой (как контекстное меню iOS 26), экран под ним остаётся
+  var fmenu = null;
+  function openFmenu(btn) {
+    var m = document.createElement("div");
+    m.id = "fmenu";
+    m.setAttribute("role", "menu");
+    m.innerHTML = featureItems().map(function (it) {
+      var x = it[1];
+      return '<button role="menuitem" data-k="' + it[0] + '"><span class="ic">' + x.icon + "</span><span class=\"fl\"><b>" + x.label + "</b><small>" +
+        esc(it[0] === "inbox" ? (x.badge ? "новых: " + x.badge : "новых нет") : x.on ? (x.badge && it[0] === "repeat" ? "ждут повтора: " + x.badge : "включено") : "выключено") + "</small></span>" +
+        (x.badge ? '<span class="pillc' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : "") + "</button>";
+    }).join("");
+    var r = btn.getBoundingClientRect();
+    document.body.appendChild(m);
+    var w = m.offsetWidth, left = Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2));
+    m.style.left = left + "px";
+    m.style.setProperty("--ox", (r.left + r.width / 2 - left) + "px");
+    fmenu = m;
+    btn.classList.add("open");
+    m.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-k]");
+      if (b) { closeFmenu(); openSheet(b.dataset.k); }
+    });
+  }
+  function closeFmenu() {
+    if (!fmenu) return;
+    var m = fmenu;
+    fmenu = null;
+    var b = document.querySelector('#tabs [data-act="features"]');
+    if (b) b.classList.remove("open");
+    m.classList.add("out");
+    setTimeout(function () { m.remove(); }, 160);
+  }
+  document.addEventListener("click", function (e) {
+    if (fmenu && !e.target.closest("#fmenu") && !e.target.closest('#tabs [data-act="features"]')) closeFmenu();
+  }, true);
 
   // ---------- первый запуск ----------
   function renderHome() {
