@@ -28,6 +28,22 @@ jobs:
         run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
       - run: node tools/page-test.cjs
       - run: node tools/shell-test.cjs
+      # понятная ошибка вместо «Value for secret APP_PASSWORD not found», если секретов нет
+      - name: Секреты для выкладки на месте
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          P: ${{ secrets.HIVOMAX_APP_PASSWORD }}
+        run: |
+          miss=""
+          [ -n "$T" ] || miss="$miss CLOUDFLARE_API_TOKEN"
+          [ -n "$A" ] || miss="$miss CLOUDFLARE_ACCOUNT_ID"
+          [ -n "$P" ] || miss="$miss HIVOMAX_APP_PASSWORD"
+          if [ -n "$miss" ]; then
+            echo "::error::Не хватает секретов репозитория:$miss. Добавьте их в Settings → Secrets and variables → Actions и запустите выкладку снова."
+            exit 1
+          fi
       - if: github.event_name == 'workflow_dispatch'
         uses: cloudflare/wrangler-action@v3
         with:
