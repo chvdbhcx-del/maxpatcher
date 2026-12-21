@@ -42,7 +42,7 @@ const PORT = 8792;
     await p.waitForFunction(() => { try { const t = document.querySelector('iframe[name="hv:a1"]').contentWindow.document.title; const n = Number((/\((\d+)\)/.exec(t) || [])[1]); return n > 0 && JSON.parse(localStorage.getItem("hv.shell")).unread.a1 === n; } catch (e) { return false; } }, null, { timeout: 15000 });
     ok("счётчик непрочитанных взят из заголовка Max «(N) …»");
 
-    for (const k of ["repeat", "ai", "bcast", "inbox", "settings"]) {
+    for (const k of ["features", "chats", "settings"]) {
       const has = await p.evaluate((k) => !!document.querySelector('#tabs [data-act="' + k + '"]'), k);
       if (!has) continue;
       await p.evaluate((k) => document.querySelector('#tabs [data-act="' + k + '"]').click(), k);
@@ -57,6 +57,16 @@ const PORT = 8792;
     assert.ok(!/Сортировка чатов/.test(settings), "в Max нет сортировки чатов");
     assert.ok(/Шаблоны/.test(settings));
     ok("настройки: шаблоны есть, сортировки нет (как в Windows-версии Max)");
+    assert.ok(await p.evaluate(() => document.querySelectorAll("#tabs [data-act]").length) <= 3, "внизу больше 3 вкладок");
+    for (const k of ["inbox", "bcast", "ai", "repeat"]) {
+      await p.evaluate(() => document.querySelector('#tabs [data-act="features"]').click());
+      await p.evaluate((k) => document.querySelector('#sheet [data-open="' + k + '"]').click(), k);
+      const text = await p.textContent("#sheet");
+      assert.ok(text.length > 20, k + ": раздел пустой");
+      if (process.env.SHOT_DIR) await p.screenshot({ path: path.join(process.env.SHOT_DIR, k + ".png") });
+      await p.evaluate(() => { const x = document.querySelector('#sheet [data-act="close"]'); if (x) x.click(); });
+      ok("«Функции» → «" + k + "» открывается");
+    }
 
     assert.deepStrictEqual(errors, []);
     console.log("shell-test: passed");

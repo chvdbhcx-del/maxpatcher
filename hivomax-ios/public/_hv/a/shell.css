@@ -182,3 +182,4 @@ body.kb #pages,body.kb .sheet{bottom:0}
 .hv-dlg button.danger{color:var(--bad)}
 .hv-dlg button:focus{outline:none}.hv-dlg button:focus-visible{background:var(--line)}
 @media (prefers-reduced-motion:reduce){.tile .a,.tile .ico,#tabs .ti,.btn,.pill,.chip,.seg button,.acts button,.stepper button,.colors button,.x,.in-row,.hv-dlg button,.sw:after{transition:none}}
+.pillc{background:var(--acc);color:#fff;border-radius:999px;font:700 12px/20px "Nunito",-apple-system,system-ui,sans-serif;padding:0 7px;min-width:20px;text-align:center;margin-right:6px}.pillc.warn{background:var(--bad)}
