@@ -24,6 +24,7 @@ let panelMode = null;
 function applyMode(st) {
   const m = st && st.panel_open ? (st.panel_broadcast ? 'bc' : st.panel_ai ? 'ai' : st.panel_repeat ? 'rp' : st.panel_inbox ? (st.panel_all ? 'all' : 'in') : '') : panelMode ?? '';
   if (m === panelMode) return;
+  const prev = panelMode;
   panelMode = m;
   document.body.classList.toggle('only-bc', m === 'bc');
   document.body.classList.toggle('only-ai', m === 'ai');
@@ -33,7 +34,12 @@ function applyMode(st) {
   $('.head h1').textContent = MODES[m];
   document.title = MODES[m] + ' — Hivo Max';
   page.scrollTop = 0;
+  // one section of the rail to another: the page slides like «Входящие» ⇄ «Все чаты» in Hivogram (motion.css
+  // «slide»), from the right to a section lower on the rail, from the left to one above it
+  if (prev !== null) hvPlay(page, 'slide', { back: RAIL_ORDER.indexOf(m) < RAIL_ORDER.indexOf(prev) });
 }
+// the panel's modes in the order of their rail buttons (the gear's settings last)
+const RAIL_ORDER = ['in', 'all', 'bc', 'ai', 'rp', ''];
 listen('state', (e) => applyMode(e.payload));
 invoke('state_get').then(applyMode).catch(() => {});
 

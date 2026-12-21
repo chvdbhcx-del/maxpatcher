@@ -219,7 +219,22 @@ function render() {
 }
 
 let pillFor = null;
+// The same pill on the rail's sections (Входящие, Все чаты, Рассылка, Автоответы, Автоповтор, the gear): it slides
+// from one to the next like Hivogram's rail, instead of each button lighting up on its own
+const fpill = document.getElementById('fpill');
+function moveFeaturePill() {
+  const act = document.querySelector('.rail > .folder.active');
+  if (!act) { fpill.classList.remove('on'); return; }
+  const first = !fpill.classList.contains('on');
+  if (first) fpill.style.transition = 'none'; // appearing: in place, only the fade
+  fpill.style.height = act.offsetHeight + 'px';
+  fpill.style.transform = `translateY(${act.offsetTop}px)`;
+  if (first) { void fpill.offsetWidth; fpill.style.transition = ''; }
+  fpill.classList.add('on');
+}
+
 function movePill() {
+  moveFeaturePill();
   const act = list.querySelector('.acct.active');
   updateFade();
   if (!act) { pill.classList.remove('on'); pillFor = null; return; }
