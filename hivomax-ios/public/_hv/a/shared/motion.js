@@ -1,4 +1,4 @@
-// Скопировано из hivomax/ui/motion.js (HEAD, 231e26b) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/ui/motion.js (HEAD, aad7770) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Hivo Max motion layer for the Max page (web.max.ru), desktop WebView2 and Android WebView.
 //
 // Max draws the chat itself, so this cannot change its components. What it does instead:
@@ -303,9 +303,13 @@
   addEventListener('popstate', chatChanged);
 
   // ---- the whole page when Hivo Max shows this account (called by the app on switching) ----
-  window.__hvEnter = () => {
+  // `dir` 1: the account is lower on the rail than the one before, so its page comes up from below; -1: from
+  // above; 0 (back from the settings): a short slide from the right. The family `slide` preset (300 ms, ease-slide).
+  window.__hvEnter = (dir) => {
     if (off() || !document.body) return;
-    run(document.body, [{ opacity: 0, translate: '10px 0' }, { opacity: 1, translate: '0 0' }], { duration: 200 });
+    const from = dir ? `0 ${dir > 0 ? 48 : -48}px` : '24px 0';
+    run(document.body, [{ opacity: 0, translate: from }, { opacity: 1, translate: '0 0' }],
+      { duration: 300, easing: 'cubic-bezier(.25, 1, .5, 1)' });
   };
 
   const start = () => observer.observe(document.body || document.documentElement, {
