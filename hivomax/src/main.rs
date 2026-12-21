@@ -2111,7 +2111,8 @@ fn show_current<R: Runtime>(app: &AppHandle<R>) {
     let dir = {
         let store = state.store.lk();
         let at = |l: &Option<String>| {
-            l.as_ref().and_then(|l| store.accounts.iter().position(|a| &label_of(&a.id) == l))
+            l.as_ref()
+                .and_then(|l| store.accounts.iter().position(|a| &label_of(&a.id) == l))
         };
         match (at(&before), at(&target)) {
             (Some(a), Some(b)) if b > a => 1,
