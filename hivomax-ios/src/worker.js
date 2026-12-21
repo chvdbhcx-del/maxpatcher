@@ -1,7 +1,8 @@
 // Hivo Max для iPhone: Cloudflare Worker, который показывает настоящий Max на вашем адресе
 // и добавляет к нему мобильную раскладку и «Автоповтор» (public/_hv/a/*).
 //
-// Вход в Hivo Max защищён паролем (секрет APP_PASSWORD), чтобы прокси не мог использовать кто угодно.
+// Пароль на входе необязателен: если задан секрет APP_PASSWORD, Hivo Max спрашивает его, иначе открывается сразу
+// (тогда запросы к ИИ идут только к известным сервисам, см. relay.js).
 import { relayRequest } from "./relay.js";
 import { isWorkerScript, requestHeaders, responseHeaders, rewriteHtml, upstreamUrl } from "./rewrite.js";
 
@@ -92,7 +93,7 @@ async function relay(request, url) {
   // свой заголовок: чужой сайт не сможет отправить такой запрос с куками Hivo Max
   if (request.headers.get("x-hv") !== "1") return new Response("Forbidden", { status: 403 });
   const job = await request.json().catch(() => null);
-  const r = relayRequest(job, url.host);
+  const r = relayRequest(job, url.host, !env.APP_PASSWORD);
   const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   if (r.error) return json({ error: r.error }, 400);
   try {
@@ -109,11 +110,10 @@ const NO_SW = "self.addEventListener('install',()=>self.skipWaiting());" +
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (!env.APP_PASSWORD) return new Response("Не задан пароль: добавьте секрет APP_PASSWORD (см. hivomax-ios/README.md).", { status: 500 });
     if (url.pathname.startsWith("/_hv/a/")) return env.ASSETS.fetch(request);
-    if (url.pathname === "/_hv/login" && request.method === "POST") return login(request, env);
+    if (url.pathname === "/_hv/login" && request.method === "POST") return env.APP_PASSWORD ? login(request, env) : Response.redirect(`${url.origin}/`, 303);
     if (url.pathname === "/_hv/logout") return new Response(null, { status: 303, headers: { location: "/", "set-cookie": "hv=; Path=/; Max-Age=0; Secure" } });
-    if (!(await loggedIn(request, env))) {
+    if (env.APP_PASSWORD && !(await loggedIn(request, env))) {
       if (request.headers.get("sec-fetch-mode") === "navigate" || url.pathname === "/") return loginPage();
       return new Response("Нужно войти", { status: 401 });
     }
@@ -122,7 +122,9 @@ export default {
     if (request.headers.get("sec-fetch-dest") === "document" && request.method === "GET") {
       if (url.pathname !== "/") return Response.redirect(`${url.origin}/`, 302);
       const shell = await env.ASSETS.fetch(new URL("/_hv/a/shell.html", url.origin));
-      return new Response(shell.body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+      // без пароля оболочка прячет «Выйти» (выходить не из чего)
+      const html = env.APP_PASSWORD ? shell.body : (await shell.text()).replace("<head>", "<head><script>window.__hvNoPw=1</script>");
+      return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
     }
     // Service Worker Max захватил бы весь адрес (оболочку и все аккаунты): вместо него — тот,
     // что сразу удаляет себя (как в Hovi Space).

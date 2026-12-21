@@ -28,8 +28,9 @@ jobs:
         run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
       - run: node tools/page-test.cjs
       - run: node tools/shell-test.cjs
-      # понятная ошибка вместо «Value for secret APP_PASSWORD not found», если секретов нет
+      # понятная ошибка, если нет ключей Cloudflare; пароль на входе (HIVOMAX_APP_PASSWORD) необязателен
       - name: Секреты для выкладки на месте
+        id: sec
         if: github.event_name == 'workflow_dispatch'
         env:
           T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -39,12 +40,18 @@ jobs:
           miss=""
           [ -n "$T" ] || miss="$miss CLOUDFLARE_API_TOKEN"
           [ -n "$A" ] || miss="$miss CLOUDFLARE_ACCOUNT_ID"
-          [ -n "$P" ] || miss="$miss HIVOMAX_APP_PASSWORD"
           if [ -n "$miss" ]; then
             echo "::error::Не хватает секретов репозитория:$miss. Добавьте их в Settings → Secrets and variables → Actions и запустите выкладку снова."
             exit 1
           fi
-      - if: github.event_name == 'workflow_dispatch'
+          if [ -n "$P" ]; then echo "pw=1" >> "$GITHUB_OUTPUT"; else echo "::notice::HIVOMAX_APP_PASSWORD не задан, сайт откроется без пароля."; fi
+      - if: github.event_name == 'workflow_dispatch' && steps.sec.outputs.pw != '1'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: hivomax-ios
+      - if: github.event_name == 'workflow_dispatch' && steps.sec.outputs.pw == '1'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
