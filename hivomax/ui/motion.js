@@ -302,13 +302,11 @@
   addEventListener('popstate', chatChanged);
 
   // ---- the whole page when Hivo Max shows this account (called by the app on switching) ----
-  // `dir` 1: the account is lower on the rail than the one before, so its page comes up from below; -1: from
-  // above; 0 (back from the settings): a short slide from the right. The family `slide` preset (300 ms, ease-slide).
-  window.__hvEnter = (dir) => {
+  // Another account: its page comes in softly from the left, the rail's side, as on every Hivo desktop app.
+  window.__hvEnter = () => {
     if (off() || !document.body) return;
-    const from = dir ? `0 ${dir > 0 ? 48 : -48}px` : '24px 0';
-    run(document.body, [{ opacity: 0, translate: from }, { opacity: 1, translate: '0 0' }],
-      { duration: 300, easing: 'cubic-bezier(.25, 1, .5, 1)' });
+    run(document.body, [{ opacity: 0, translate: '-24px 0' }, { opacity: 1, translate: '0 0' }],
+      { duration: 360, easing: 'cubic-bezier(.2, 0, 0, 1)' });
   };
 
   const start = () => observer.observe(document.body || document.documentElement, {
