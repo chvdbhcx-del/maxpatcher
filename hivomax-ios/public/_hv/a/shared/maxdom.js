@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/maxdom.js (HEAD, b8386b7) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/maxdom.js (HEAD, dc4fea5) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Max page helpers shared by labels.js, templates.js, personal.js and repeat.js (window.__hvDom).
 //
 // web.max.ru has no module loader to borrow data from (unlike WhatsApp Web), so everything here
@@ -31,7 +31,7 @@
   const rowOk = (el) => {
     const r = el.getBoundingClientRect();
     return r.left < W() * 0.5 && r.width > 140 && r.height >= 36 && r.height <= 120
-      && !el.closest('dialog, [role=menu], [role=dialog], #hv-lb, #hv-tpl, #hv-lb-list');
+      && !el.closest('dialog, [role=menu], [role=dialog], #hv-lb, #hv-tpl, #hv-lb-list, #hv-lb-own, #hv-tabs');
   };
   const ROWS = 'a[href], [role=listitem], [role=row], [role=option], [role=link], [role=button], button, [class*=chatListItem], [class*=ChatListItem], [class*=cell], .chat';
   const rows = () => {

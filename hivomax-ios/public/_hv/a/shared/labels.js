@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/labels.js (HEAD, b8386b7) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/labels.js (HEAD, dc4fea5) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Метки, статусы и заметки in a Max page (web.max.ru), as in Hivo WA and Hivogram.
 // A strip under the open chat's header: the dialog's status (Новый / В работе / Ждёт клиента /
 // Готово), its labels and a private note. The chat list shows the status and labels next to each
@@ -35,7 +35,7 @@
       setTimeout(() => { if (document.title.startsWith('\u2063HVM:')) document.title = t; }, 30);
     }, 1200);
   };
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(meta)); } catch (e) { /* full */ } report(); draw(); };
+  const save = () => { countsAt = 0; try { localStorage.setItem(KEY, JSON.stringify(meta)); } catch (e) { /* full */ } report(); draw(); };
   if (!hadOwn && kept && kept.chats) { try { localStorage.setItem(KEY, JSON.stringify(meta)); } catch (e) { /* full */ } }
   else if (Object.keys(meta.chats).length && JSON.stringify(kept) !== JSON.stringify(meta)) report();
   // «Восстановить из файла»: the file's labels and notes replace these
@@ -493,8 +493,203 @@
     return false;
   };
 
+  // ---- Вкладки над списком чатов, as in Hivo Space (shared/folders.js) and Hivogram: «Все» then a tab for
+  // every status some chat has; a tab shows only its chats. Max keeps
+  // only the chats on screen in the page, so a tab's chats are our own list over Max's: a chat scrolled out of it
+  // is shown as it was last seen, one not seen since the start by its name and marks.
+  const TAB_KEY = 'hv-tab-v1';
+  let tab = 'all';
+  try { tab = localStorage.getItem(TAB_KEY) || 'all'; } catch (e) { /* no storage */ }
+  const usedStatuses = () => { const used = new Set(Object.values(meta.chats).map((r) => r.status)); return STATUSES.filter((s) => used.has(s.id) || tab === 's:' + s.id); };
+  // the tab in effect: '' = the whole list (also when its status is no longer known)
+  const tabOn = () => (tab.startsWith('s:') && STATUSES.some((s) => s.id === tab.slice(2)) ? tab : '');
+  let tabBar = null; let tabSig = ''; let tabMoved = ''; let tabFresh = false; let counts = {}; let countsAt = 0;
+  // chats with unread messages in each tab (chats without sound are not counted), once a second at most
+  const countTabs = () => {
+    if (Date.now() - countsAt < 1000) return counts;
+    const out = {}; const add = (k) => { out[k] = (out[k] || 0) + 1; };
+    chatsSeen().forEach((c) => { if (!c.unread || c.muted) return; add('all'); if (c.m && c.m.status) add('s:' + c.m.status); });
+    countsAt = Date.now(); counts = out;
+    return out;
+  };
+  const choose = (t) => {
+    if (t === tab) return;
+    tab = t; tabFresh = true; countsAt = 0;
+    try { localStorage.setItem(TAB_KEY, tab); } catch (e) { /* full */ }
+    draw();
+  };
+  // The mouse wheel and pressing and pulling scroll the row; a pull is not a click on the tab under it.
+  const tabScroll = (box) => {
+    let id = null; let x0 = 0; let left = 0; let moved = false;
+    box.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || box.scrollWidth <= box.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      box.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? box.clientWidth : 1);
+      e.preventDefault();
+    }, { passive: false });
+    box.addEventListener('pointerdown', (e) => { moved = false; id = e.pointerType === 'mouse' && e.button === 0 && box.scrollWidth > box.clientWidth ? e.pointerId : null; x0 = e.clientX; });
+    box.addEventListener('pointermove', (e) => {
+      if (id === null || e.pointerId !== id) return;
+      if (!(e.buttons & 1)) { id = null; return; }
+      if (!moved) {
+        if (Math.abs(e.clientX - x0) < 5) return;
+        moved = true; x0 = e.clientX; left = box.scrollLeft;
+        try { box.setPointerCapture(id); } catch (err) { /* the pointer is gone */ }
+      }
+      box.scrollLeft = left - (e.clientX - x0);
+    });
+    const end = () => { id = null; if (moved) setTimeout(() => { moved = false; }, 0); }; // after the click that ends the pull
+    box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    box.addEventListener('click', (e) => { if (moved) { moved = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  };
+  const moveMark = (anim) => {
+    const on = tabBar.querySelector('[aria-selected=true]'); const mark = tabBar.lastElementChild;
+    if (!on || !on.offsetWidth) return;
+    if (tabMoved !== tab) { tabMoved = tab; if (tabBar.scrollWidth > tabBar.clientWidth) on.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: anim && !calm() ? 'smooth' : 'auto' }); }
+    mark.style.transition = anim && !calm() ? `transform .3s ${EASE}, width .3s ${EASE}` : 'none';
+    mark.style.width = Math.max(0, on.offsetWidth - 20) + 'px';
+    mark.style.transform = `translateX(${on.offsetLeft + 10}px)`;
+  };
+  const drawTabs = (at) => {
+    const st = usedStatuses();
+    if (!at || at.width < 200 || searching() || !st.length) { if (tabBar) { tabBar.remove(); tabBar = null; tabSig = ''; } return; }
+    const p = pal(); const accent = dark() ? '#4c9dff' : '#0068d9'; const now = tabOn() || 'all'; const n = countTabs();
+    const list = [['all', 'Все']].concat(st.map((s) => ['s:' + s.id, s.name, s.color]));
+    const shape = JSON.stringify([list, dark()]);
+    const fresh = !tabBar || tabBar.dataset.shape !== shape;
+    if (!tabBar) { tabBar = el('div'); tabBar.id = 'hv-tabs'; tabBar.setAttribute('role', 'tablist'); tabBar.setAttribute('aria-label', 'Статусы чатов'); tabScroll(tabBar); }
+    const moved = tabBar.nextElementSibling !== at.before || !tabBar.isConnected;
+    if (moved) at.before.before(tabBar);
+    if (fresh) {
+      tabBar.dataset.shape = shape;
+      tabBar.setAttribute('style', `position:relative;flex:none;display:flex;gap:2px;box-sizing:border-box;width:100%;min-width:0;height:41px;padding:0 10px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;border-bottom:1px solid ${p.line};background:${p.bg};font:600 14px/20px Nunito,system-ui,-apple-system,"Segoe UI",sans-serif`);
+      tabBar.textContent = '';
+      list.forEach(([id, text, color]) => {
+        const b = el('button', 'all:unset;box-sizing:border-box;flex:none;display:flex;align-items:center;gap:6px;height:40px;padding:0 10px;border-radius:10px 10px 0 0;white-space:nowrap;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;transition:color .15s,background-color .15s');
+        b.dataset.tab = id; b.setAttribute('role', 'tab');
+        if (color) { b.append(el('span', `flex:none;width:8px;height:8px;border-radius:50%;transform:translateY(-.6px);background:${color}`)); b.title = `Чаты со статусом «${text}»`; }
+        b.append(el('span', '', text), el('span'));
+        b.onmouseenter = () => { b.style.background = p.hov; }; b.onmouseleave = () => { b.style.background = ''; };
+        b.onfocus = () => { if (b.matches(':focus-visible')) b.style.boxShadow = `inset 0 0 0 2px ${accent}`; }; b.onblur = () => { b.style.boxShadow = ''; };
+        b.addEventListener('click', () => choose(id));
+        tabBar.append(b);
+      });
+      tabBar.onkeydown = (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        const all = Array.from(tabBar.querySelectorAll('[role=tab]')); const i = all.findIndex((b) => b.dataset.tab === (tabOn() || 'all'));
+        const next = all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
+        e.preventDefault(); e.stopPropagation(); choose(next.dataset.tab); next.focus();
+      };
+      tabBar.append(el('i', `position:absolute;left:0;bottom:0;width:0;height:3px;border-radius:3px 3px 0 0;background:${accent}`));
+    }
+    const sig = JSON.stringify([now, n, Math.round(at.width)]);
+    if (sig === tabSig && !fresh && !moved) return;
+    tabSig = sig;
+    tabBar.querySelectorAll('[role=tab]').forEach((b) => {
+      const on = b.dataset.tab === now; const k = n[b.dataset.tab] || 0; const c = b.lastElementChild;
+      b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+      b.style.color = on ? accent : p.mut;
+      c.textContent = k ? (k > 99 ? '99+' : String(k)) : '';
+      c.setAttribute('style', k ? `box-sizing:border-box;min-width:20px;height:20px;padding:0 6px;border-radius:10px;font-size:12px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;background:${on ? accent : p.mut};color:${dark() ? '#111b21' : '#fff'}` : 'display:none');
+    });
+    moveMark(!fresh && !moved);
+  };
+
+  // every chat seen in Max's list since the start, by its address (or its name)
+  const seen = new Map();
+  const look = () => {
+    const now = Math.floor(Date.now() / 1000); let above = now;
+    D.rows().forEach((r) => {
+      const c = D.rowInfo(r); if (!c.name || c.saved) return;
+      const t = D.rowTime(c.time); if (t) above = t[1] - t[0] < 60 ? t[1] : t[0];
+      const img = r.querySelector('img');
+      seen.set(c.key, { key: c.key, name: c.name, last: c.preview, mine: c.mine, time: c.time, t: above, unread: c.unread, muted: c.muted, pic: (img && img.currentSrc) || '' });
+    });
+    return seen;
+  };
+  const chatsSeen = () => Array.from(look().values()).map((c) => ({ ...c, m: metaOf(c.key, c.name) }));
+  const chatsOf = (status) => {
+    const out = chatsSeen().filter((c) => c.m && c.m.status === status);
+    const have = new Set(out.map((c) => c.m));
+    Object.keys(meta.chats).forEach((k) => { const m = meta.chats[k]; if (m.status === status && !have.has(m)) out.push({ key: k, name: m.name || '', last: '', time: '', t: 0, unread: 0, pic: '', m }); });
+    return out.sort((a, b) => b.t - a.t || a.name.localeCompare(b.name, 'ru'));
+  };
+  // a chat that is not in Max's list on screen: the list is scrolled down until its row comes
+  let seeking = 0;
+  const openFar = async (key, name) => {
+    if (window.__hvOpenChat(key)) return;
+    const box = D.listBox(); const run = ++seeking;
+    if (!box || !name) return;
+    const back = box.scrollTop;
+    for (let y = 0; run === seeking; y += Math.max(120, box.clientHeight - 80)) {
+      box.scrollTop = y;
+      await new Promise((r) => setTimeout(r, 120));
+      if (window.__hvOpenChat(key) || window.__hvOpenChat('n:' + name)) return;
+      if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) break;
+    }
+    if (run === seeking) { box.scrollTop = back; choose('all'); }
+  };
+  const searching = () => { const f = D.searchField(); return !!(f && norm(f.value)); };
+  // Max's list stands in a column under its search: the row goes before the part of that column that holds the list
+  let tabRefused = null;
+  const tabPlace = () => {
+    const box = D.listBox(); if (!box || box === tabRefused) return null;
+    const r = box.getBoundingClientRect(); if (!r.width || !r.height) return null;
+    for (let x = box, i = 0; x.parentElement && x.parentElement !== document.body && i < 6; x = x.parentElement, i++) {
+      const up = getComputedStyle(x.parentElement);
+      if (up.display.endsWith('flex') && up.flexDirection.startsWith('column')) return { before: x, width: x.getBoundingClientRect().width, box, bottom: r.bottom };
+    }
+    return null;
+  };
+  // the list must have moved down by the row's height and ended where it did; else Max's page is built another way
+  const tabFits = (at) => {
+    if (!tabBar || !at) return;
+    const t = tabBar.getBoundingClientRect(); const r = at.box.getBoundingClientRect();
+    if (t.height > 20 && r.top >= t.bottom - 1 && r.bottom <= Math.max(at.bottom, innerHeight) + 2 && Math.abs(t.left - r.left) < 40) return;
+    tabRefused = at.box; tabBar.remove(); tabBar = null; tabSig = '';
+  };
+  let ownBox = null;
+  const dropOwn = () => { if (ownBox) { ownBox.remove(); ownBox = null; } return false; };
+  const drawOwn = (at) => {
+    const only = tabOn();
+    if (!only || !tabBar || !at || searching()) return dropOwn();
+    const rc = at.box.getBoundingClientRect(); if (!rc.width || !rc.height) return dropOwn();
+    const p = pal(); const cur = D.openKey(); const list = chatsOf(only.slice(2)).slice(0, 300);
+    const isOn = (c) => !!cur && (cur.key === c.key || (c.key.startsWith('n:') && cur.name === c.name));
+    const sig = JSON.stringify([only, Math.round(rc.left), Math.round(rc.top), Math.round(rc.width), Math.round(rc.height), dark(), meta.labels, list.map((c) => [c.key, c.unread, c.last, c.time, c.pic, c.m, isOn(c)])]);
+    if (ownBox && ownBox.isConnected && ownBox.dataset.sig === sig) return true;
+    const scroll = ownBox && !tabFresh ? ownBox.scrollTop : 0;
+    if (!ownBox) { ownBox = el('div'); ownBox.id = 'hv-lb-own'; document.body.append(ownBox); }
+    ownBox.dataset.sig = sig; ownBox.textContent = '';
+    ownBox.setAttribute('style', `position:fixed;z-index:40;box-sizing:border-box;left:${rc.left}px;top:${rc.top}px;width:${rc.width}px;height:${rc.height}px;overflow-y:auto;padding:6px 8px 0;background:${p.bg};color:${p.fg};font:14px/1.35 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif`);
+    list.forEach((c) => {
+      const on = isOn(c);
+      const row = el('div', `display:flex;align-items:center;gap:12px;min-height:68px;padding:8px 10px;box-sizing:border-box;border-radius:12px;cursor:pointer;background:${on ? p.hov : 'transparent'}`);
+      row.onmouseenter = () => { row.style.background = p.hov; }; row.onmouseleave = () => { if (!on) row.style.background = 'transparent'; };
+      press(row, () => { openFar(c.key, c.name); });
+      const av = el('div', `flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:700;color:#fff;background:#5b7fb0 center/cover no-repeat`, c.pic ? '' : c.name.split(/\s+/).map((w) => Array.from(w)[0] || '').slice(0, 2).join('').toUpperCase());
+      if (c.pic) av.style.backgroundImage = `url(${JSON.stringify(c.pic)})`;
+      const mid = el('div', 'flex:1;min-width:0;display:flex;flex-direction:column;gap:2px');
+      const top = el('div', 'display:flex;align-items:center;gap:8px');
+      top.append(el('span', 'flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', c.name), el('span', `flex:none;font-size:12px;color:${p.mut}`, c.time));
+      const bot = el('div', 'display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden');
+      bot.append(el('span', `flex:1;min-width:0;color:${p.mut};white-space:nowrap;overflow:hidden;text-overflow:ellipsis`, (c.mine ? 'Вы: ' : '') + c.last));
+      const tiny = tinyOn(p.bg);
+      c.m.labels.slice(0, 2).forEach((n) => bot.append(tiny(n, labelColor(n))));
+      if (c.m.remind) bot.append(tiny(remindShort(c.m.remind.at), c.m.remind.at <= Date.now() ? '#e53935' : '#1e88e5', c.m.remind.at <= Date.now(), 'bell'));
+      if (c.unread) bot.append(el('span', `flex:none;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:10px;background:${dark() ? '#4c9dff' : '#0068d9'};color:${dark() ? '#111b21' : '#fff'};font-weight:700;font-size:12px;line-height:20px;text-align:center`, String(c.unread)));
+      mid.append(top, bot);
+      if (c.m.note) { const nl = el('div', `font-size:13px;font-style:italic;color:${p.mut};white-space:nowrap;overflow:hidden;text-overflow:ellipsis`, noteLine(c.m.note)); nl.title = c.m.note; mid.append(nl); }
+      row.append(av, mid); ownBox.append(row);
+    });
+    if (!list.length) ownBox.append(el('div', `padding:48px 24px;text-align:center;color:${p.mut}`, 'Чатов с этим статусом нет'));
+    ownBox.scrollTop = scroll;
+    if (tabFresh && !calm() && ownBox.animate) ownBox.animate([{ opacity: 0.25, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE });
+    tabFresh = false;
+    return true;
+  };
+
   let queued = false;
-  const draw = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!D) return; try { drawStrip(); drawList(); } catch (e) { /* the page is changing */ } }); };
+  const draw = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!D) return; try { drawStrip(); const at = tabPlace(); drawTabs(at); tabFits(at); if (drawOwn(at)) { if (layer) { layer.textContent = ''; layer.dataset.sig = ''; } } else drawList(); } catch (e) { /* the page is changing */ } }); };
   // the page changes many times a second while messages load: our marks follow eight times a second at most
   let soonTimer = 0;
   const soon = () => { if (!soonTimer) soonTimer = setTimeout(() => { soonTimer = 0; draw(); }, 120); };
