@@ -5,7 +5,7 @@ body.only-bc .page > #broadcast { max-width: 70rem; }
 .bc { --bc-plate: color-mix(in srgb, var(--color-background) 94%, var(--color-text));
   --bc-plate-over: color-mix(in srgb, var(--color-background) 89%, var(--color-text));
   --bc-good: var(--color-success, #22b07d); --bc-bad: var(--color-error); --bc-warn: #e09f3e; --bc-acc: var(--color-primary); }
-.bc .card { border-radius: 1.125rem; margin-bottom: 1rem; }
+.bc .card { border-radius: 1.25rem; margin-bottom: 1rem; }
 .bc .bc-card, .bc .bc-top { padding: 1.25rem; }
 .bc-top > h2 { padding: 0 0 0.75rem; }
 body.only-bc .bc-top > h2 { display: none; }
@@ -43,7 +43,7 @@ body.only-bc .bc-state { display: inline-flex; }
 .bc-intro > span:last-child { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 .bc-intro b { font-size: 1rem; font-weight: 600; }
 .bc-intro small { color: var(--color-text-secondary); font-size: 0.875rem; line-height: 1.4; }
-.bc-link { font: inherit; font-weight: 600; color: var(--color-primary-text); background: none; border: 0; padding: 0; cursor: pointer; border-radius: 0.375rem; }
+.bc-link { font: inherit; font-weight: 600; color: var(--color-primary-text); background: none; border: 0; padding: 0; cursor: pointer; border-radius: 0.5rem; }
 .bc-link:hover { text-decoration: underline; }
 .bc-link:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--color-primary-tint); }
 .bc-link.danger { color: var(--color-error); }
@@ -51,7 +51,7 @@ body.only-bc .bc-state { display: inline-flex; }
 .bc-note { margin: 0 0 1rem; color: var(--color-text-secondary); font-size: 0.8125rem; line-height: 1.45; }
 .bc-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.625rem; }
 @media (max-width: 40rem) { .bc-tiles { grid-template-columns: 1fr 1fr; } }
-.bc-tile { background: var(--bc-plate); border-radius: 0.875rem; padding: 0.625rem 1rem 0.75rem; min-width: 0; }
+.bc-tile { background: var(--bc-plate); border-radius: 0.75rem; padding: 0.625rem 1rem 0.75rem; min-width: 0; }
 .bc-tile b { display: block; font-size: 1.375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bc-tile span { display: flex; align-items: center; gap: 0.375rem; margin-top: 0.25rem; font-size: 0.8125rem; color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bc-tile span::before { content: ''; flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--c); }
@@ -85,7 +85,7 @@ body.only-bc .bc-state { display: inline-flex; }
 .bc-h { display: flex; align-items: center; gap: 0.875rem; margin: 0 0 0.875rem; min-height: 2.25rem; font-size: 1rem; font-weight: 600; color: var(--color-text); }
 .bc-h > i { width: 1.875rem; height: 1.875rem; font-size: 0.875rem; }
 .bc-h > span { flex: 1; min-width: 0; }
-.bc-n { flex: none; height: 1.875rem; padding: 0 0.875rem; border-radius: 0.9375rem; display: inline-flex; align-items: center; font: inherit; font-size: 0.875rem;
+.bc-n { flex: none; height: 1.875rem; padding: 0 0.875rem; border-radius: 999px; display: inline-flex; align-items: center; font: inherit; font-size: 0.875rem;
   font-weight: 400; color: var(--color-text-secondary); background: var(--bc-plate); border: 0; white-space: nowrap; }
 button.bc-n { cursor: pointer; }
 button.bc-n:hover:not(:disabled) { background: var(--bc-plate-over); color: var(--color-text); }
@@ -103,7 +103,7 @@ button.bc-n:disabled { cursor: default; }
   color: var(--color-text-secondary); font-size: 0.8125rem; line-height: 1.5; }
 .bc-info > .ic { flex: none; margin-top: 0.0625rem; }
 .bc-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.bc-chip { display: inline-flex; align-items: center; gap: 0.375rem; height: 2.125rem; padding: 0 0.875rem; border-radius: 1.0625rem; border: 0; font: inherit;
+.bc-chip { display: inline-flex; align-items: center; gap: 0.375rem; height: 2.125rem; padding: 0 0.875rem; border-radius: 999px; border: 0; font: inherit;
   font-size: 0.875rem; color: var(--color-text); background: var(--bc-plate); cursor: pointer; white-space: nowrap; }
 .bc-chip:hover:not(:disabled) { background: var(--bc-plate-over); }
 .bc-chip.accent { color: var(--color-primary-text); background: var(--color-primary-tint); }
@@ -112,7 +112,7 @@ button.bc-n:disabled { cursor: default; }
 .bc-chip .icon { width: 1rem; height: 1rem; }
 
 /* the preview: «Так увидит …» and the message as a bubble */
-.bc-preview { margin-top: 0.875rem; padding: 1.125rem; border-radius: 0.875rem; background: var(--color-background-secondary); }
+.bc-preview { margin-top: 0.875rem; padding: 1.125rem; border-radius: 0.75rem; background: var(--color-background-secondary); }
 .bc-preview > small { display: block; color: var(--color-text-secondary); font-size: 0.8125rem; margin-bottom: 0.75rem; }
 .bc-preview .msg { display: block; width: fit-content; max-width: 85%; margin-left: auto; white-space: pre-wrap; word-break: break-word; padding: 0.625rem 0.875rem 0.5rem;
   border-radius: 1rem 1rem 0.25rem 1rem; background: var(--color-primary-fill); color: #fff; font-size: 0.9375rem; line-height: 1.45; }
@@ -137,7 +137,7 @@ button.bc-n:disabled { cursor: default; }
 .bc-att .rm .icon { width: 0.875rem; height: 0.875rem; }
 .bc-att .rm:disabled { display: none; }
 .bc-att .rm:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--color-primary-tint); }
-.bc-att .goes { margin-top: 0.5rem; max-width: 100%; height: 1.625rem; padding: 0 0.6875rem; border-radius: 0.8125rem; border: 0; font: inherit; font-size: 0.8125rem;
+.bc-att .goes { margin-top: 0.5rem; max-width: 100%; height: 1.625rem; padding: 0 0.6875rem; border-radius: 999px; border: 0; font: inherit; font-size: 0.8125rem;
   color: var(--color-text); background: var(--bc-plate); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bc-att .goes.some { color: var(--color-primary-text); background: var(--color-primary-tint); }
 .bc-att.bad .goes { color: var(--color-error); background: color-mix(in srgb, var(--color-error) 14%, transparent); }
@@ -145,7 +145,7 @@ button.bc-n:disabled { cursor: default; }
 .bc-att .goes:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--color-primary-tint); }
 .bc-att .bc-chips { position: absolute; z-index: 2; left: 0; top: calc(100% + 0.25rem); width: max-content; max-width: 16rem; padding: 0.5rem; margin: 0;
   border-radius: 0.75rem; background: var(--color-background); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25), 0 0 0 1px var(--color-borders); }
-.bc-zone { display: flex; align-items: center; gap: 1rem; padding: 1.25rem 1.25rem 1.25rem 1.5rem; border-radius: 0.875rem; border: 1.5px dashed var(--color-borders);
+.bc-zone { display: flex; align-items: center; gap: 1rem; padding: 1.25rem 1.25rem 1.25rem 1.5rem; border-radius: 0.75rem; border: 1.5px dashed var(--color-borders);
   transition: border-color var(--duration-state, 0.2s), background var(--duration-state, 0.2s); }
 .bc-zone:hover, .card.drop .bc-zone { border-color: var(--color-focus); background: color-mix(in srgb, var(--color-primary) 6%, transparent); }
 .bc-zone > span:nth-child(2) { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
@@ -161,7 +161,7 @@ button.bc-n:disabled { cursor: default; }
 .bc-photo-row small { flex: 1 1 14rem; white-space: pre-line; color: var(--color-text-secondary); font-size: 0.8125rem; }
 .card.drop { outline: 2px dashed var(--color-focus); outline-offset: -6px; }
 .bc-chips { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.3125rem; }
-.bc-chips .chip { min-width: 1.75rem; height: 1.625rem; padding: 0 0.5rem; border-radius: 0.8125rem; font: inherit; font-size: 0.75rem; font-weight: 500;
+.bc-chips .chip { min-width: 1.75rem; height: 1.625rem; padding: 0 0.5rem; border-radius: 999px; font: inherit; font-size: 0.75rem; font-weight: 500;
   border: 1px solid var(--color-borders); background: var(--color-background); color: var(--color-text-secondary); cursor: pointer;
   transition: background var(--duration-fast, 0.15s), color var(--duration-fast, 0.15s), border-color var(--duration-fast, 0.15s); }
 .bc-chips .chip:hover:not(:disabled) { border-color: var(--color-primary); color: var(--color-text); }
@@ -201,7 +201,7 @@ button.bc-n:disabled { cursor: default; }
 .bc-table td.t { text-align: right; padding-right: 0.5rem; }
 .bc-table tr[title] { cursor: help; }
 .bc-table tr:hover td { background: color-mix(in srgb, var(--color-text) 3%, transparent); }
-.bc-st { display: inline-flex; align-items: center; height: 1.75rem; padding: 0 0.75rem; border-radius: 0.875rem; white-space: nowrap;
+.bc-st { display: inline-flex; align-items: center; height: 1.75rem; padding: 0 0.75rem; border-radius: 999px; white-space: nowrap;
   --c: var(--color-primary-text); color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
 .bc-st.sent { --c: var(--color-success, #22b07d); }
 .bc-st.not_found { --c: #d08a2a; }
@@ -213,7 +213,7 @@ button.bc-n:disabled { cursor: default; }
 .bc-preview .msg.has-pics { padding: 0.25rem 0.25rem 0.5rem; max-width: 19rem; }
 .bc-preview .msg.has-pics .txt { padding: 0.375rem 0.5rem 0; }
 .bc-preview .msg.has-pics time { padding: 0 0.5rem; }
-.bc-preview .pics { display: grid; gap: 2px; border-radius: 0.8125rem 0.8125rem 0.25rem 0.25rem; overflow: hidden; }
+.bc-preview .pics { display: grid; gap: 2px; border-radius: 0.75rem 0.75rem 0.25rem 0.25rem; overflow: hidden; }
 .bc-preview .pics.n1 { grid-template-columns: 1fr; }
 .bc-preview .pics.n2, .bc-preview .pics.n4 { grid-template-columns: 1fr 1fr; }
 .bc-preview .pics.n3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
@@ -238,7 +238,7 @@ button.bc-n:disabled { cursor: default; }
 .bc-preview .pf { background: rgba(255, 255, 255, 0.12); color: #fff; }
 .bc-preview .pf img, .bc-preview .df img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .bc-preview .df .icon { width: 1.25rem; height: 1.25rem; }
-.bc-preview .df i { font-style: normal; font-size: 0.5625rem; font-weight: 700; }
+.bc-preview .df i { font-style: normal; font-size: 0.6875rem; font-weight: 700; }
 .bc-preview .pdoc small { color: inherit; opacity: 0.75; font-size: 0.75rem; }
 .bc-preview .msg .df { background: rgba(255, 255, 255, 0.2); }
 /* the page header as wide as the broadcast cards */

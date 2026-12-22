@@ -138,10 +138,10 @@
         net = { kind: 'wg', conf: area.value.trim() };
       }
       const input = k === 'proxy' ? field : area;
+      const label = save.dataset.label || (save.dataset.label = save.textContent);
       if (net && net.kind !== 'direct' && net.kind !== 'pool' && !save.dataset.force) {
         save.disabled = true;
         save.setAttribute('aria-busy', 'true');
-        const label = save.textContent;
         save.textContent = k === 'wg' ? 'Проверяю туннель…' : 'Проверяю прокси…';
         setHint(k === 'wg' ? 'Подключаюсь к серверу WireGuard и открываю через него web.max.ru…' : 'Открываю web.max.ru через прокси…');
         try {
@@ -166,6 +166,8 @@
         setHint(String(err), 'bad');
       } finally {
         save.disabled = false;
+        save.textContent = label; // «Проверяю…» is over, saved or not
+        delete save.dataset.force;
       }
     });
     return { el, focus: () => (el.querySelector('input[type=radio]:checked') || el.querySelector('input')).focus() };

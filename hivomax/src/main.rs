@@ -135,6 +135,15 @@ const MAX_ORIGINS: &[&str] = &["https://web.max.ru", "https://max.ru"];
 /// Entry / exit animations for the Max page (shared with the Android app).
 const MOTION_SCRIPT: &str = include_str!("../ui/motion.js");
 /// «/» templates in the message field (src/templates.js), the list put in at start.
+/// Nunito for our own elements in the page (src/font.js), made from the bytes: no request.
+static FONT_SCRIPT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    use base64::Engine;
+    include_str!("font.js").replace(
+        "__FONT__",
+        &base64::engine::general_purpose::STANDARD
+            .encode(include_bytes!("../ui/fonts/Nunito.woff2")),
+    )
+});
 const TEMPLATES_SCRIPT: &str = include_str!("templates.js");
 /// Метки, статусы и заметки: kept in each account page's own storage.
 /// Max page helpers (src/maxdom.js) that labels.js, templates.js, personal.js and repeat.js use.
@@ -537,7 +546,7 @@ fn restore_into(store: &mut Store, b: Backup) -> Result<(usize, usize), String> 
             updated += 1;
         } else {
             if store.accounts.len() >= MAX_ACCOUNTS {
-                break;
+                continue; // no room for a new one; the ones that are here still get their data
             }
             let id = if id_bytes(&a.id).is_some() {
                 a.id.clone()
@@ -566,7 +575,7 @@ fn restore_into(store: &mut Store, b: Backup) -> Result<(usize, usize), String> 
         }
     }
     if let Some(s) = b.settings {
-        store.settings = s;
+        store.settings = s.clamp();
     }
     if !b.templates.is_empty() {
         store.templates = b.templates.into_iter().take(TEMPLATES_MAX).collect();
@@ -864,6 +873,8 @@ struct Snapshot {
     pool: pool::View,
     version: String,
     build: u64,
+    /// The app's files are not being saved: why (empty = all is well).
+    save_problem: String,
 }
 
 const COLORS: &[&str] = &[
@@ -1056,7 +1067,7 @@ fn place_profile<R: Runtime>(_app: &AppHandle<R>, _id: &str) -> bool {
 
 fn load_store<R: Runtime>(app: &AppHandle<R>) -> Store {
     let path = store_path(app);
-    let mut store = match read_store(&path) {
+    let mut store = match read_json::<Store>(&path) {
         Ok(store) => store,
         Err(why) => {
             app_log(
@@ -1086,10 +1097,35 @@ fn load_store<R: Runtime>(app: &AppHandle<R>) -> Store {
     store
 }
 
-/// The saved state: the file, else its .bak (the save before). No file at all: a fresh start. A file
+/// Why the app's files are not being saved now (a full or write-protected disk, a file that could not
+/// be read at start); empty = all is well. The settings page and the rail tell the user.
+static SAVE_PROBLEM: Mutex<String> = Mutex::new(String::new());
+
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+pub(crate) fn save_problem(text: String) {
+    *SAVE_PROBLEM.lock().unwrap_or_else(|e| e.into_inner()) = text;
+}
+
+/// A module's file could not be read at start and is left as it is in this run.
+pub(crate) fn note_unreadable(path: &std::path::Path) {
+    save_problem(format!(
+        "Файл {} повреждён. Hivo Max его не перезаписывает, поэтому изменения после перезапуска пропадут.",
+        file_name(path)
+    ));
+}
+
+/// A JSON file of the app (accounts, broadcast, autoreply, repeat), else its .bak (the save before).
+/// No file at all: a fresh start. A file
 /// that cannot be read (held by another program, a disk error) is tried a few times; a broken one is
 /// kept as .bad. Err when neither the file nor the .bak gives a state: the caller must not save over it.
-fn read_store(path: &std::path::Path) -> Result<Store, String> {
+pub(crate) fn read_json<T: serde::de::DeserializeOwned + Default>(
+    path: &std::path::Path,
+) -> Result<T, String> {
     fn bytes(p: &std::path::Path) -> std::io::Result<Vec<u8>> {
         let mut tries = 0;
         loop {
@@ -1105,11 +1141,11 @@ fn read_store(path: &std::path::Path) -> Result<Store, String> {
     let bak = path.with_extension("json.bak");
     let why = match bytes(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && !bak.exists() => {
-            return Ok(Store::default());
+            return Ok(T::default());
         }
         Err(e) => e.to_string(),
-        Ok(data) => match serde_json::from_slice::<Store>(&data) {
-            Ok(store) => return Ok(store),
+        Ok(data) => match serde_json::from_slice::<T>(&data) {
+            Ok(v) => return Ok(v),
             Err(e) => {
                 let _ = std::fs::write(path.with_extension("json.bad"), &data);
                 e.to_string()
@@ -1118,8 +1154,39 @@ fn read_store(path: &std::path::Path) -> Result<Store, String> {
     };
     bytes(&bak)
         .map_err(|e| e.to_string())
-        .and_then(|data| serde_json::from_slice::<Store>(&data).map_err(|e| e.to_string()))
-        .map_err(|e| format!("{why}; .bak: {e}"))
+        .and_then(|data| serde_json::from_slice::<T>(&data).map_err(|e| e.to_string()))
+        .map_err(|e| {
+            note_unreadable(path);
+            format!("{why}; .bak: {e}")
+        })
+}
+
+/// Writes a JSON file of the app: to a temp file first, the previous one stays as `.json.bak`.
+pub(crate) fn save_json(path: &std::path::Path, data: &[u8]) {
+    if let Err(e) = write_json(path, data) {
+        eprintln!("hivomax: {} is not saved: {e}", path.display());
+        save_problem(format!(
+            "Не удалось сохранить {}: {e}. Проверьте место на диске.",
+            file_name(path)
+        ));
+        return;
+    }
+    let mut p = SAVE_PROBLEM.lock().unwrap_or_else(|e| e.into_inner());
+    if p.starts_with("Не удалось сохранить") {
+        p.clear();
+    }
+}
+
+fn write_json(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, data)?;
+    if path.exists() {
+        let _ = std::fs::copy(path, path.with_extension("json.bak"));
+    }
+    std::fs::rename(&tmp, path)
 }
 
 /// A line in `hivomax.log` in the app's data folder (the app has no console). Kept small.
@@ -1172,22 +1239,10 @@ fn save_store<R: Runtime>(app: &AppHandle<R>, store: &Store) {
         }
         return;
     }
-    let path = store_path(app);
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
     let Ok(data) = serde_json::to_vec_pretty(store) else {
         return;
     };
-    // Write to a temp file, keep the previous copy as .bak, then swap.
-    let tmp = path.with_extension("json.tmp");
-    if std::fs::write(&tmp, &data).is_err() {
-        return;
-    }
-    if path.exists() {
-        let _ = std::fs::copy(&path, path.with_extension("json.bak"));
-    }
-    let _ = std::fs::rename(&tmp, &path);
+    save_json(&store_path(app), &data);
 }
 
 fn new_id() -> String {
@@ -1753,6 +1808,7 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
         // Smooth transitions for what Max shows without one (ui/motion.js); top frame only.
         .initialization_script(MOTION_SCRIPT)
         // «/» templates in the message field (src/templates.js); top frame only.
+        .initialization_script(FONT_SCRIPT.as_str())
         .initialization_script(MAXDOM_SCRIPT)
         .initialization_script(PHOTOS_SCRIPT)
         .initialization_script(templates_script(app))
@@ -1823,16 +1879,7 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
         .on_document_title_changed({
             let id = id.to_string();
             move |webview: Webview<R>, title: String| {
-                if title.starts_with('\u{2063}') && beat_title(webview.app_handle(), &id, &title) {
-                    return;
-                }
-                if !broadcast::on_title(webview.app_handle(), &title)
-                    && !autoreply::on_title(webview.app_handle(), &title)
-                    && !repeat::on_title(webview.app_handle(), &title)
-                    && !inbox::on_title(webview.app_handle(), &id, &title)
-                    && !hotkey_title(webview.app_handle(), &title)
-                    && !meta_title(webview.app_handle(), &id, &title)
-                {
+                if !page_report(webview.app_handle(), &id, &title) {
                     on_title(webview.app_handle(), &id, &title)
                 }
             }
@@ -1885,6 +1932,19 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
     }
 }
 
+/// What our own scripts in an account page say through its title (or, when it is long, through
+/// `__hvSay`, guard.rs). True = it was ours, not a title. Every module has a tag of its own; the
+/// first one that knows the tag takes the report.
+fn page_report<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) -> bool {
+    (title.starts_with('\u{2063}') && beat_title(app, id, title))
+        || broadcast::on_title(app, title)
+        || autoreply::on_title(app, title)
+        || repeat::on_title(app, title)
+        || inbox::on_title(app, id, title)
+        || hotkey_title(app, title)
+        || meta_title(app, id, title)
+}
+
 /// Our microphone / camera handler and the «sound is playing» flag for an account page.
 #[cfg(windows)]
 fn hook_media<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, id: &str) {
@@ -1918,9 +1978,16 @@ fn hook_media<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, id: &str) {
                     });
                 }
             },
-            move |source, text| match text.strip_prefix("hivomax:photo:") {
-                Some(json) => photo_message(&a2, &id2, &source, json),
-                None => media_error(&a2, &id2, &source, &text),
+            move |source, text| {
+                if let Some(json) = text.strip_prefix("hivomax:photo:") {
+                    photo_message(&a2, &id2, &source, json);
+                } else if let Some(report) = text.strip_prefix("hivomax:say:") {
+                    if from_max(&source) {
+                        page_report(&a2, &id2, report);
+                    }
+                } else {
+                    media_error(&a2, &id2, &source, &text);
+                }
             },
         );
     });
@@ -2442,10 +2509,10 @@ fn memory_guard<R: Runtime>(app: &AppHandle<R>) {
 // ---------- page watchdog ----------
 
 /// Asks an account page for a sign of life: a page that shows something answers with a title report
-/// (`\u{2063}HVB:` and `navigator.onLine`), put back at once. A blank page, one still loading or one
+/// (`\u{2063}HVP:` and `navigator.onLine`), put back at once. A blank page, one still loading or one
 /// whose renderer hangs does not answer. Nothing here depends on Max's chat list (only visible chats
 /// are in the DOM).
-const PING_JS: &str = r#"(() => { try { const t = document.title; if (t.startsWith('\u2063')) return; const b = document.body; if (location.protocol !== 'https:' || document.readyState === 'loading' || !b) return; if (!((b.innerText || '').trim() || b.querySelector('svg,canvas,img,video'))) return; document.title = '\u2063HVB:' + (navigator.onLine ? 1 : 0); setTimeout(() => { if (document.title.startsWith('\u2063HVB:')) document.title = t; }, 30); } catch (_) {} })();"#;
+const PING_JS: &str = r#"(() => { try { const t = document.title; if (t.startsWith('\u2063')) return; const b = document.body; if (location.protocol !== 'https:' || document.readyState === 'loading' || !b) return; if (!((b.innerText || '').trim() || b.querySelector('svg,canvas,img,video'))) return; document.title = '\u2063HVP:' + (navigator.onLine ? 1 : 0); setTimeout(() => { if (document.title.startsWith('\u2063HVP:')) document.title = t; }, 30); } catch (_) {} })();"#;
 /// How often the page on screen / the other loaded pages are asked.
 const PING_VISIBLE: Duration = Duration::from_secs(10);
 const PING_HIDDEN: Duration = Duration::from_secs(30);
@@ -2470,7 +2537,7 @@ fn mark_loading<R: Runtime>(app: &AppHandle<R>, id: &str) {
 /// else to do with it).
 fn beat_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) -> bool {
     let online = title
-        .strip_prefix("\u{2063}HVB:")
+        .strip_prefix("\u{2063}HVP:")
         .map(|v| v.starts_with('1'));
     if let Some(l) = app.state::<State>().live.lk().get_mut(id) {
         if !l.asleep {
@@ -2693,13 +2760,18 @@ fn save_photo<R: Runtime>(webview: &Webview<R>, url: &Url) {
     });
 }
 
+/// A `chrome.webview.postMessage` that Max's own page sent.
+#[cfg(windows)]
+fn from_max(source: &str) -> bool {
+    Url::parse(source)
+        .ok()
+        .is_some_and(|u| MAX_ORIGINS.contains(&u.origin().ascii_serialization().as_str()))
+}
+
 /// A picture (or a piece of one) that photos.js hands over; written away from the UI thread.
 #[cfg(windows)]
 fn photo_message<R: Runtime>(app: &AppHandle<R>, id: &str, source: &str, json: &str) {
-    let from_max = Url::parse(source)
-        .ok()
-        .is_some_and(|u| MAX_ORIGINS.contains(&u.origin().ascii_serialization().as_str()));
-    if !from_max {
+    if !from_max(source) {
         return;
     }
     let step = app.state::<State>().photos.lk().on_message(id, json);
@@ -2925,6 +2997,10 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
         panel_repeat,
         panel_inbox,
         panel_all,
+        save_problem: SAVE_PROBLEM
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone(),
         inbox_unread,
         repeat: rp,
         broadcasting,
@@ -5275,7 +5351,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("state.json");
         // no file: a fresh start that may save
-        assert!(read_store(&path).is_ok_and(|s| s.accounts.is_empty()));
+        assert!(read_json::<Store>(&path).is_ok_and(|s| s.accounts.is_empty()));
         // broken file, good .bak: the .bak, and the broken file is kept as .bad
         std::fs::write(&path, b"{broken").unwrap();
         std::fs::write(
@@ -5283,14 +5359,51 @@ mod tests {
             br##"{"accounts":[{"id":"a","name":"A","color":"#000"}],"active":"a"}"##,
         )
         .unwrap();
-        assert_eq!(read_store(&path).unwrap().accounts.len(), 1);
+        assert_eq!(read_json::<Store>(&path).unwrap().accounts.len(), 1);
         assert_eq!(
             std::fs::read(path.with_extension("json.bad")).unwrap(),
             b"{broken"
         );
         // both broken: an error, so the caller starts with load_failed and saves nothing
         std::fs::write(path.with_extension("json.bak"), b"nope").unwrap();
-        assert!(read_store(&path).is_err());
+        assert!(read_json::<Store>(&path).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The watchdog once took the broadcast's tag («HVB:»), and every result of a sending was lost.
+    #[test]
+    fn every_module_has_a_tag_of_its_own() {
+        let tags = [
+            "\u{2063}HVP:",
+            broadcast::TITLE_TAG,
+            autoreply::TITLE_TAG,
+            repeat::TITLE_TAG,
+            inbox::TITLE_TAG,
+            "\u{2063}HVK:",
+            "\u{2063}HVM:",
+        ];
+        for (i, a) in tags.iter().enumerate() {
+            for b in &tags[i + 1..] {
+                assert!(!a.starts_with(b) && !b.starts_with(a), "{a} / {b}");
+            }
+        }
+        // and the page scripts write with those very tags
+        assert!(PING_JS.contains("HVP:") && !PING_JS.contains("HVB:"));
+        assert!(include_str!("broadcast.js").contains("HVB:"));
+        assert!(include_str!("autoreply.js").contains("HVA:"));
+        assert!(include_str!("repeat.js").contains("HVR:"));
+    }
+
+    #[test]
+    fn a_failed_write_is_told_and_a_good_one_clears_it() {
+        let dir = std::env::temp_dir().join(format!("hivo-save-{}", new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // the folder's place is taken by a file: nothing can be written there
+        std::fs::write(dir.join("busy"), b"x").unwrap();
+        save_json(&dir.join("busy").join("state.json"), b"{}");
+        assert!(SAVE_PROBLEM.lock().unwrap().contains("state.json"));
+        save_json(&dir.join("state.json"), b"{}");
+        assert!(SAVE_PROBLEM.lock().unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -167,7 +167,7 @@
     });
   }
   function reason(r) {
-    var why = { draft_present: "в поле чата черновик", no_composer: "нет поля ввода", insert_failed: "текст не вставился", send_failed: "Max не отправил", no_button: "нет кнопки отправки", logged_out: "аккаунт вышел из Max", interrupted: "чат закрыли во время отправки", timeout: "Max не ответил вовремя", no_search: "нет поиска по номеру", recipient_blocked: "собеседник ограничил сообщения" };
+    var why = { draft_present: "в поле чата черновик", no_composer: "нет поля ввода", insert_failed: "текст не вставился", send_failed: "Max не отправил", no_button: "нет кнопки отправки", logged_out: "аккаунт вышел из Max", interrupted: "чат закрыли во время отправки", timeout: "Max не ответил вовремя", unclear: "не видно, ушло ли сообщение, проверьте чат", no_chat: "чата нет в списке", not_opened: "чат не открылся", old: "переписка началась до включения автоповтора", no_search: "нет поиска по номеру", recipient_blocked: "собеседник ограничил сообщения" };
     return why[r.r] || r.note || r.r;
   }
   function botSend(chatId, text) {
@@ -270,8 +270,8 @@
     if (r.r === "replied") return finish(w, "replied");
     if (r.r === "changed") return finish(w, "own");
     if (r.r === "draft_present" || r.r === "interrupted") return; // попробуем в следующую проверку
-    log({ chatId: w.chatId, name: w.name, result: "error", reason: r.r === "limit" ? "Max ограничил отправку: " + (r.text || "") : reason(r), preview: w.preview });
-    if (r.r === "no_chat" || r.r === "limit") { st.done[w.chatId] = { ts: Date.now(), result: "error" }; save(); waiting = waiting.filter(function (x) { return x.chatId !== w.chatId; }); }
+    // Остальное — один раз: при «unclear» и «timeout» сообщение могло уйти, второго не будет (как в Windows).
+    finish(w, "error", { reason: r.r === "limit" ? "Max ограничил отправку: " + (r.text || "") : reason(r) + ". Ещё раз не отправится" });
   }
   var scanning = false;
   function scan(opts) {

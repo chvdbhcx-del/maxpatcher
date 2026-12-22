@@ -4,6 +4,9 @@
 (() => {
   let v = null;      // inbox::View
   let filter = 'all';
+  // the note and reminder icons, the same lines as in the chat strip (src/labels.js)
+  const IC_NOTE = '<svg class="in-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v10l-5 6H5z"/><path d="M14 20v-6h5"/><path d="M8.5 9h7"/></svg>';
+  const IC_BELL = '<svg class="in-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"/><path d="M12 9v4.5l2.8 1.8"/><path d="M4 5.5 6.5 3.5"/><path d="M20 5.5 17.5 3.5"/></svg>';
   const $ = (s) => document.querySelector(s);
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const STATUS = { new: ['Новый', '#1e88e5'], work: ['В работе', '#f57c00'], wait: ['Ждёт клиента', '#8e24aa'], done: ['Готово', '#22b07d'] };
@@ -61,9 +64,9 @@
         <span class="av" style="--c:${esc(a.color)}">${esc(ini(r.name))}</span>
         <span class="in-mid"><span class="in-top"><span class="nm">${esc(r.name)}</span><span class="rp-acc" style="--c:${esc(a.color)}">${esc(a.name)}</span></span>
         <span class="in-last${r.unread ? ' un' : ''}">${esc(r.last || '')}</span>
-        ${r.nt || (r.note && !r.nt) ? `<span class="in-note" title="Заметка">📝 ${esc(r.nt || 'Есть заметка')}</span>` : ''}
+        ${r.nt || (r.note && !r.nt) ? `<span class="in-note" title="Заметка">${IC_NOTE}${esc(r.nt || 'Есть заметка')}</span>` : ''}
         ${chips ? `<span class="in-chips">${chips}</span>` : ''}</span>
-        <span class="in-side"><small${r.unread ? ' class="un"' : ''}>${when(r.t)}</small>${r.rem ? `<small class="in-rem${r.rem <= Date.now() ? ' due' : ''}" title="Напоминание">⏰ ${esc(remindShort(r.rem))}</small>` : ''}${r.unread ? `<b class="in-cnt">${r.unread > 99 ? '99+' : r.unread}</b>` : ''}</span>
+        <span class="in-side"><small${r.unread ? ' class="un"' : ''}>${when(r.t)}</small>${r.rem ? `<small class="in-rem${r.rem <= Date.now() ? ' due' : ''}" title="Напоминание">${IC_BELL}${esc(remindShort(r.rem))}</small>` : ''}${r.unread ? `<b class="in-cnt">${r.unread > 99 ? '99+' : r.unread}</b>` : ''}</span>
       </button>`;
     }).join('');
     hvRowsIn($('#inList'));

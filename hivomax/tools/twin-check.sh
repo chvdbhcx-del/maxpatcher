@@ -6,11 +6,11 @@
 #   tools/twin-check.sh <whatsaihelper checkout> <maxpatcher checkout>
 # Allowed to differ: the brand colours (rail.css, hivo.css, autoreply.css, inbox.js status «Готово»,
 # Android COLORS), the demo pages, and settings.html (Max has no «Сортировка чатов»: it keeps only the
-# visible chats in the page).
+# visible chats in the page), motion.js (each knows its own messenger's elements).
 set -u
 WA=${1:?whatsaihelper checkout}; MAX=${2:?maxpatcher checkout}
 swap() { sed -e 's/web\.whatsapp\.com/web.max.ru/g' -e 's/Hivo WA/Hivo Max/g' -e 's/WhatsApp Web/Max/g' -e 's/WhatsApp/Max/g' -e 's/whatsapp/max/g' -e 's/hivowa/hivomax/g' "$1"; }
-ALLOWED=' logo.png demo.html demo.js settings.html rail.css hivo.css autoreply.css inbox.js sort.js settings.js@android '
+ALLOWED=' logo.png demo.html demo.js settings.html rail.css hivo.css autoreply.css inbox.js sort.js motion.js settings.js@android '
 bad=0
 check() { # dir in WA, dir in Max, tag
   for f in "$1"/*; do

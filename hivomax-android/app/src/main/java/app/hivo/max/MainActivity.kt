@@ -168,7 +168,10 @@ class MainActivity : Activity(), AccountBar.Listener {
                 @Suppress("DEPRECATION")
                 v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
                 @Suppress("DEPRECATION")
+                keyboardUp = insets.systemWindowInsetBottom > insets.stableInsetBottom
+                @Suppress("DEPRECATION")
                 gap(insets.stableInsetBottom)
+                syncDock()
             }
             if (Build.VERSION.SDK_INT >= 30) WindowInsets.CONSUMED else @Suppress("DEPRECATION") insets.consumeSystemWindowInsets()
         }
@@ -296,23 +299,42 @@ class MainActivity : Activity(), AccountBar.Listener {
     private fun syncDock() {
         if (!::dock.isInitialized) return
         val away = fullscreen != null || (keyboardUp && hub.store.settings.hideBarOnKeyboard) || (chatOpen && !hub.panelOpen)
+        if (dock.isHidden && !away) dockWin.refreshSoon()
         dock.hide(away)
         fade.animate().cancel()
         fade.animate().alpha(if (away) 0f else 1f).setDuration(if (away) 180 else 320).start()
     }
 
+    /** Is a chat open on the page now? The capsule gives its message box the place. */
+    private fun checkChat() {
+        if (isDestroyed) return
+        val w = hub.store.active?.let { hub.pages[it]?.web }
+        if (w != null && !hub.panelOpen && w.isVisible) {
+            w.evaluateJavascript(CHAT_OPEN_JS) { v ->
+                val open = v == "true"
+                if (open != chatOpen && !isDestroyed) { chatOpen = open; syncDock() }
+            }
+        } else if (chatOpen) { chatOpen = false; syncDock() }
+    }
+
     private val chatWatch = object : Runnable {
         override fun run() {
             if (isDestroyed) return
-            val w = hub.store.active?.let { hub.pages[it]?.web }
-            if (w != null && !hub.panelOpen && w.isVisible) {
-                w.evaluateJavascript(CHAT_OPEN_JS) { v ->
-                    val open = v == "true"
-                    if (open != chatOpen) { chatOpen = open; syncDock() }
-                }
-            } else if (chatOpen) { chatOpen = false; syncDock() }
-            root.postDelayed(this, 700)
+            checkChat()
+            root.postDelayed(this, 1000)
         }
+    }
+
+    private val chatCheck = Runnable { checkChat() }
+
+    /** A tap may open or close a chat: looked at right after it, not at the next tick of [chatWatch]. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        val used = super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
+            root.removeCallbacks(chatCheck)
+            for (ms in CHAT_CHECKS_MS) root.postDelayed(chatCheck, ms)
+        }
+        return used
     }
 
     override fun onResume() {
@@ -324,6 +346,7 @@ class MainActivity : Activity(), AccountBar.Listener {
 
     override fun onPause() {
         root.removeCallbacks(chatWatch)
+        root.removeCallbacks(chatCheck)
         dockWin.live(false)
         super.onPause()
     }
@@ -347,7 +370,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         }
     }
 
-    /** The menu of «Функции», the same four as on the sites: Входящие, Рассылка, Автоответы, Автоповтор. */
+    /** The menu of «Функции», as on the sites: Входящие, Все чаты, Рассылка, Автоответы, Автоповтор. */
     private fun featureItems(): List<FeatureMenu.Item> {
         val unread = hub.store.accounts.sumOf { it.unread }
         val ai = when (hub.ai.mark()) {
@@ -358,6 +381,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         val (rpOn, rpWaiting) = hub.repeat.summary()
         return listOf(
             FeatureMenu.Item("fam.inbox", "Входящие", if (unread > 0) "новых: $unread" else "новых нет", unread) { openSettings("in") },
+            FeatureMenu.Item("fam.chats", "Все чаты", "все аккаунты в одном списке", 0) { openSettings("all") },
             FeatureMenu.Item("fam.broadcast", "Рассылка", if (hub.broadcast.live) "идёт" else "одно сообщение в выбранные чаты", 0) { openSettings("bc") },
             FeatureMenu.Item("fam.autoreply", "Автоответы", ai, 0) { openSettings("ai") },
             FeatureMenu.Item("fam.repeat", "Автоповтор", when {
@@ -675,6 +699,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         const val CHAT_OPEN_JS = "(()=>{const h=innerHeight;for(const e of document.querySelectorAll('[contenteditable=\"true\"],textarea')){" +
             "const r=e.getBoundingClientRect();if(r.width>0&&r.height>0&&r.top>h*0.45&&r.bottom>h-220)return true}return false})()"
 
+        private val CHAT_CHECKS_MS = longArrayOf(60, 180, 360)
         private const val REQ_FILES = 1
         private const val REQ_INSTALLS = 2
     }

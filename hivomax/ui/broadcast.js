@@ -589,7 +589,11 @@
     if (bc.campaign.recipients.length && !(await hvDialog({ title: 'Начать новую рассылку?', text: 'Список очистится. Текст и аккаунты останутся, номера, которым уже писали, по-прежнему будут пропускаться.', ok: 'Начать заново' }))) return;
     invoke('bc_clear', { pendingOnly: false }).catch(fail);
   });
-  q('#bcDropPending').addEventListener('click', () => invoke('bc_clear', { pendingOnly: true }).catch(fail));
+  q('#bcDropPending').addEventListener('click', async () => {
+    const n = bc.campaign.recipients.filter((r) => r.status === 'pending').length;
+    if (n && !(await hvDialog({ title: 'Убрать из очереди всех, кому ещё не писали?', text: `Номеров: ${n}. Вернуть их можно, только загрузив базу снова.`, ok: 'Убрать', danger: true }))) return;
+    invoke('bc_clear', { pendingOnly: true }).catch(fail);
+  });
 
   listen('broadcast', (e) => { bc = e.payload; renderAll(); });
   // account names / list changed

@@ -44,9 +44,10 @@ box.addEventListener('paste', (e) => {
 q('[aria-label=Отправить]').onclick = () => { const n = list.children.length; const fmt = (sel) => { let t = ''; const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.parentElement.closest(sel)) t += n.data; return t.replace(/\\s+/g, ''); }; window.SENT = { text: box.textContent.replace(/\u00a0/g, ' '), bold: fmt('strong, b'), italic: fmt('em, i'), strike: fmt('s, strike'), files: [...list.children].map((x) => x.firstChild.textContent) }; box.textContent = ''; list.innerHTML = ''; };
 </script>`;
 const b64 = (buf) => Buffer.from(buf).toString('base64');
-async function run(page, { files = [], fail = false, strict = false, text = 'Привет, это тест', marks, rich = true, keys = true }) {
+async function run(page, { openChat = false, files = [], fail = false, strict = false, text = 'Привет, это тест', marks, rich = true, keys = true }) {
   if (strict) await page.addInitScript(GUARD);
   await page.goto('about:blank'); await page.setContent(FAKE); await page.evaluate(([f, r, k]) => { window.FAIL = f; window.RICH = r; window.KEYS = k; }, [fail, rich, keys]);
+  if (openChat) { await page.route('https://web.max.ru/**', (r) => r.fulfill({ contentType: 'text/html', body: OPEN(openChat === 'keeps') })); await page.goto('https://web.max.ru/chat/7'); }
   const nonce = Math.random().toString(16).slice(2);
   const CH = 512 * 1024; const meta = [];
   for (const [i, f] of files.entries()) {
@@ -66,9 +67,15 @@ async function run(page, { files = [], fail = false, strict = false, text = 'П�
   return { result: 'no answer' };
 }
 const browser = await chromium.launch();
+// the person's chat is open already: the search opens the same address. The page leaves a chat on Escape
+// (or, `keep`, does not: then nothing may be sent without a sign that the search opened the chat).
+const OPEN = (keep) => FAKE.replace("location.hash = 'chat'; q('#chat').hidden = false;", "history.pushState({}, '', '/chat/7'); q('#chat').hidden = false;")
+  .replace('<div id=chat hidden>', '<div id=chat>').replace("const q = (s)", `addEventListener('keydown', (e) => { if (e.key === 'Escape' && !${keep}) { q('#chat').hidden = true; history.pushState({}, '', '/'); } });\nconst q = (s)`);
 const big = Buffer.alloc(1_300_000, 7);
 const FMT = { text: '😀 Привет, Анна! Курсив и старое a b c', marks: [{ offset: 11, length: 4, kind: 'b' }, { offset: 17, length: 6, kind: 'i' }, { offset: 26, length: 6, kind: 's' }, { offset: 33, length: 5, kind: 'b' }, { offset: 35, length: 1, kind: 'i' }] };
 const cases = [
+  ['чат этого человека уже открыт: сообщение уходит', { openChat: 'leaves' }, (r) => r.result.r === 'ok' && r.sent.text === 'Привет, это тест'],
+  ['…а страница не отпускает чат: ничего не уходит наугад', { openChat: 'keeps' }, (r) => r.result.r === 'chat_not_opened' && !r.sent],
   ['только текст', {}, (r) => r.result.r === 'ok' && r.sent.text === 'Привет, это тест' && !r.sent.files.length],
   ['текст + фото + документ', { files: [{ name: 'фото.jpg', type: 'image/jpeg', data: Buffer.from('jpegdata') }, { name: 'прайс.pdf', type: 'application/pdf', data: big }] },
     (r) => r.result.r === 'ok' && r.sent.files.length === 2 && r.sent.files[1] === 'прайс.pdf ' + big.length],

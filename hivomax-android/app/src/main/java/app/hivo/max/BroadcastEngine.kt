@@ -80,8 +80,10 @@ class BroadcastEngine(private val hub: Hub) {
         try {
             out.write(book.toJson().toString().toByteArray())
             file.finishWrite(out)
+            Saves.ok(file.baseFile.name)
         } catch (_: Exception) {
             file.failWrite(out)
+            Saves.failed(file.baseFile.name)
         }
     }
 

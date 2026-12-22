@@ -70,7 +70,7 @@ class AiBar(context: Context, private val onAction: (AiEngine.Bar) -> Unit) : Li
         }
         addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         button.textSize = 14f
-        button.setTextColor(context.getColor(R.color.accent))
+        button.setTextColor(context.getColor(R.color.accent_text))
         button.typeface = ResourcesCompat.getFont(context, R.font.nunito_semibold)
         button.gravity = Gravity.CENTER
         button.setPadding((10 * dp).toInt(), 0, (10 * dp).toInt(), 0)

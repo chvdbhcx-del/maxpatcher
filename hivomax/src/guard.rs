@@ -37,6 +37,14 @@ const SCRIPT: &str = r#"(() => {
   const lock = (obj, key, value) => {
     try { Object.defineProperty(obj, key, { value, writable: false, configurable: false }); } catch (_) {}
   };
+  // A report of our own scripts that does not fit into the page title (the browser cuts it at
+  // 4096 characters): it goes to the app as a message. False = put it into the title.
+  const wv = window.chrome && window.chrome.webview;
+  const tell = wv && wv.postMessage ? wv.postMessage.bind(wv) : null;
+  lock(window, '__hvSay', (text) => {
+    if (!tell || String(text).length < 3500) return false;
+    try { tell('hivomax:say:' + text); return true; } catch (_) { return false; }
+  });
   // Microphone / camera as the account allows them (media.rs). Max asks the browser through
   // navigator.permissions before a call or a voice message and shows «Разрешите доступ к
   // микрофону в настройках браузера» unless it is «granted»: report the account's choice.

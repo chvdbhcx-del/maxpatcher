@@ -6,7 +6,7 @@ plugins {
 // The version lives here; the build number is HIVOMAX_BUILD (the CI run, 0 for a hand build).
 // The in-app updater compares both with the hivomax-v<version>-build.<n> releases (one for both apps: the
 // version must equal hivomax/Cargo.toml, hivomax.yml checks it).
-val appVersion = "0.3.6"
+val appVersion = "0.3.7"
 val buildNumber = (System.getenv("HIVOMAX_BUILD") ?: "0").toInt()
 require(buildNumber in 0..999) { "HIVOMAX_BUILD must be 0..999" }
 val (vMajor, vMinor, vPatch) = appVersion.split(".").map { it.toInt() }
@@ -85,6 +85,8 @@ kotlin {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
+    // the three buttons of the capsule (Dock) as separate ones for TalkBack
+    implementation("androidx.customview:customview:1.1.0")
     implementation("androidx.webkit:webkit:1.18.0")
     // Ed25519 + BLAKE2b for the minisign signature of updates (R8 keeps only what is used)
     implementation("org.bouncycastle:bcprov-jdk18on:1.82")
@@ -104,7 +106,7 @@ val hivoUi = tasks.register<Copy>("hivoUi") {
         into("ui")
     }
     from(rootProject.file("../hivomax/src")) {
-        include("autoreply.js", "broadcast.js", "repeat.js", "maxdom.js", "photos.js", "templates.js", "labels.js", "personal.js")
+        include("font.js", "autoreply.js", "broadcast.js", "repeat.js", "maxdom.js", "photos.js", "templates.js", "labels.js", "personal.js")
         into("inject")
     }
 }

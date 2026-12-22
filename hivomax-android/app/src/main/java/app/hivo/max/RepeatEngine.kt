@@ -66,8 +66,10 @@ class RepeatEngine(private val hub: Hub) {
         try {
             out.write(book.toJson().toString(1).toByteArray())
             file.finishWrite(out)
+            Saves.ok(file.baseFile.name)
         } catch (_: Exception) {
             file.failWrite(out)
+            Saves.failed(file.baseFile.name)
         }
     }
 
@@ -425,6 +427,10 @@ class RepeatEngine(private val hub: Hub) {
                 "changed" -> {
                     settle()
                     book.log(nowSecs(), id, name, "", "own", "В чате уже больше одного вашего сообщения — повтор отменён.")
+                }
+                "old" -> {
+                    settle()
+                    book.log(nowSecs(), id, name, "", "own", "Переписка началась до включения автоповтора — повтор отменён.")
                 }
                 // the chat was busy or the user is typing: try again at the next scan
                 "draft_present", "interrupted" -> {}

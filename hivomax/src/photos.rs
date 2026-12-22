@@ -92,8 +92,9 @@ impl Photos {
                     return Step::Write(id, None);
                 }
                 // a page that was reloaded half-way leaves its pieces behind
-                if self.pending.len() >= MAX_PENDING {
-                    self.pending.clear();
+                // (only this account's: another one may be exporting right now)
+                if self.pending.keys().filter(|(a, _)| a == account).count() >= MAX_PENDING {
+                    self.pending.retain(|(a, _), _| a != account);
                 }
                 self.pending.insert(
                     (account.into(), id),

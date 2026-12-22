@@ -93,8 +93,8 @@ class FeatureMenu(private val activity: Activity) {
             c.requestLayout()
             c.pivotX = (bx - left).coerceIn(0f, w.toFloat())
             c.pivotY = c.measuredHeight.toFloat().takeIf { it > 0 } ?: (220 * dp)
-            c.scaleX = 0.6f; c.scaleY = 0.6f; c.alpha = 0f; c.translationY = 14 * dp
-            c.animate().scaleX(1f).scaleY(1f).alpha(1f).translationY(0f).setDuration(340).setInterpolator(Glass.EASE_BOUNCE).start()
+            c.scaleX = 0.9f; c.scaleY = 0.9f; c.alpha = 0f; c.translationY = 14 * dp
+            c.animate().scaleX(1f).scaleY(1f).alpha(1f).translationY(0f).setDuration(200).setInterpolator(Glass.EASE_PILL).start()
             stagger(c)
         }
     }
@@ -104,7 +104,7 @@ class FeatureMenu(private val activity: Activity) {
         if (closing || c == null) return
         closing = true
         c.animate().cancel()
-        c.animate().scaleX(0.85f).scaleY(0.85f).alpha(0f).translationY(8 * dp).setDuration(160).setInterpolator(Sheet.EASE_STANDARD)
+        c.animate().scaleX(0.85f).scaleY(0.85f).alpha(0f).translationY(8 * dp).setDuration(150).setInterpolator(Sheet.EASE_STANDARD)
             .withEndAction {
                 if (dialog.isShowing) try { dialog.dismiss() } catch (_: Exception) {}
                 after?.invoke()
@@ -120,9 +120,9 @@ class FeatureMenu(private val activity: Activity) {
 
         /**
          * Frosted glass from a picture of what lies under it: shrunk 10 times, three passes of a box blur of 4, more colour
-         * (saturate 1.8), rounded 26dp; then the tint of the page colour, the sheen and the rim ([Glass] at 62%).
+         * (saturate 1.8), rounded 24dp; then the tint of the page colour, the sheen and the rim ([Glass] at 62%).
          */
-        fun frosted(context: Context, under: android.graphics.Bitmap, radiusDp: Float = 26f): android.graphics.drawable.Drawable {
+        fun frosted(context: Context, under: android.graphics.Bitmap, radiusDp: Float = 24f): android.graphics.drawable.Drawable {
             val dp = context.resources.displayMetrics.density
             val sw = maxOf(1, under.width / GLASS_SCALE)
             val sh = maxOf(1, under.height / GLASS_SCALE)
@@ -186,7 +186,7 @@ class FeatureMenu(private val activity: Activity) {
                 val v = c.getChildAt(i)
                 v.alpha = 0f
                 v.translationY = 10 * dp
-                v.animate().alpha(1f).translationY(0f).setStartDelay(60L + 35L * i).setDuration(260).setInterpolator(Sheet.EASE_SLIDE).start()
+                v.animate().alpha(1f).translationY(0f).setStartDelay(20L + 25L * i).setDuration(200).setInterpolator(Sheet.EASE_SLIDE).start()
             }
         }
 
@@ -198,10 +198,11 @@ class FeatureMenu(private val activity: Activity) {
             val fg = context.getColor(R.color.fg)
             val fg2 = context.getColor(R.color.fg2)
             val accent = context.getColor(R.color.accent)
+            val accentFill = context.getColor(R.color.accent_fill)
             val font = ResourcesCompat.getFont(context, R.font.nunito_semibold)
             val c = LinearLayout(context)
             c.orientation = LinearLayout.VERTICAL
-            c.background = Glass(context, 26 * dp, if (night) 0.94f else 0.93f)
+            c.background = Glass(context, 24 * dp, if (night) 0.94f else 0.93f)
             c.elevation = 0f
             c.setPadding((6 * dp).toInt(), (6 * dp).toInt(), (6 * dp).toInt(), (6 * dp).toInt())
             c.isClickable = true
@@ -223,7 +224,7 @@ class FeatureMenu(private val activity: Activity) {
                     LinearLayout.LayoutParams((26 * dp).toInt(), (26 * dp).toInt()).apply { marginEnd = (16 * dp).toInt() })
                 val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 texts.addView(TextView(context).apply {
-                    text = it.title; textSize = 16.5f; setTextColor(fg); typeface = font; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                    text = it.title; textSize = 16f; setTextColor(fg); typeface = font; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                 })
                 texts.addView(TextView(context).apply {
                     text = it.sub; textSize = 13f; setTextColor(fg2); typeface = font; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
@@ -238,7 +239,7 @@ class FeatureMenu(private val activity: Activity) {
                     includeFontPadding = false
                     minWidth = (22 * dp).toInt()
                     setPadding((7 * dp).toInt(), 0, (7 * dp).toInt(), 0)
-                    background = GradientDrawable().apply { cornerRadius = 11 * dp; setColor(accent) }
+                    background = GradientDrawable().apply { cornerRadius = 11 * dp; setColor(accentFill) }
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (22 * dp).toInt()).apply { marginStart = (10 * dp).toInt() })
                 c.addView(row)
             }

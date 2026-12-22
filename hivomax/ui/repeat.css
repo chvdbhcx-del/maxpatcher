@@ -43,7 +43,7 @@ body.only-ai #tpl, body.only-bc #tpl, body.only-ai #sort, body.only-bc #sort, bo
 .sort-row { display: flex; align-items: center; gap: 0.25rem; padding-right: 1rem; }
 .sort-n { flex: none; width: 2.75rem; text-align: right; font-size: 0.8125rem; font-weight: 600; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 .sort-row .sort-sw { flex: 1; min-width: 0; padding-left: 0.75rem; }
-.sort-row .ai-pp { font-size: 0.625rem; color: var(--color-text-secondary); }
+.sort-row .ai-pp { font-size: 0.6875rem; color: var(--color-text-secondary); }
 .sort-row .ai-pp:disabled { opacity: .3; cursor: default; }
 #sortRules.off { opacity: .5; }
 

@@ -1,6 +1,6 @@
 /* Hivo Max для iPhone: оболочка с аккаунтами (полоса сверху, фреймы Max, панель «Авто-повтор»). */
-:root{--tabs:calc(62px + env(safe-area-inset-bottom));--acc:#007aff;--acc2:#0062cc;--warn:#b26b00;--bad:#d9534f;--bg:#f0f2f5;--card:#fff;--t1:#111b21;--t2:#667781;--line:#e9edef;--strip:#fff;--honey:#e0861a}
-@media (prefers-color-scheme:dark){:root{--acc2:#4da3ff;--warn:#f0b232;--bg:#0b141a;--card:#111b21;--t1:#e9edef;--t2:#8696a0;--line:#222d34;--strip:#111b21;--honey:#f2a73b}}
+:root{--tabs:calc(62px + env(safe-area-inset-bottom));--acc:#007aff;--acc2:#0062cc;--accf:#0068d9;--warn:#b26b00;--bad:#c9342f;--badf:#c9342f;--ease:cubic-bezier(.22,1,.36,1);--bg:#f0f2f5;--card:#fff;--t1:#111b21;--t2:#667781;--line:#e9edef;--strip:#fff;--honey:#e0861a}
+@media (prefers-color-scheme:dark){:root{--acc2:#4da3ff;--warn:#f0b232;--bad:#f2766f;--bg:#0b141a;--card:#111b21;--t1:#e9edef;--t2:#8696a0;--line:#222d34;--strip:#111b21;--honey:#f2a73b}}
 /* Hivo family: Nunito, as in every Hivo app */
 @font-face{font-family:"Nunito";src:url("fonts/Nunito.woff2") format("woff2");font-weight:200 1000;font-display:swap}
 *{box-sizing:border-box}
@@ -10,9 +10,10 @@ svg{display:block}
 
 /* ---------- полоса аккаунтов ---------- */
 #strip{position:fixed;left:0;right:0;top:0;z-index:20;height:calc(76px + env(safe-area-inset-top));padding:calc(env(safe-area-inset-top) + 6px) 6px 0;background:var(--strip);border-bottom:1px solid var(--line);display:flex;gap:2px;-webkit-user-select:none;user-select:none}
-#strip .accs{flex:1;min-width:0;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+/* 6px of air above: a scroller cuts what sticks out of it, and the counters do */
+#strip .accs{flex:1;min-width:0;display:flex;gap:2px;overflow-x:auto;margin-top:-6px;padding-top:6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 #strip .accs::-webkit-scrollbar{display:none}
-.tile{flex:none;width:62px;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--t2);font-size:10.5px;-webkit-touch-callout:none}
+.tile{flex:none;width:62px;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--t2);font-size:11px;-webkit-touch-callout:none}
 .tile .a{position:relative;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:16px}
 .tile.on .a{box-shadow:0 0 0 2px var(--strip),0 0 0 4px var(--honey)} /* Hivo family: honey ring on the current account */
 .tile.on{color:var(--t1);font-weight:600}
@@ -20,7 +21,7 @@ svg{display:block}
 .tile.sleep .a{opacity:.55}
 .tile .z{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border-radius:50%;background:var(--strip);color:var(--t2);display:flex;align-items:center;justify-content:center}
 .tile .z svg{width:12px;height:12px;fill:currentColor}
-.badge{position:absolute;top:-4px;right:-6px;background:var(--acc);color:#fff;border-radius:999px;font:700 11px/18px "Nunito",-apple-system,system-ui,sans-serif;padding:0 5px;min-width:18px;text-align:center;box-shadow:0 0 0 2px var(--strip)}
+.badge{position:absolute;top:-4px;right:-6px;background:var(--accf);color:#fff;border-radius:999px;font:700 11px/18px "Nunito",-apple-system,system-ui,sans-serif;padding:0 5px;min-width:18px;text-align:center;box-shadow:0 0 0 2px var(--strip)}
 .tile .ico{width:46px;height:46px;border-radius:50%;background:var(--bg);color:var(--acc2);display:flex;align-items:center;justify-content:center;position:relative}
 .tile .ico svg{width:24px;height:24px}
 .tile .ico.off{color:var(--t2)}
@@ -36,7 +37,7 @@ body.chat-open #pages{bottom:0}
 
 /* ---------- первый запуск ---------- */
 #home{position:fixed;inset:0;bottom:var(--tabs);top:calc(76px + env(safe-area-inset-top));overflow:auto;padding:30px 22px calc(30px + env(safe-area-inset-bottom));text-align:center}
-#home .logo{width:88px;height:88px;border-radius:24px;margin:10px auto 16px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center}
+#home .logo{width:88px;height:88px;border-radius:24px;margin:10px auto 16px;background:var(--accf);color:#fff;display:flex;align-items:center;justify-content:center}
 #home .logo svg{width:52px;height:52px}
 #home .logo:has(img){background:none}
 #home .logo img{width:100%;height:100%;display:block}
@@ -45,7 +46,7 @@ body.chat-open #pages{bottom:0}
 .feat{background:var(--card);border-radius:16px;padding:14px 16px;margin:10px 0;text-align:left;display:flex;gap:14px;align-items:flex-start}
 .feat svg{flex:none;width:26px;height:26px;color:var(--acc2)}
 .feat b{display:block;font-size:16px}.feat span{color:var(--t2);font-size:14px}
-.btn{display:block;width:100%;border:0;border-radius:12px;background:var(--acc);color:#fff;font-weight:600;font-size:17px;padding:14px;margin-top:18px}
+.btn{display:block;width:100%;border:0;border-radius:12px;background:var(--accf);color:#fff;font-weight:600;font-size:17px;padding:14px;margin-top:18px}
 .btn.ghost{background:none;color:var(--t2);font-weight:400;margin-top:6px}
 .btn.danger{background:none;color:var(--bad)}
 
@@ -60,17 +61,17 @@ body.chat-open #pages{bottom:0}
 .x{border:0;background:none;color:var(--t2);font-size:22px;width:40px;height:40px}
 .seg{display:flex;padding:2px 16px 12px;background:var(--card)}
 .seg button{flex:1;border:0;background:var(--line);color:var(--t2);font-weight:600;font-size:14px;padding:7px}
-.seg button:first-child{border-radius:9px 0 0 9px}.seg button:last-child{border-radius:0 9px 9px 0}
+.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
 .seg button.on{background:var(--card);color:var(--t1);box-shadow:inset 0 0 0 2px var(--line)}
 .sh-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .card{background:var(--card);border-radius:16px;margin:12px 14px;padding:2px 16px}
 .sec{font-size:13px;color:var(--t2);text-transform:uppercase;letter-spacing:.3px;margin:18px 30px 6px}
 .row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:0}
-.row>div{flex:1;min-width:0}.row b{font-weight:400;font-size:16px;display:block}.row small{color:var(--t2);font-size:13px}
+.row>div{flex:1;min-width:0}.row>.stepper{flex:none}.row b{font-weight:400;font-size:16px;display:block}.row small{color:var(--t2);font-size:13px}
 .row .av{width:36px;height:36px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:13px}
 .row .on-dot{color:var(--acc)}
-.note,.hint,.empty{color:var(--t2);font-size:13.5px;margin:10px 0}
+.note,.hint,.empty{color:var(--t2);font-size:14px;margin:10px 0}
 .hint{margin:12px 18px 0}.empty{text-align:center;margin:40px 20px}
 select,input[type=number]{border:0;background:none;color:var(--t2);font-size:16px;text-align:right;max-width:170px;font-family:inherit}
 input[type=number]{width:70px}
@@ -81,12 +82,12 @@ textarea,input[type=text]{width:100%;border:1px solid var(--line);border-radius:
 .sw:checked{background:var(--acc)}.sw:checked:after{left:22px}
 .item{padding:12px 0;border-bottom:1px solid var(--line)}.item:last-child{border-bottom:0}
 .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.top b{font-weight:600;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.top span{font-weight:700;font-size:13.5px;white-space:nowrap}.top .due{color:var(--acc2)}.top .soon{color:var(--warn)}.top .time{color:var(--t2);font-weight:400}
-.who{color:var(--t2);font-size:12.5px}.who i{font-style:normal}
+.top span{font-weight:700;font-size:14px;white-space:nowrap}.top .due{color:var(--acc2)}.top .soon{color:var(--warn)}.top .time{color:var(--t2);font-weight:400}
+.who{color:var(--t2);font-size:13px}.who i{font-style:normal}
 .prev{color:var(--t2);font-size:14px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acts{display:flex;gap:18px;margin-top:7px}
-.acts button{border:0;background:none;padding:0;color:var(--acc2);font-weight:600;font-size:14.5px}.acts button.mute{color:var(--t2)}
-.res{font-size:13.5px;margin-top:2px}.res.ok{color:var(--acc2)}.res.bad{color:var(--bad)}.res.hand,.res.mute{color:var(--t2)}
+.acts button{border:0;background:none;padding:0;color:var(--acc2);font-weight:600;font-size:15px}.acts button.mute{color:var(--t2)}
+.res{font-size:14px;margin-top:2px}.res.ok{color:var(--acc2)}.res.bad{color:var(--bad)}.res.hand,.res.mute{color:var(--t2)}
 .colors{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 14px}
 .colors button{width:36px;height:36px;border-radius:50%;border:0}
 .colors button.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--t1)}
@@ -114,7 +115,7 @@ body.chat-open .sheet:not([hidden]) ~ #tabs{display:flex}
 #tabs .ti svg{width:27px;height:27px}
 #tabs .badge{top:-3px;right:-10px;box-shadow:0 0 0 2px var(--strip)}
 #tabs .dot{position:absolute;top:0;right:-3px;width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2px var(--strip)}
-.badge.warn,.dot.warn{background:var(--bad)!important}
+.badge.warn,.dot.warn{background:var(--badf)!important}
 
 /* ---------- модули: общие мелочи ---------- */
 .card.pad{padding:8px 16px 12px}
@@ -125,29 +126,30 @@ input[type=time]{border:0;background:none;color:var(--acc2);font:16px inherit;fo
 .pill{border:0;border-radius:16px;background:var(--bg);color:var(--acc2);font-weight:600;font-size:14px;padding:7px 12px;flex:none}
 .pill:disabled{opacity:.5}.pill.mute{color:var(--t2)}
 .bad-t{color:var(--bad)!important}.ok-t{color:var(--acc2)!important}
-.row .ic{width:30px;height:30px;border-radius:8px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.row .ic{width:30px;height:30px;border-radius:8px;background:var(--accf);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
 .row .ic svg{width:19px;height:19px}
 .row>textarea{margin:0 0 10px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:4px 14px 8px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .chip{flex:none;border:0;border-radius:16px;background:var(--card);color:var(--t1);font-size:14px;padding:6px 11px;display:flex;align-items:center;gap:6px}
-.chip i{width:8px;height:8px;border-radius:50%;background:var(--c)}.chip span{color:var(--t2);font-size:12.5px}
-.chip.on{background:var(--acc);color:#fff}.chip.on span{color:#e6fff7}
-.tag{display:inline-block;font-size:11.5px;line-height:18px;padding:0 7px;border-radius:999px;margin:4px 4px 0 0;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
-.tag.solid{color:#fff;background:var(--c)}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--c)}.chip span{color:var(--t2);font-size:13px}
+.chip.on{background:var(--accf);color:#fff}.chip.on span{color:#e6fff7}
+.tag{display:inline-block;font-size:12px;line-height:18px;padding:0 7px;border-radius:999px;margin:4px 4px 0 0;color:color-mix(in srgb,var(--c) 50%,var(--t1));background:color-mix(in srgb,var(--c) 14%,transparent)}
+.tag.solid{color:#fff;background:color-mix(in srgb,var(--c) 74%,#000)}
 .in-row{display:flex;gap:12px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:10px 0;border-bottom:1px solid var(--line)}
 .in-row:last-child{border-bottom:0}
 .in-row .av{width:44px;height:44px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;background:#8696a0}
 .in-mid{flex:1;min-width:0}.in-top{display:flex;gap:8px;align-items:baseline;justify-content:space-between}
 .in-top b{font-weight:600;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.in-top small{color:var(--t2);font-size:12.5px;flex:none}.in-top small.un{color:var(--acc2);font-weight:600}
+.in-top small{color:var(--t2);font-size:13px;flex:none}.in-top small.un{color:var(--acc2);font-weight:600}
 .in-last{color:var(--t2);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;justify-content:space-between;gap:8px}
-.in-last .cnt{flex:none;background:var(--acc);color:#fff;border-radius:999px;font-size:12px;font-weight:700;padding:0 6px;line-height:19px}
+.in-last .cnt{flex:none;background:var(--accf);color:#fff;border-radius:999px;font-size:12px;font-weight:700;padding:0 6px;line-height:19px}
 .in-note{display:block;color:var(--t2);font-size:13px;font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.in-top .in-rem{margin-left:auto;margin-right:6px;font-weight:600;white-space:nowrap}.in-top .in-rem.due{color:#e53935}
+.in-ic{width:14px;height:14px;margin-right:4px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.in-top .in-rem{margin-left:auto;margin-right:6px;font-weight:600;white-space:nowrap}.in-top .in-rem.due{color:var(--badf)}
 .stat{display:flex;gap:8px;margin:12px 14px 0}
 .stat div{flex:1;background:var(--card);border-radius:12px;padding:10px 12px}
-.stat b{display:block;font-size:22px;font-weight:700}.stat small{color:var(--t2);font-size:12.5px}
-.phase{font-size:14.5px;margin:10px 0}
+.stat b{display:block;font-size:22px;font-weight:700}.stat small{color:var(--t2);font-size:13px}
+.phase{font-size:15px;margin:10px 0}
 
 /* ---------- баннер нового сообщения и клавиатура ---------- */
 .banner{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 8px);z-index:70;background:var(--card);border-radius:16px;box-shadow:0 8px 28px rgba(11,20,26,.25);padding:10px 12px;display:flex;gap:10px;align-items:center;cursor:pointer}
@@ -184,7 +186,7 @@ body.kb #pages,body.kb .sheet{bottom:0}
 .hv-dlg button.danger{color:var(--bad)}
 .hv-dlg button:focus{outline:none}.hv-dlg button:focus-visible{background:var(--line)}
 @media (prefers-reduced-motion:reduce){.tile .a,.tile .ico,#tabs .ti,.btn,.pill,.chip,.seg button,.acts button,.stepper button,.colors button,.x,.in-row,.hv-dlg button,.sw:after{transition:none}}
-.pillc{background:var(--acc);color:#fff;border-radius:999px;font:700 12px/20px "Nunito",-apple-system,system-ui,sans-serif;padding:0 7px;min-width:20px;text-align:center;margin-right:6px}.pillc.warn{background:var(--bad)}
+.pillc{background:var(--accf);color:#fff;border-radius:999px;font:700 12px/20px "Nunito",-apple-system,system-ui,sans-serif;padding:0 7px;min-width:20px;text-align:center;margin-right:6px}.pillc.warn{background:var(--badf)}
 /* Нижняя панель — плавающая стеклянная капсула, как в Hivogram для телефона (host.css .tabbar) и в iOS 26:
    полупрозрачная заливка, размытие фона, блик сверху, светлый кант и тень. Аккаунты и разделы идут под ней. */
 :root{--tabsH:64px;--tabsGap:max(calc(env(safe-area-inset-bottom) + 6px),14px);--tabs:calc(var(--tabsH) + var(--tabsGap) + 8px);
@@ -208,36 +210,36 @@ body.kb #pages,body.kb .sheet{bottom:0}
 @media (prefers-reduced-motion:reduce){#tabs button{transition:none}#tabs button:active{scale:1}}
 
 /* меню «Функции»: стеклянное, выплывает из кнопки над капсулой */
-#fmenu{position:fixed;z-index:60;bottom:calc(var(--tabsGap) + var(--tabsH) + 10px);width:min(300px,calc(100% - 24px));padding:6px;box-sizing:border-box;border-radius:26px;
+#fmenu{position:fixed;z-index:60;bottom:calc(var(--tabsGap) + var(--tabsH) + 10px);width:min(300px,calc(100% - 24px));padding:6px;box-sizing:border-box;border-radius:24px;
   background:linear-gradient(to bottom,color-mix(in srgb,var(--glass-hi) 25%,transparent),transparent 50%),color-mix(in srgb,var(--strip) 35%,transparent);
   -webkit-backdrop-filter:blur(1.5rem) saturate(1.8);backdrop-filter:blur(1.5rem) saturate(1.8);
   box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 0 0 1px var(--glass-bd),0 12px 40px rgba(0,0,0,.18),var(--el2);
-  transform-origin:var(--ox,50%) calc(100% + 40px);animation:fmIn .26s cubic-bezier(.2,.9,.25,1.15) both}
-#fmenu.out{animation:fmOut .16s ease-in both}
+  transform-origin:var(--ox,50%) calc(100% + 40px);animation:fmIn .2s var(--ease) both}
+#fmenu.out{animation:fmOut .15s ease-in both}
 #fmenu button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:10px 12px;border-radius:20px;text-align:left;color:var(--t1);font:inherit}
 #fmenu button:active{background:color-mix(in srgb,var(--t1) 10%,transparent)}
 #fmenu .ic{width:30px;height:30px;flex:none;background:none;color:var(--acc);display:flex;align-items:center;justify-content:center}
 #fmenu .ic svg{width:26px;height:26px;fill:currentColor}
 #fmenu .fl{flex:1;min-width:0;display:flex;flex-direction:column}
 #fmenu b{font-size:16px;font-weight:600}
-#fmenu small{font-size:12.5px;color:var(--t2)}
+#fmenu small{font-size:13px;color:var(--t2)}
 #tabs button.open{background:color-mix(in srgb,var(--t1) 10%,transparent);color:var(--acc2)}
-@keyframes fmIn{from{opacity:0;transform:scale(.6) translateY(30px)}}
+@keyframes fmIn{from{opacity:0;transform:scale(.9) translateY(14px)}}
 @keyframes fmOut{to{opacity:0;transform:scale(.8) translateY(16px)}}
 @media (prefers-reduced-motion:reduce){#fmenu,#fmenu.out{animation:none}}
 #tabs:has(.open) button.on:not(.open){background:none;color:var(--t2)}
 #tabs .badge{display:flex;align-items:center;justify-content:center;line-height:1;padding:0 5px;height:18px;min-width:18px;box-sizing:border-box;font-variant-numeric:tabular-nums;border:0;box-shadow:none}
 
 /* плавность: подложка активной кнопки переезжает, капсула уезжает вниз и возвращается, пункты меню выплывают по очереди */
-#tabs{transition:transform .34s cubic-bezier(.2,.8,.2,1),opacity .22s}
+#tabs{transition:transform .3s var(--ease),opacity .2s}
 #tabs button,#tabs button.on,#tabs button.open,#tabs:has(.open) button.on:not(.open){background:none}
 #tabs button{position:relative;z-index:1}
 #tabs .tb-ind{position:absolute;top:4px;bottom:4px;left:4px;border-radius:999px;background:color-mix(in srgb,var(--t1) 10%,transparent);
-  transform:translateX(calc(var(--i,0) * 100%));transition:transform .42s cubic-bezier(.3,1.35,.4,1),opacity .2s}
+  transform:translateX(calc(var(--i,0) * 100%));transition:transform .3s var(--ease),opacity .2s}
 #tabs .tb-ind.off{opacity:0}
 body.chat-open #tabs,body.kb #tabs{display:flex!important;transform:translateY(calc(100% + 40px));opacity:0;pointer-events:none}
 body.chat-open .sheet:not([hidden]) ~ #tabs{transform:none;opacity:1;pointer-events:auto}
-#fmenu button{animation:fmItem .34s cubic-bezier(.2,.9,.25,1.1) both}
+#fmenu button{animation:fmItem .2s var(--ease) both}
 #fmenu button:nth-child(2){animation-delay:.03s}#fmenu button:nth-child(3){animation-delay:.06s}#fmenu button:nth-child(4){animation-delay:.09s}#fmenu button:nth-child(5){animation-delay:.12s}
 @keyframes fmItem{from{opacity:0;transform:translateY(10px) scale(.96)}}
 @media (prefers-reduced-motion:reduce){#tabs,#tabs .tb-ind,#fmenu button{transition:none;animation:none}}

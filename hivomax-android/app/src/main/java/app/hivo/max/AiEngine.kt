@@ -80,8 +80,10 @@ class AiEngine(private val hub: Hub) {
         try {
             out.write(data)
             f.finishWrite(out)
+            Saves.ok(f.baseFile.name)
         } catch (_: Exception) {
             f.failWrite(out)
+            Saves.failed(f.baseFile.name)
         }
     }
 

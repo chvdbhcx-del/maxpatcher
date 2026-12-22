@@ -96,29 +96,40 @@ class DockWindow(private val activity: Activity, val dock: Dock) {
         if (dialog.isShowing) try { dialog.dismiss() } catch (_: Exception) {}
     }
 
-    /** Copies what lies under the capsule again after the screen was drawn, at most every 60 ms (as Space). */
-    private var dirty = true
-    private val drew = android.view.ViewTreeObserver.OnDrawListener { dirty = true }
-    private val refresh = object : Runnable {
-        override fun run() {
-            if (dirty) { dirty = false; copy() }
-            main.postDelayed(this, 60)
-        }
+    /**
+     * Copies what lies under the capsule again after the screen was drawn, at most every 60 ms (as Space). Nothing
+     * runs while the screen stands still.
+     */
+    private var live = false
+    private var queued = false
+    private val refresh = Runnable {
+        queued = false
+        copy()
+    }
+    private val drew = android.view.ViewTreeObserver.OnDrawListener { refreshSoon() }
+
+    /** The glass is made anew in a moment (the screen was drawn, the capsule comes back). */
+    fun refreshSoon() {
+        if (!live || queued) return
+        queued = true
+        main.postDelayed(refresh, 60)
     }
 
     fun live(on: Boolean) {
         main.removeCallbacks(refresh)
+        queued = false
+        live = on
         val vto = activity.window.decorView.viewTreeObserver
         if (vto.isAlive) vto.removeOnDrawListener(drew)
         if (on) {
             if (vto.isAlive) vto.addOnDrawListener(drew)
-            dirty = true
-            main.post(refresh)
+            refreshSoon()
         }
     }
 
     private fun copy() {
-        if (copying || !dialog.isShowing || dock.isHidden || dock.width == 0) return
+        if (copying) { refreshSoon(); return }
+        if (!dialog.isShowing || dock.isHidden || dock.width == 0) return
         val at = IntArray(2)
         val win = IntArray(2)
         dock.getLocationOnScreen(at)

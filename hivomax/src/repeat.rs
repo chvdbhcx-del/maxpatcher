@@ -126,6 +126,9 @@ pub struct Book {
     /// account → send times (the daily limit)
     pub sent: BTreeMap<String, Vec<u64>>,
     pub journal: VecDeque<Entry>,
+    /// The file was there but could not be read at start: nothing is saved over it.
+    #[serde(skip)]
+    pub load_failed: bool,
 }
 
 #[derive(Default)]
@@ -289,30 +292,28 @@ fn engine<R: Runtime>(app: &AppHandle<R>) -> &Engine {
 
 pub fn load<R: Runtime>(app: &AppHandle<R>) {
     let path = book_path(app);
-    let read =
-        |p: &PathBuf| -> Option<Book> { serde_json::from_slice(&std::fs::read(p).ok()?).ok() };
-    let mut book = read(&path)
-        .or_else(|| read(&path.with_extension("json.bak")))
-        .unwrap_or_default();
+    let mut book = crate::read_json::<Book>(&path).unwrap_or_else(|why| {
+        crate::app_log(
+            app,
+            &format!("{} cannot be read ({why}): not saved over", path.display()),
+        );
+        Book {
+            load_failed: true,
+            ..Book::default()
+        }
+    });
     book.config.check();
     *engine(app).book.lk() = book;
 }
 
 fn save<R: Runtime>(app: &AppHandle<R>, book: &Book) {
-    let path = book_path(app);
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+    if book.load_failed {
+        return; // the unreadable file may still be saved by hand: never over it
     }
     let Ok(data) = serde_json::to_vec_pretty(book) else {
         return;
     };
-    let tmp = path.with_extension("json.tmp");
-    if std::fs::write(&tmp, &data).is_ok() {
-        if path.exists() {
-            let _ = std::fs::copy(&path, path.with_extension("json.bak"));
-        }
-        let _ = std::fs::rename(&tmp, &path);
-    }
+    crate::save_json(&book_path(app), &data);
 }
 
 fn journal(book: &mut Book, account: &str, chat: &str, text: &str, result: &str, note: &str) {
@@ -854,6 +855,17 @@ fn turn<R: Runtime>(app: &AppHandle<R>, id: &str) {
                 "",
                 "own",
                 "В чате уже больше одного вашего сообщения — повтор отменён.",
+            );
+        }
+        "old" => {
+            settle(&mut book);
+            journal(
+                &mut book,
+                id,
+                &track.name,
+                "",
+                "own",
+                "Переписка началась до включения автоповтора — повтор отменён.",
             );
         }
         // the chat was busy or the user is typing: try again at the next scan

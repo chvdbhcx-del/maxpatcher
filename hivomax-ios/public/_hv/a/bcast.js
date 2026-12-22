@@ -168,7 +168,7 @@
 
   // ---------- отрисовка ----------
   var tab = "main", importNote = "";
-  function refresh() { if (H.sheet() === "bcast") H.renderSheet(); H.renderTabs(); }
+  function refresh() { if (H.sheet() === "bcast") H.refreshSheet(); H.renderTabs(); }
   function human(ms) { var s = Math.max(0, Math.round(ms / 1000)); if (s < 60) return s + " с"; if (s < 3600) return Math.ceil(s / 60) + " мин"; var m = Math.floor((s % 3600) / 60); return Math.floor(s / 3600) + " ч" + (m ? " " + m + " мин" : ""); }
   function renderSheet() {
     var c = counts(), now = Date.now();

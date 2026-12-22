@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,4 +131,25 @@ class DockRenderTest {
     @Test
     @Config(qualifiers = "+night")
     fun darkMenu() = render("dock-menu-dark", menu = true)
+
+    /** TalkBack meets three buttons with their state, and each one opens its own page. */
+    @Test
+    @Config(sdk = [34])
+    fun capsuleIsThreeButtonsForTalkBack() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val tapped = mutableListOf<String>()
+        val dock = Dock(activity) { key, _ -> tapped += key }
+        activity.setContentView(dock)
+        dock.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(160, View.MeasureSpec.EXACTLY))
+        dock.layout(0, 0, 900, 160)
+        dock.render("features", 3, true)
+        assertEquals(listOf("Чаты", "Функции, ждут повтора: 3, открыто", "Настройки, есть обновление"), dock.keys.indices.map(dock::describe))
+        val nodes = dock.accessibilityNodeProvider
+        for (i in dock.keys.indices) {
+            val n = nodes.createAccessibilityNodeInfo(i)!!
+            assertEquals(dock.describe(i), n.contentDescription.toString())
+            assertTrue(nodes.performAction(i, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
+        }
+        assertEquals(dock.keys, tapped)
+    }
 }

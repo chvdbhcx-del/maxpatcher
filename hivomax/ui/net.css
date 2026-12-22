@@ -35,7 +35,7 @@
 .net-kind input:checked + span small { color: rgba(255,255,255,.85); }
 .net-kind input:focus-visible + span { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .net-field, .net-edit textarea, .add-name { box-sizing: border-box; width: 100%; color: var(--color-text); background: var(--color-background);
-  border: 1px solid var(--color-borders); border-radius: 0.625rem; padding: 0.5rem 0.75rem; outline: none;
+  border: 1px solid var(--color-borders); border-radius: 0.75rem; padding: 0.5rem 0.75rem; outline: none;
   transition: border-color var(--duration-state), box-shadow var(--duration-state); }
 .net-field, .net-edit textarea { font: 0.8125rem/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .add-name { font: inherit; font-size: 0.9375rem; margin: 0.5rem 0 0.75rem; }
@@ -45,7 +45,7 @@
 .net-field[aria-invalid="true"], .net-edit textarea[aria-invalid="true"] { border-color: var(--color-error); }
 .net-hint { margin: 0.375rem 0 0; font-size: 0.8125rem; line-height: 1.35; color: var(--color-text-secondary); }
 .net-hint.bad { color: var(--color-error); }
-.net-hint.good { color: var(--color-success); }
+.net-hint.good { color: var(--color-success-text); }
 @media (prefers-color-scheme: light) { .net-hint.bad { color: #c62828; } .net-hint.good { color: #137a55; } }
 .net-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding-top: 0.625rem; }
 .net-sp { flex: 1; }

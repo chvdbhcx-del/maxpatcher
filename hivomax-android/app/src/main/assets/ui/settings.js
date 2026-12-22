@@ -92,6 +92,9 @@ listen('broadcast', (e) => {
   const pending = c.recipients.filter((r) => r.status === 'pending').length;
   $('#bcGoNote').textContent = ['trial', 'running'].includes(c.phase) ? `Идёт · в очереди ${pending}` : c.recipients.length ? `Не идёт · в очереди ${pending}` : 'Не идёт';
 });
+// the app's files are not being saved (no room on the disk): said at once, and again when it changes
+let saveTold = '';
+function saveProblem(t) { if (t && t !== saveTold) toast(t); saveTold = t || ''; }
 // «Прокси»: one for the whole app (Proxy.kt); the saved password never comes back here
 function pxPaint(v) {
   $('#pxNote').textContent = !v.supported ? 'Эта версия Android System WebView не умеет прокси. Обновите её в Google Play.'
@@ -108,7 +111,7 @@ async function pxSet(text, force = false) {
   } catch (e) {
     invoke('px_get').then(pxPaint).catch(() => {});
     // the address is fine, the proxy just does not reach Max now: the user may keep it anyway
-    if (String(e).startsWith('Прокси не пускает к') && confirm(String(e) + '\n\nСохранить всё равно? Пока прокси не заработает, Max не загрузится.')) return pxSet(text, true);
+    if (String(e).startsWith('Прокси не пускает к') && await hvDialog({ title: 'Сохранить прокси всё равно?', text: String(e) + ' Пока прокси не заработает, Max не загрузится.', ok: 'Сохранить' })) return pxSet(text, true);
     toast(String(e));
   }
 }
@@ -390,7 +393,7 @@ $('#appSettings').addEventListener('click', () => call('app_settings'));
 $('#permMic button').addEventListener('click', () => call('request_permission', { kind: 'mic' }));
 $('#permCam button').addEventListener('click', () => call('request_permission', { kind: 'camera' }));
 
-window.hvState = (s) => { snap = s; render(); emitAi('state', aiState()); };
+window.hvState = (s) => { snap = s; render(); saveProblem(s.save_problem); emitAi('state', aiState()); };
 window.hvOpened = (section) => {
   paletteFor = null;
   const isModule = ['ai', 'rp', 'in', 'all', 'bc'].includes(section);

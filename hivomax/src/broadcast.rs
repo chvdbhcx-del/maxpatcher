@@ -349,6 +349,9 @@ pub struct Book {
     /// Account → until when it rests after Max signalled a limit (unix seconds). Survives
     /// restarts and «Продолжить».
     pub cooldown: HashMap<String, u64>,
+    /// The file was there but could not be read at start: nothing is saved over it.
+    #[serde(skip)]
+    pub load_failed: bool,
 }
 
 /// Rest after Max signalled a limit on an account.
@@ -783,11 +786,16 @@ fn file_path<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<PathBuf> {
 
 pub fn load<R: Runtime>(app: &AppHandle<R>) {
     let path = book_path(app);
-    let read =
-        |p: &PathBuf| -> Option<Book> { serde_json::from_slice(&std::fs::read(p).ok()?).ok() };
-    let mut book = read(&path)
-        .or_else(|| read(&path.with_extension("json.bak")))
-        .unwrap_or_default();
+    let mut book = crate::read_json::<Book>(&path).unwrap_or_else(|why| {
+        crate::app_log(
+            app,
+            &format!("{} cannot be read ({why}): not saved over", path.display()),
+        );
+        Book {
+            load_failed: true,
+            ..Book::default()
+        }
+    });
     if book.campaign.limits.old_default() {
         book.campaign.limits = Limits::default();
     }
@@ -806,20 +814,13 @@ pub fn load<R: Runtime>(app: &AppHandle<R>) {
 }
 
 fn save<R: Runtime>(app: &AppHandle<R>, book: &Book) {
-    let path = book_path(app);
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+    if book.load_failed {
+        return; // the unreadable file may still be saved by hand: never over it
     }
     let Ok(data) = serde_json::to_vec_pretty(book) else {
         return;
     };
-    let tmp = path.with_extension("json.tmp");
-    if std::fs::write(&tmp, &data).is_ok() {
-        if path.exists() {
-            let _ = std::fs::copy(&path, path.with_extension("json.bak"));
-        }
-        let _ = std::fs::rename(&tmp, &path);
-    }
+    crate::save_json(&book_path(app), &data);
 }
 
 fn engine<R: Runtime>(app: &AppHandle<R>) -> &Engine {
