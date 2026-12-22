@@ -591,7 +591,7 @@
     return '<div class="sh-head">' + (SUB.test(sheetKind) ? '<button class="x back" data-act="back" aria-label="Назад в настройки">' + I.left + "</button>" : "") +
       "<h1" + (titled ? ' class="hv-titled"' : "") + ">" + title + '</h1><button class="x" data-act="close" aria-label="Закрыть">' + I.x + "</button></div>";
   }
-  function accDot(id) { var a = acc(id); return a ? '<span class="who"><i style="color:' + esc(a.color) + '">●</i> ' + esc(a.name) + "</span>" : ""; }
+  function accDot(id) { var a = acc(id); return a ? '<span class="who"><i style="--c:' + esc(a.color) + '"></i>' + esc(a.name) + "</span>" : ""; }
 
   // Где стоял лист: тот же лист и та же вкладка после перерисовки остаются на месте.
   var sheetAt = "";

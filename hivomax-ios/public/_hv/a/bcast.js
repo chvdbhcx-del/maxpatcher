@@ -218,7 +218,7 @@
   function item(x) {
     var s = STATUS[x.status] || [x.status, "mute"], a = x.acc && H.acc(x.acc);
     return '<div class="item"><div class="top"><b>' + esc(x.name || "+" + x.phone) + '</b><span class="time">' + (x.at ? H.when(x.at) : "") + "</span></div>" +
-      '<div class="who">' + (x.name ? "+" + esc(x.phone) : "") + (a ? (x.name ? " · " : "") + '<i style="color:' + esc(a.color) + '">●</i> ' + esc(a.name) : "") + '</div><div class="res ' + s[1] + '">' + s[0] + (x.note ? ": " + esc(x.note) : "") + "</div></div>";
+      '<div class="who">' + (x.name ? "+" + esc(x.phone) : "") + (a ? (x.name ? " · " : "") + '<i style="--c:' + esc(a.color) + '"></i>' + esc(a.name) : "") + '</div><div class="res ' + s[1] + '">' + s[0] + (x.note ? ": " + esc(x.note) : "") + "</div></div>";
   }
   function click(e) {
     var t = e.target.closest("[data-bc-tab],[data-bc],[data-bc-back]");

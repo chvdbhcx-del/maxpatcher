@@ -81,7 +81,7 @@ body.chat-open #pages{bottom:0}
 .row:last-child{border-bottom:0}
 .row>div{flex:1;min-width:0}.row>.stepper{flex:none}.row b{font-weight:400;font-size:16px;display:block}.row small{display:block;color:var(--t2);font-size:13px;line-height:1.35;margin-top:1px;overflow-wrap:anywhere}
 .row .av{width:36px;height:36px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:13px}
-.on-dot{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--acc)}.on-dot.off{background:none;box-shadow:inset 0 0 0 1.5px var(--t2)}
+.on-dot{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--acc);transform:translateY(-.5px)}.on-dot.off{background:none;box-shadow:inset 0 0 0 1.5px var(--t2)}
 .note,.hint,.empty{color:var(--t2);font-size:14px;margin:10px 0}
 .hint{margin:12px 18px 0}.empty{text-align:center;margin:40px 20px}
 select,input[type=number]{border:0;background:none;color:var(--t2);font-size:16px;text-align:right;max-width:min(170px,46vw);font-family:inherit}
@@ -94,7 +94,7 @@ textarea,input[type=text]{width:100%;border:1px solid var(--line);border-radius:
 .item{padding:12px 0;border-bottom:1px solid var(--line)}.item:last-child{border-bottom:0}
 .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.top b{font-weight:600;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .top span{font-weight:700;font-size:14px;white-space:nowrap}.top .due{color:var(--acc2)}.top .soon{color:var(--warn)}.top .time{color:var(--t2);font-weight:400}
-.who{color:var(--t2);font-size:13px}.who i{font-style:normal}
+.who{color:var(--t2);font-size:13px}.who i{display:inline-block;width:8px;height:8px;margin-right:5px;border-radius:50%;background:var(--c);transform:translateY(-.5px)}
 .prev{color:var(--t2);font-size:14px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acts{display:flex;gap:18px;margin-top:7px}
 .acts button{border:0;background:none;padding:0;color:var(--acc2);font-weight:600;font-size:15px}.acts button.mute{color:var(--t2)}
@@ -142,7 +142,7 @@ input[type=time]{border:0;background:none;color:var(--acc2);font:16px inherit;fo
 .row>textarea{margin:0 0 10px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:10px 14px 2px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .chip{flex:none;border:0;border-radius:16px;background:var(--card);color:var(--t1);font-size:14px;padding:6px 11px;display:flex;align-items:center;gap:6px}
-.chip i{width:8px;height:8px;border-radius:50%;background:var(--c)}.chip span{color:var(--t2);font-size:13px}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--c);transform:translateY(-.5px)}.chip span{color:var(--t2);font-size:13px}
 .chip.on{background:var(--accf);color:#fff}.chip.on span{color:#e6fff7}
 .tag{display:inline-block;font-size:12px;line-height:18px;padding:0 7px;border-radius:999px;margin:4px 4px 0 0;color:color-mix(in srgb,var(--c) 50%,var(--t1));background:color-mix(in srgb,var(--c) 14%,transparent)}
 .tag.solid{color:#fff;background:color-mix(in srgb,var(--c) 74%,#000)}
