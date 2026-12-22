@@ -72,6 +72,17 @@ pub struct Row {
     /// A page from before «Все чаты» sends only waiting chats.
     #[serde(default = "yes")]
     pub w: bool,
+    /// put off for an hour («Отложить на 1 ч»)
+    #[serde(default)]
+    pub z: bool,
+}
+
+/// A chat the user acts on in the list.
+#[derive(Clone, Serialize, Deserialize, Default, Debug)]
+pub struct Chat {
+    pub key: String,
+    #[serde(default)]
+    pub name: String,
 }
 
 fn yes() -> bool {
@@ -143,6 +154,7 @@ pub fn parse(json: &str) -> Option<Vec<Row>> {
                 nt: r.nt.chars().take(80).collect(),
                 rem: r.rem,
                 w: r.w,
+                z: r.z,
             })
             .collect(),
     )
@@ -292,6 +304,36 @@ pub fn go<R: Runtime>(app: &AppHandle<R>, id: &str, key: &str) -> Result<(), Str
     Ok(())
 }
 
+/// «Прочитано» / «Отложить на 1 ч» / «Вернуть» for chats of one account (labels.js, __hvChatsAct).
+pub fn act<R: Runtime>(
+    app: &AppHandle<R>,
+    id: &str,
+    chats: &[Chat],
+    what: &str,
+) -> Result<(), String> {
+    if !["read", "later", "back"].contains(&what) {
+        return Err("неизвестное действие".into());
+    }
+    let state = app.state::<State>();
+    if what == "read" && state.page_jobs.lk().contains_key(id) {
+        return Err("Аккаунт сейчас занят рассылкой или автоответом, попробуйте чуть позже".into());
+    }
+    let asleep = state.live.lk().get(id).is_none_or(|l| l.asleep);
+    let page = app.get_webview(&label_of(id)).filter(|_| !asleep);
+    let Some(page) = page else {
+        return Err("Аккаунт спит: откройте его".into());
+    };
+    let list = serde_json::to_string(&chats.iter().take(ROWS_MAX).collect::<Vec<_>>())
+        .map_err(|e| e.to_string())?;
+    page.eval(format!(
+        "window.__hvChatsAct && window.__hvChatsAct({list}, '{what}')"
+    ))
+    .map_err(|e| e.to_string())?;
+    // the list shows it in a moment, not at the next round
+    engine(app).asked.lk().remove(id);
+    Ok(())
+}
+
 pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     std::thread::spawn(move || loop {
@@ -382,6 +424,10 @@ mod tests {
         assert!(parse("not json").is_none());
         assert!(rows[0].w, "a page without «w» sends only waiting chats");
         assert!(!parse(r#"[{"key":"k","w":false}]"#).unwrap()[0].w);
+        assert!(
+            parse(r#"[{"key":"k","w":false,"z":true}]"#).unwrap()[0].z,
+            "a chat put off for an hour"
+        );
     }
 
     #[test]

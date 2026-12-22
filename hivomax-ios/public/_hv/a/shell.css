@@ -275,3 +275,9 @@ body.first .sheet:not([hidden]) ~ #tabs{transform:none;opacity:1;pointer-events:
 /* в тёмной теме страница мессенджера может быть светлой: капсула плотнее, подписи читаются */
 @media (prefers-color-scheme:dark){:root{--glass:color-mix(in srgb,var(--strip) 92%,transparent);--glass-menu:color-mix(in srgb,var(--strip) 92%,transparent)}}
 .lnk{border:0;background:none;padding:4px 0 0;color:var(--acc2);font-weight:600;font-size:13px}
+.in-item{display:flex;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line)}.in-item:last-child{border-bottom:0}
+.in-item .in-row{flex:1 1 0;min-width:0;width:auto;border-bottom:0}
+.in-more{flex:none;width:40px;height:44px;margin-right:-10px;border:0;background:none;color:var(--t2);display:grid;place-items:center}.in-more .in-ic{width:22px;height:22px;margin:0;stroke-width:3}
+.in-acts{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px;padding:0 0 12px}
+.in-acts button{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border:0;border-radius:18px;background:var(--line);color:var(--t1,inherit);font-size:14px;font-weight:500}.in-acts .in-ic{width:18px;height:18px;margin:0}
+.in-all-b{align-self:flex-start;border:0;background:none;color:var(--acc2);font-size:15px;font-weight:600;padding:8px 14px;margin:0}.in-all-b.sure{background:var(--accf);color:#fff;border-radius:18px}

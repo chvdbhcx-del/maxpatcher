@@ -59,6 +59,14 @@ class Inbox(private val hub: Hub) {
         return null
     }
 
+    /** «Прочитано» / «Отложить на 1 ч» / «Вернуть» for chats of one account (labels.js, __hvChatsAct). */
+    fun act(id: String, chats: JSONArray, what: String): String? {
+        if (what !in setOf("read", "later", "back")) return "неизвестное действие"
+        val w = hub.pages[id]?.web ?: return "Аккаунт спит: откройте его"
+        w.evaluateJavascript("window.__hvChatsAct && window.__hvChatsAct($chats, '$what')", null)
+        return null
+    }
+
     companion object {
         /** up to 60 chats that wait and 60 more for «Все чаты» (labels.js) */
         const val ROWS_MAX = 120
@@ -102,7 +110,7 @@ class Inbox(private val hub: Hub) {
                     .put("labels", labels)
                     .put("note", r.optBoolean("note")).put("nt", r.optString("nt").take(80)).put("rem", r.optLong("rem"))
                     // waits for an answer: in «Входящие»; false = only in «Все чаты» (an older page sends only waiting chats)
-                    .put("w", r.optBoolean("w", true))
+                    .put("w", r.optBoolean("w", true)).put("z", r.optBoolean("z"))
             }
             return out
         }

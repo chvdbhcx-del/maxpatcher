@@ -6,6 +6,8 @@
   // значки заметки и напоминания, те же линии, что в полосе чата (labels.js)
   var IC_NOTE = '<svg class="in-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v10l-5 6H5z"/><path d="M14 20v-6h5"/><path d="M8.5 9h7"/></svg>';
   var IC_BELL = '<svg class="in-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"/><path d="M12 9v4.5l2.8 1.8"/><path d="M4 5.5 6.5 3.5"/><path d="M20 5.5 17.5 3.5"/></svg>';
+  var IC_READ = '<svg class="in-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12.5l4 4 7-9"/><path d="M11 15l2 2 8-10"/></svg>';
+  var IC_MORE = '<svg class="in-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01"/></svg>';
   var H = window.__hvShell;
   if (!H) return;
   var S = H.S, esc = H.esc;
@@ -16,6 +18,7 @@
   var filter = "all", rows = [], all = false; // all: «Все чаты» (every chat), else «Входящие» (only waiting ones)
   var CHATS = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z"/></svg>';
 
+  var later = 0;
   function collect() {
     var out = [];
     S.accounts.forEach(function (a) {
@@ -24,8 +27,22 @@
       (list || []).forEach(function (r) { out.push(Object.assign({ acc: a.id }, r)); });
     });
     out.sort(function (x, y) { return (y.t || 0) - (x.t || 0); });
+    later = out.filter(function (r) { return r.z; }).length;
     rows = all ? out : out.filter(function (r) { return r.w !== false; });
     return out;
+  }
+  // «Прочитано», «Отложить на 1 ч», «Вернуть» (labels.js, __hvChatsAct): страница аккаунта делает это сама
+  var open = "", sure = 0;
+  function act(list, what) {
+    var by = {};
+    list.forEach(function (r) { (by[r.acc] = by[r.acc] || []).push({ key: r.key, name: r.name }); });
+    Object.keys(by).forEach(function (id) {
+      var w = H.win(id);
+      try { if (w && w.__hvChatsAct) w.__hvChatsAct(by[id], what); } catch (e) { /* страница ещё грузится */ }
+    });
+    open = "";
+    H.renderSheet();
+    [900, 2500].forEach(function (t) { setTimeout(function () { if (H.sheet() === "inbox" || H.sheet() === "chats") H.refreshSheet(); }, t); });
   }
   function match(r, f) {
     if (f === "all") return true;
@@ -63,16 +80,24 @@
     }).join("") + '</div><div class="sh-body">';
     if (!S.accounts.length) return H.head(all ? "Все чаты" : "Входящие") + '<div class="sh-body"><p class="empty">Здесь появятся чаты ваших аккаунтов.</p><div style="padding:0 14px"><button class="btn" data-act="add">Добавить аккаунт</button></div></div>';
     var list = rows.filter(function (r) { return match(r, filter); });
+    var un = list.filter(function (r) { return r.unread > 0; }).length, ask = sure > Date.now();
+    if (un) h += '<button class="in-all-b' + (ask ? " sure" : "") + '" data-in-all>' + (ask ? "Точно прочитать чатов: " + un + "?" : "Прочитать все") + "</button>";
     if (list.length) {
       h += '<div class="card">' + list.map(function (r) {
         var a = H.acc(r.acc) || { name: "", color: "#888" }, st = statusOf(r);
         var tags = (st ? '<span class="tag solid" style="--c:' + esc(st[1]) + '">' + esc(st[0]) + "</span>" : "") + (r.labels || []).map(function (l) { return '<span class="tag" style="--c:' + esc(l.color) + '">' + esc(l.name) + "</span>"; }).join("");
-        return '<button class="in-row" data-in-acc="' + r.acc + '" data-in-key="' + esc(r.key) + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(H.initials(r.name)) + "</span>" +
+        var k = r.acc + "/" + r.key, on = open === k;
+        var acts = (r.unread ? '<button data-in-act="read">' + IC_READ + "Прочитано</button>" : "") +
+          (r.z ? '<button data-in-act="back">' + IC_BELL + "Вернуть</button>" : r.w !== false ? '<button data-in-act="later">' + IC_BELL + "Отложить на 1 ч</button>" : "");
+        return '<div class="in-item' + (on ? " open" : "") + '" data-in-k="' + esc(k) + '"><button class="in-row" data-in-acc="' + r.acc + '" data-in-key="' + esc(r.key) + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(H.initials(r.name)) + "</span>" +
           '<span class="in-mid"><span class="in-top"><b>' + esc(r.name) + "</b>" + (r.rem ? '<small class="in-rem' + (r.rem <= Date.now() ? " due" : "") + '">' + IC_BELL + esc(remindShort(r.rem)) + "</small>" : "") + "<small" + (r.unread ? ' class="un"' : "") + ">" + when(r.t) + "</small></span>" +
           '<span class="in-last"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(r.last || "") + "</span>" + (r.unread ? '<span class="cnt">' + (r.unread > 99 ? "99+" : r.unread) + "</span>" : "") + "</span>" +
-          H.accDot(r.acc) + (r.nt || r.note ? '<span class="in-note">' + IC_NOTE + esc(r.nt || "Есть заметка") + "</span>" : "") + (tags ? "<div>" + tags + "</div>" : "") + "</span></button>";
+          H.accDot(r.acc) + (r.nt || r.note ? '<span class="in-note">' + IC_NOTE + esc(r.nt || "Есть заметка") + "</span>" : "") + (tags ? "<div>" + tags + "</div>" : "") + "</span></button>" +
+          (acts ? '<button class="in-more" data-in-more aria-label="Действия с чатом" aria-expanded="' + on + '">' + IC_MORE + "</button>" : "") + (acts && on ? '<div class="in-acts">' + acts + "</div>" : "") + "</div>";
       }).join("") + "</div>";
     } else h += '<p class="empty">' + (filter === "all" ? (all ? "Чатов пока нет. Откройте аккаунт, и его чаты появятся здесь." : "Все чаты прочитаны, отмеченных чатов нет.") : "В этом фильтре пусто.") + "</p>";
+    var off = all ? 0 : later;
+    if (off) h += '<p class="hint">Отложено чатов: ' + off + ". Они вернутся сюда через час, а пока видны во «Всех чатах».</p>";
     var asleep = S.accounts.filter(function (a) { return !H.awake(a.id); });
     if (asleep.length) h += '<p class="hint">Спят и не показаны: ' + asleep.map(function (a) { return esc(a.name); }).join(", ") + ". Откройте аккаунт, чтобы его чаты появились здесь.</p>";
     h += '<p class="hint">Статус, метки и заметку чата ставят в полосе под заголовком открытого чата.</p>';
@@ -81,6 +106,19 @@
   function click(e) {
     var f = e.target.closest("[data-in-f]");
     if (f) { filter = f.dataset.inF; H.renderSheet(); return true; }
+    if (e.target.closest("[data-in-all]")) {
+      if (!(sure > Date.now())) { sure = Date.now() + 4000; setTimeout(function () { if (H.sheet() === "inbox" || H.sheet() === "chats") H.refreshSheet(); }, 4100); H.renderSheet(); return true; }
+      sure = 0; collect();
+      act(rows.filter(function (x) { return match(x, filter) && x.unread > 0; }), "read");
+      return true;
+    }
+    var m = e.target.closest("[data-in-more]"), b = e.target.closest("[data-in-act]");
+    if (m || b) {
+      var k = e.target.closest("[data-in-k]").dataset.inK;
+      if (m) { open = open === k ? "" : k; H.renderSheet(); return true; }
+      act(rows.filter(function (x) { return x.acc + "/" + x.key === k; }).slice(0, 1), b.dataset.inAct);
+      return true;
+    }
     var r = e.target.closest("[data-in-acc]");
     if (!r) return false;
     var id = r.dataset.inAcc, key = r.dataset.inKey;

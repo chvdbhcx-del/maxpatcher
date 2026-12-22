@@ -96,6 +96,16 @@ await f.evaluate(() => { window.__hvStatusesSet([{ id: 'new', name: 'Старо�
 check('statuses: an older list from another account is ignored', (await names())[0] === 'Лид', await names());
 await f.evaluate(() => { window.__hvStatusesSet([{ id: 'new', name: 'Свежее', color: '#1e88e5' }, { id: '<b>', name: 'x', color: 'red' }], Date.now() + 1000); });
 check('statuses: a newer one is taken, cleaned', (await names()).join() === 'Свежее', await names());
+// «Отложить на 1 ч» and «Прочитано» of «Входящие»
+const one = () => f.evaluate(() => { const r = window.__hvInboxScan().find((x) => x.unread && x.w); return r && { key: r.key, name: r.name }; });
+const rowIs = (k) => f.evaluate((key) => { const r = window.__hvInboxScan().find((x) => x.key === key); return r && { w: r.w, z: r.z, unread: r.unread, rem: r.rem > Date.now() }; }, k);
+const chat = await one();
+await f.evaluate((c) => window.__hvChatsAct([c], 'later'), chat);
+check('put off: leaves «Входящие», keeps its reminder', JSON.stringify([(await rowIs(chat.key)).w, (await rowIs(chat.key)).z, (await rowIs(chat.key)).rem]) === '[false,true,true]', await rowIs(chat.key));
+await f.evaluate((c) => { const m = window.__hvMeta(); const k = Object.keys(m.chats).find((x) => m.chats[x].remind && m.chats[x].remind.z); m.chats[k].remind.at = Date.now() - 1000; }, chat);
+check('its hour is over: back in «Входящие»', (await rowIs(chat.key)).w === true && (await rowIs(chat.key)).z === false, await rowIs(chat.key));
+await f.evaluate((c) => window.__hvChatsAct([c], 'read'), chat); await page.waitForTimeout(500);
+check('read: no counter, no reminder left', await f.evaluate((k) => { const r = window.__hvInboxScan().find((x) => x.key === k); return !r || (!r.unread && !r.rem); }, chat.key), await rowIs(chat.key));
 check('no errors on the page', !errs.length, errs);
 
 await browser.close(); srv.close();

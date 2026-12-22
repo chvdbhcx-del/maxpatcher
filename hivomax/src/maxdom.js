@@ -167,6 +167,23 @@
     for (const type of ['mousedown', 'mouseup']) t.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
     t.click();
   };
+  // «Прочитать всё» of a row's own right-click menu (the languages Max has); false = the menu has no such item
+  const READ = /^(прочитать вс[её]|read all|прачытаць усё|барлығын оқу|баарын окуу|hammasini o.qish|leer todo|ler tudo|tout lire)$/i;
+  const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const markRead = async (row) => {
+    if (row.matches('.chat')) { const n = row.querySelector('.cnt'); if (n) n.remove(); return true; } // the demo page
+    const r = row.getBoundingClientRect();
+    const t = row.matches('a[href], button, [role=button]') ? row : (row.querySelector('a[href], button, [role=button]') || row);
+    t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, view: window, button: 2, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+    for (let i = 0; i < 12; i++) {
+      await pause(80);
+      const item = all('[role=menuitem], [popover] button, [role=menu] button, dialog button, button').find((b) => READ.test(norm(b.innerText || b.textContent)));
+      if (item) { item.click(); await pause(250); return true; }
+    }
+    const close = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
+    (document.activeElement || document.body).dispatchEvent(close);
+    return false;
+  };
   const put = (f, t) => {
     f.focus();
     document.execCommand('selectAll');
@@ -182,5 +199,5 @@
     if (bg && bg.length >= 3 && !(bg.length === 4 && bg[3] === '0')) return (Number(bg[0]) + Number(bg[1]) + Number(bg[2])) / 3 < 100;
     return matchMedia('(prefers-color-scheme: dark)').matches;
   };
-  window.__hvDom = { shown, all, norm, composer, loggedOut, rows, rowFrom, rowInfo, rowByKey, rowByName, rowTime, counterOf, listBox, searchField, header, openKey, messages, sendButton, click, put, dark, narrow };
+  window.__hvDom = { shown, all, norm, composer, loggedOut, rows, rowFrom, rowInfo, rowByKey, rowByName, rowTime, counterOf, listBox, searchField, header, openKey, messages, sendButton, click, markRead, put, dark, narrow };
 })();
