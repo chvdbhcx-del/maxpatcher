@@ -2,7 +2,7 @@
 const { chromium } = require("playwright");
 const { spawn } = require("child_process");
 const path = require("path");
-const PORT = 8794;
+const PORT = 8795;
 (async () => {
   const srv = spawn(process.execPath, [path.join(__dirname, "serve.cjs"), String(PORT)], { stdio: "ignore" });
   await new Promise((r) => setTimeout(r, 500));
