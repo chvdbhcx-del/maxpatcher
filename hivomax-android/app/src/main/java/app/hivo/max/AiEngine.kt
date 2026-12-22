@@ -428,6 +428,42 @@ class AiEngine(private val hub: Hub) {
         return out
     }
 
+    /** Accounts whose page waits for an answer of the AI ([help]). */
+    private val helping = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** The last question: WebView may tell one title twice. */
+    private var helpNonce = ""
+
+    /** «ИИ» in a chat (labels.js): the page asks, the answer returns into the page. One at a time per account. */
+    fun help(id: String, report: String) {
+        val (nonce, job) = AiHelp.parseReport(report) ?: return
+        if (nonce == helpNonce) return
+        helpNonce = nonce
+        fun tell(ok: Boolean, text: String) = main.post {
+            hub.pages[id]?.web?.evaluateJavascript("window.__hvAiDone && window.__hvAiDone('$nonce', $ok, ${JSONObject.quote(text)})", null)
+        }
+        if (job == null) {
+            tell(false, "Не удалось прочитать сообщения чата")
+            return
+        }
+        if (!helping.add(id)) {
+            tell(false, "ИИ ещё отвечает на прошлый вопрос. Подождите немного")
+            return
+        }
+        io.execute {
+            try {
+                val (cfg, k) = synchronized(lock) { book.config.copy() to (key ?: "") }
+                tell(true, AiHelp.run(Ai.Target(cfg.provider, cfg.baseUrl, cfg.model, k), cfg.persona, cfg.knowledge, job))
+            } catch (e: Ai.AiError) {
+                tell(false, Ai.explain(e.message ?: ""))
+            } catch (_: Exception) {
+                tell(false, "ИИ не ответил. Попробуйте ещё раз")
+            } finally {
+                helping.remove(id)
+            }
+        }
+    }
+
     // ---------- the page ----------
 
     /** Runs a script in the account's page on the main thread; returns the page title it leaves if it is a report. */

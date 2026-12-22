@@ -194,6 +194,8 @@
       localStorage.setItem("hv:statuses", JSON.stringify({ statuses: list, statusesAt: at }));
       S.accounts.forEach(function (a) { try { var w = win(a.id); if (w && w.__hvStatusesSet) w.__hvStatusesSet(list, at); } catch (e) {} });
     },
+    /** «ИИ» в чате: ответ приходит текстом (ai.js). */
+    ai: function (id, job) { return EXT.help ? EXT.help(id, job) : Promise.reject(new Error("ИИ ещё загружается")); },
     templates: function () { return EXT.tpl && EXT.tpl.list ? EXT.tpl.list() : []; },
     onAt: function (id) {
       var a = acc(id);

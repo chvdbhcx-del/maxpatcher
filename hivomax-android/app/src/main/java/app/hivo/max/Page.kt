@@ -160,6 +160,7 @@ class Page(private val hub: Hub, val account: Account) {
         when (o.optString("t")) {
             "media-error" -> hub.mediaProblem(account, o.optString("d"), o.optString("e"))
             "media-ok" -> hub.mediaOk(account, o.optString("d"))
+            "say" -> hub.onReport(this, o.optString("text"))
             "files-off" -> hub.toast("Файлы отключены в настройках Hivo Max")
             "dl-start", "dl-chunk", "dl-end", "dl-fail" -> hub.downloads.onPageMessage(o)
             "ph-start", "ph-piece", "ph-end", "ph-finish" -> hub.downloads.onPhotoMessage(this, o)
