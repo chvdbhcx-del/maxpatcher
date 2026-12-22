@@ -25,6 +25,8 @@
 .ai-num { width: 5.5rem; min-height: 2.5rem; }
 .ai-chat .btn { padding: 0.5rem 0.75rem; min-height: 2.25rem; }
 .ai-tab { height: 2.25rem; }
+#arMode { margin: 0.375rem 1.125rem 0; }
+.ar-mode { min-height: 2.75rem; }
 .ai-tabs { margin-right: auto; }
 .ai-go { min-height: 3.5rem; }
 .ai-go:active { background: var(--color-background-secondary); }

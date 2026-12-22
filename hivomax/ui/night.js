@@ -1,4 +1,5 @@
-// «Автоответ в нерабочее время»: a card of the settings (src/night.rs, worker in src/autoreply.rs).
+// «Автоответы» → «Обычный»: the user's ready text, by the clock (after hours) or round the clock, without AI
+// (src/night.rs, worker in src/autoreply.rs). Round the clock = «с» and «до» are the same time.
 // Reads the auto-reply's view (the 'autoreply' event, ai_get) and saves the whole setting with
 // night_set; pausing an account is the same as for the AI bot (ai_pause).
 (() => {
@@ -10,14 +11,21 @@
   const hmN = (sec) => new Date(sec * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   const fill = (t, c) => String(t).replaceAll('{до}', c.to).replaceAll('{с}', c.from);
 
+  const NIGHT_TEXT = 'Здравствуйте! Спасибо за сообщение. Сейчас нерабочее время — менеджер ответит вам после {до}.';
+  const DAY_TEXT = 'Здравствуйте! Спасибо за сообщение. Менеджер скоро ответит вам.';
+  const always = (c) => c.from === c.to;
+  // the hours to come back to from «Круглосуточно»
+  const HOURS_KEY = 'hv-night-hours';
+  let lastHours = null;
+  try { lastHours = JSON.parse(localStorage.getItem(HOURS_KEY)); } catch (e) { /* no storage */ }
+
   function config() {
     const c = structuredClone(v.night);
     c.enabled = $('#nOn').checked;
-    c.from = $('#nFrom').value || c.from;
-    c.to = $('#nTo').value || c.to;
+    if (!always(c)) { c.from = $('#nFrom').value || c.from; c.to = $('#nTo').value || c.to; }
     c.zone = $('#nZone').value;
     c.away_min = Number($('#nAway').value);
-    c.text = $('#nText').value;
+    c.text = $('#nText').value.trim() || (always(c) ? DAY_TEXT : NIGHT_TEXT);
     return c;
   }
   async function save(c) {
@@ -30,9 +38,27 @@
 
   $('#nOn').addEventListener('change', async () => {
     const c = config();
-    // one account: switch it on as well, so «включить» does something
-    if (c.enabled && !c.accounts.length && snapN && snapN.accounts.length === 1) c.accounts = [snapN.accounts[0].id];
-    if (await save(c) && c.enabled) toast(c.accounts.length ? `Автоответ включён: с ${v.night.from} до ${v.night.to}` : 'Автоответ включён — выберите аккаунты ниже');
+    // no account picked yet: all of them, so «включить» does something (as in Hivo Space)
+    if (c.enabled && !c.accounts.length && snapN) c.accounts = snapN.accounts.map((a) => a.id);
+    if (await save(c) && c.enabled) toast(v.night.accounts.length ? `Автоответ включён ${whenText(v.night)}, аккаунтов: ${v.night.accounts.length}` : 'Автоответ включён — выберите аккаунты ниже');
+  });
+  const whenText = (c) => (always(c) ? 'круглосуточно' : `с ${c.from} до ${c.to}`);
+  hvRadios($('#nWhen'), (b) => {
+    if (!v) return;
+    const c = config();
+    const all = b.dataset.when === 'always';
+    if (all === always(c)) return;
+    if (all) {
+      lastHours = { from: c.from, to: c.to };
+      try { localStorage.setItem(HOURS_KEY, JSON.stringify(lastHours)); } catch (e) { /* no storage */ }
+      c.from = '00:00'; c.to = '00:00';
+      if (c.text === NIGHT_TEXT) c.text = DAY_TEXT;
+    } else {
+      const h = lastHours && lastHours.from !== lastHours.to ? lastHours : { from: '19:00', to: '09:00' };
+      c.from = h.from; c.to = h.to;
+      if (c.text === DAY_TEXT) c.text = NIGHT_TEXT;
+    }
+    save(c);
   });
   for (const id of ['#nFrom', '#nTo', '#nZone', '#nAway', '#nText']) $(id).addEventListener('change', () => save());
   $('#nText').addEventListener('input', () => { if (v) paintPreview(); });
@@ -51,7 +77,10 @@
     el.querySelector('input').addEventListener('change', (e) => {
       const c = config();
       c.accounts = e.target.checked ? [...new Set([...c.accounts, id])] : c.accounts.filter((x) => x !== id);
-      save(c);
+      // an account switched on while the reply is off: the user wants it to answer
+      const start = e.target.checked && !c.enabled;
+      if (start) { c.enabled = true; c.accounts = [id]; }
+      save(c).then((ok) => { if (ok && start) toast(`Автоответ включён ${whenText(v.night)}`); });
     });
     el.querySelector('.n-own').addEventListener('click', () => {
       if (open.has(id)) open.delete(id); else open.add(id);
@@ -77,8 +106,8 @@
     if (!c.enabled) return ['выключен', 'off'];
     if (!on) return ['не отвечает в этом аккаунте', 'off'];
     if (a.paused) return [`на паузе: ${a.paused}`, 'bad'];
-    if (v.config.enabled && v.config.accounts.includes(a.id) && (v.has_key || v.providers.find((p) => p.id === v.config.provider)?.keyless)) return ['здесь работают автоответы', 'ok'];
-    if (!v.night_now) return [`ждёт ${c.from}`, 'off'];
+    if (v.config.enabled && v.config.accounts.includes(a.id) && (v.has_key || v.providers.find((p) => p.id === v.config.provider)?.keyless)) return ['здесь отвечает ИИ', 'ok'];
+    if (!v.night_now && !always(c)) return [`ждёт ${c.from}`, 'off'];
     if (a.status && /автоответ|отправляет|ждёт|загружается|не /.test(a.status)) return [a.status, /отправляет|ждёт|загружается/.test(a.status) ? 'wait' : /молчит/.test(a.status) ? 'off' : /не /.test(a.status) ? 'bad' : 'ok'];
     return [a.status || 'включён · следит за чатами', 'ok'];
   }
@@ -96,7 +125,8 @@
       have.delete(a.id);
       if (prev ? prev.nextSibling !== el : box.firstChild !== el) (prev ? prev.after(el) : box.prepend(el));
       prev = el;
-      const on = v.night.accounts.includes(a.id);
+      // while the whole reply is off no account answers: the switches say so
+      const on = v.night.enabled && v.night.accounts.includes(a.id);
       const av = el.querySelector('.av');
       av.style.setProperty('--c', x.color);
       av.textContent = hvInitials(x.name);
@@ -129,15 +159,22 @@
       sw.setAttribute('aria-label', `Автоответ в аккаунте ${hvQ(x.name)}`);
     }
     have.forEach((el) => el.remove());
-    const n = v.night.accounts.length;
+    const n = v.night.enabled ? v.night.accounts.length : 0;
     $('#nAccHint').textContent = n
-      ? 'В свои часы аккаунты с автоответом не засыпают. Если вы сами написали в чат, автоответ молчит там 60 мин.'
+      ? 'Пока автоответ работает, его аккаунты не засыпают. Если вы сами написали в чат, он молчит там 60 мин.'
       : 'Включите автоответ для нужных аккаунтов.';
   }
 
   function paintPreview() {
-    const c = { ...v.night, from: $('#nFrom').value || v.night.from, to: $('#nTo').value || v.night.to };
-    $('#nPreview').textContent = fill($('#nText').value.trim() || v.night.text, c);
+    const day = always(v.night);
+    const c = day ? v.night : { ...v.night, from: $('#nFrom').value || v.night.from, to: $('#nTo').value || v.night.to };
+    const text = $('#nText').value.trim() || (day ? DAY_TEXT : NIGHT_TEXT);
+    const odd = day && /\{(до|с)\}/.test(text);
+    const help = $('#nHelp');
+    help.classList.toggle('bad', odd);
+    help.innerHTML = odd ? 'Ответ круглосуточный, поэтому времени в нём нет: уберите из текста <b>{до}</b> и <b>{с}</b>.'
+      : day ? 'Так увидит клиент:' : '<b>{до}</b> и <b>{с}</b> заменятся временем из «Когда отвечать». Так увидит клиент:';
+    $('#nPreview').textContent = fill(text, c);
   }
 
   function paintLog() {
@@ -155,19 +192,26 @@
     const focused = document.activeElement;
     const set = (sel, val) => { const el = $(sel); if (el !== focused) el.value = val; };
     $('#nOn').checked = c.enabled;
-    set('#nFrom', c.from);
-    set('#nTo', c.to);
+    const day = always(c);
+    if (!day) { set('#nFrom', c.from); set('#nTo', c.to); }
+    document.querySelectorAll('#nWhen [data-when]').forEach((b) => {
+      const cur = (b.dataset.when === 'always') === day;
+      b.setAttribute('aria-checked', String(cur));
+      b.tabIndex = cur ? 0 : -1;
+    });
+    hvToggle($('#nHours'), !day);
     set('#nZone', c.zone);
     set('#nAway', String(c.away_min));
     set('#nText', c.text);
-    $('#nDep').classList.toggle('off', !c.enabled);
     const n = c.accounts.length;
     const zone = c.zone === 'moscow' ? 'по Москве' : 'по Киеву';
-    $('#nNote').textContent = !c.enabled ? `Выключен. По умолчанию — с 19:00 до 09:00 ${zone}.`
+    const gone = c.away_min ? `, когда вас нет ${c.away_min === 60 ? '1 ч' : c.away_min + ' мин'}` : '';
+    $('#nNote').textContent = !c.enabled ? 'Выключен: клиентам ничего не уходит.'
       : !n ? 'Включён, но ни один аккаунт не выбран.'
-        : `С ${c.from} до ${c.to} ${zone} · аккаунтов: ${n}${v.night_now ? ' · сейчас нерабочее время' : ''}.`;
+        : day ? `Круглосуточно${gone} · аккаунтов: ${n}.`
+          : `С ${c.from} до ${c.to} ${zone}${gone} · аккаунтов: ${n}.`;
     $('#nAwayNote').textContent = c.away_min === 0
-      ? 'Отвечает в эти часы всегда, даже если вы сидите в Hivo Max (кроме открытого у вас на экране аккаунта, пока вы в нём работаете).'
+      ? 'Отвечает, даже если вы сидите в Hivo Max (кроме открытого у вас на экране аккаунта, пока вы в нём работаете).'
       : `${window.hvDevice === 'телефоне' ? 'Hivo Max свёрнут, экран погас или вы не трогаете телефон' : 'Hivo Max свёрнут, открыта другая программа или никто не трогает мышь и клавиатуру'} ${c.away_min} мин.${c.enabled && v.night_now ? (v.away_for >= c.away_min ? ' Сейчас: вас нет — отвечает.' : ' Сейчас: вы здесь — молчит.') : ''}`;
     paintPreview();
     paintAccounts();

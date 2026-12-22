@@ -1,4 +1,4 @@
-// Hivo Max для iPhone: «Автоответы», «Автоответ в нерабочее время» и «Шаблоны» — те же модули,
+// Hivo Max для iPhone: «Автоответы» (режимы «Обычный» и «ИИ») и «Шаблоны» — те же модули,
 // что в Windows-версии (hivomax/src/autoreply.rs, ai.rs, night.rs, templates), перенесённые в оболочку.
 //
 // Как работает: раз в несколько секунд оболочка спрашивает у каждого загруженного аккаунта
@@ -28,11 +28,11 @@
   var AWAY = [0, 5, 10, 15, 30, 60];
   var HANDOFF_TEXT = "Сейчас подключу специалиста, он ответит вам в этом чате.";
   var NIGHT_TEXT = "Здравствуйте! Спасибо за сообщение. Сейчас нерабочее время — менеджер ответит вам после {до}.";
+  var DAY_TEXT = "Здравствуйте! Спасибо за сообщение. Менеджер скоро ответит вам.";
 
   var IC = {
     sort: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z"/></svg>',
     ai: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 9V7c0-1.1-.9-2-2-2h-3c0-1.66-1.34-3-3-3S9 3.34 9 5H6c-1.1 0-2 .9-2 2v2c-1.66 0-3 1.34-3 3s1.34 3 3 3v4c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4c1.66 0 3-1.34 3-3s-1.34-3-3-3zM7.5 11.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5S9.83 13 9 13s-1.5-.67-1.5-1.5zM16 17H8v-2h8v2zm-1-4c-.83 0-1.5-.67-1.5-1.5S14.17 10 15 10s1.5.67 1.5 1.5S15.83 13 15 13z"/></svg>',
-    night: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm4.2 14.2L11 13V7h1.5v5.2l4.5 2.7-.8 1.3z"/></svg>',
     tpl: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/></svg>',
   };
 
@@ -527,12 +527,12 @@
   var tab = "settings", models = A.models, modelsBusy = false, modelsErr = "", testNote = null, keyDraft = null, det = null;
   function refresh() {
     var k = H.sheet();
-    if (k === "ai" || k === "night") H.renderSheet();
+    if (k === "ai") H.renderSheet();
     H.renderStrip();
   }
   function sw(attr, on) { return '<input type="checkbox" class="sw" ' + attr + (on ? " checked" : "") + ">"; }
   function opt(v, label, cur) { return '<option value="' + esc(v) + '"' + (String(v) === String(cur) ? " selected" : "") + ">" + esc(label) + "</option>"; }
-  var RESULT = { sent: ["ответил", "ok"], handoff: ["передал человеку", "hand"], operator: ["вы ответили сами", "hand"], error: ["ошибка, пауза", "bad"], limit: ["лимит", "bad"], skip: ["не отправлено", "mute"], paused: ["пауза", "mute"], resumed: ["продолжил", "mute"], night: ["автоответ в нерабочее время", "ok"] };
+  var RESULT = { sent: ["ответил", "ok"], handoff: ["передал человеку", "hand"], operator: ["вы ответили сами", "hand"], error: ["ошибка, пауза", "bad"], limit: ["лимит", "bad"], skip: ["не отправлено", "mute"], paused: ["пауза", "mute"], resumed: ["продолжил", "mute"], night: ["автоответ", "ok"] };
   function journalHtml(list) {
     return list.length ? '<div class="card">' + list.slice(0, 100).map(function (j) {
       var x = RESULT[j.result] || [j.result, "mute"];
@@ -547,13 +547,32 @@
     if (!hasKey()) return '<span class="bad-t">нет ключа API</span>';
     return '<span class="on-dot"></span>отвечает · сегодня ' + sentToday(id, Date.now()) + " из " + A.cfg.limit;
   }
+  // «Обычный» или «ИИ»: что показывает лист. У каждого свой выключатель, можно включить оба
+  var mode = "";
+  function modeNow() { return mode || (A.cfg.enabled && !A.night.enabled ? "ai" : "plain"); }
+  function always() { return A.night.from === A.night.to; }
+  function nightWhen() { return always() ? "круглосуточно" : "с " + esc(A.night.from) + " до " + esc(A.night.to); }
+  function seg(attr, list, cur) {
+    return '<div class="seg in" role="radiogroup">' + list.map(function (x) {
+      return '<button role="radio" aria-checked="' + (x[0] === cur) + '" ' + attr + '="' + x[0] + '" class="' + (x[0] === cur ? "on" : "") + '">' + x[1] + "</button>";
+    }).join("") + "</div>";
+  }
+  function modeCard() {
+    var m = modeNow(), both = A.cfg.enabled && A.night.enabled, on = ' <i class="seg-on">вкл</i>';
+    return '<div class="card">' + seg("data-ai-mode", [["plain", "Обычный" + (A.night.enabled ? on : "")], ["ai", "ИИ" + (A.cfg.enabled ? on : "")]], m) + '<p class="note">' +
+      (both ? "Включены оба: там, где включён ИИ, отвечает он, в остальных аккаунтах уходит готовый текст." :
+        m === "plain" ? "Клиенту, который написал вам в личный чат, уходит ваш готовый текст, один раз за ночь или за сутки. Без ИИ и без ключа." :
+          "ИИ сам отвечает на вопросы клиентов по вашей базе знаний. Нужен ключ сервиса ИИ.") + "</p></div>";
+  }
   function renderAi() {
     var c = A.cfg, now = Date.now();
     var h = H.head("Автоответы") + '<div class="seg">' + [["settings", "Настройки"], ["chats", "Чаты"], ["journal", "Журнал"]].map(function (t) {
       return '<button data-ai-tab="' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '">' + t[1] + "</button>";
     }).join("") + '</div><div class="sh-body">';
-    if (tab === "settings") {
-      h += '<div class="card"><label class="row"><div><b>Включить автоответы</b><small>' +
+    if (tab === "settings") h += modeCard();
+    if (tab === "settings" && modeNow() === "plain") h += nightHtml();
+    else if (tab === "settings") {
+      h += '<div class="card"><label class="row"><div><b>Включить ответы ИИ</b><small>' +
         (c.enabled ? (hasKey() ? "Отвечает на новые сообщения в личных чатах" : "Нет ключа API — бот пока молчит") : "Выключены") + "</small></div>" + sw('data-ai="enabled"', c.enabled) + "</label>" +
         '<p class="note">Бот только отвечает: первым не пишет, группы и каналы не трогает. Если вы ответили сами, он молчит в этом чате час. На вопрос «вы бот?» честно скажет, что он ИИ, и позовёт человека.</p></div>';
       h += '<div class="sec">Аккаунты</div><div class="card">' + (S.accounts.length ? S.accounts.map(function (a) {
@@ -600,26 +619,28 @@
       if (groups.paused.length) { any = true; h += '<div class="sec">На паузе</div><div class="card">' + groups.paused.map(function (x) { return row(x, esc(x.r.reason || "пауза") + " · до " + new Date(x.r.pausedUntil).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }), "Вернуть боту", "resume"); }).join("") + "</div>"; }
       if (groups.answering.length) { any = true; h += '<div class="sec">Бот отвечает</div><div class="card">' + groups.answering.map(function (x) { return row(x, "последний ответ " + H.when(x.r.repliedAt), "Остановить здесь", "stop"); }).join("") + "</div>"; }
       if (!any) h += '<p class="empty">Пока ни одного чата.<br>Здесь появятся чаты, где бот отвечает или передал разговор вам.</p>';
-    } else h += journalHtml(A.journal.filter(function (j) { return j.result !== "night"; }));
+    } else h += journalHtml(A.journal);
     return h + "</div>";
   }
-  function renderNight() {
-    var n = A.night, k = nightKey(Date.now());
-    var h = H.head("Нерабочее время") + '<div class="sh-body">';
-    h += '<div class="card"><label class="row"><div><b>Включить</b><small>' + (n.enabled ? (k !== null ? "Сейчас нерабочее время — отвечает" : "Ответит с " + esc(n.from) + " до " + esc(n.to)) : "Выключен") + "</small></div>" + sw('data-n="enabled"', n.enabled) + "</label>" +
-      '<p class="note">Готовый текст без ИИ и без ключа. Уходит один раз за ночь в каждый личный чат, где написали в эти часы. Если в аккаунте включены автоответы, отвечает ИИ.</p></div>';
-    h += '<div class="sec">Когда</div><div class="card"><label class="row"><div><b>С</b></div><input type="time" data-n="from" value="' + esc(n.from) + '"></label>' +
-      '<label class="row"><div><b>До</b></div><input type="time" data-n="to" value="' + esc(n.to) + '"></label>' +
-      '<label class="row"><div><b>Менеджер не в сети</b><small>Никто не трогал Hivo Max</small></div><select data-n="away">' + AWAY.map(function (m) { return opt(m, m ? m + " мин" : "всегда в эти часы", n.away); }).join("") + "</select></label></div>";
-    h += '<div class="sec">Текст</div><div class="card pad"><textarea rows="4" data-n-text="text">' + esc(n.text) + '</textarea><p class="note" style="margin-top:-4px">{до} и {с} заменятся на время. Так увидит клиент: «' + esc(fillNight(n.text)) + "»</p></div>";
-    h += '<div class="sec">Аккаунты</div><div class="card">' + (S.accounts.length ? S.accounts.map(function (a) {
+  function nightHtml() {
+    var n = A.night, k = nightKey(Date.now()), day = always(), odd = day && /\{(до|с)\}/.test(n.text);
+    var gone = n.away ? ", когда вас нет " + (n.away === 60 ? "1 ч" : n.away + " мин") : "";
+    var h = '<div class="card"><label class="row"><div><b>Включить автоответ</b><small>' +
+      (n.enabled ? (day ? "Круглосуточно" : "С " + esc(n.from) + " до " + esc(n.to)) + gone + (k !== null && !day ? " · сейчас работает" : "") : "Выключен: клиентам ничего не уходит") + "</small></div>" + sw('data-n="enabled"', n.enabled) + "</label>" +
+      '<div class="lbl" style="margin-top:12px">Что ответить клиенту</div><textarea rows="4" data-n-text="text">' + esc(n.text) + '</textarea><p class="note" style="margin-top:-4px">' +
+      (odd ? '<span class="bad-t">Ответ круглосуточный: уберите из текста {до} и {с}.</span> ' : day ? "" : "{до} и {с} заменятся на время. ") + "Так увидит клиент: «" + esc(fillNight(n.text)) + "»</p></div>";
+    h += '<div class="sec">Когда отвечать</div><div class="card">' + seg("data-n-when", [["hours", "По времени"], ["always", "Круглосуточно"]], day ? "always" : "hours") +
+      (day ? "" : '<label class="row"><div><b>С</b></div><input type="time" data-n="from" value="' + esc(n.from) + '"></label>' +
+      '<label class="row"><div><b>До</b></div><input type="time" data-n="to" value="' + esc(n.to) + '"></label>') +
+      '<label class="row"><div><b>Отвечать, если меня нет</b><small>Никто не трогал Hivo Max</small></div><select data-n="away">' + AWAY.map(function (m) { return opt(m, m ? (m === 60 ? "1 ч" : m + " мин") : "отвечать всегда", n.away); }).join("") + "</select></label></div>";
+    h += '<div class="sec">В каких аккаунтах</div><div class="card">' + (S.accounts.length ? S.accounts.map(function (a) {
       return '<div class="row"><span class="av" style="background:' + esc(a.color) + '">' + esc(H.initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" +
-        (n.accounts[a.id] ? (A.paused[a.id] ? '<span class="bad-t">пауза</span>' : '<span class="on-dot"></span>включён') + (n.texts[a.id] ? " · свой текст" : "") : '<span class="on-dot off"></span>выключен') + '</small><button class="lnk" data-n-own="' + a.id + '">' + (n.texts[a.id] ? "Изменить свой текст" : "Свой текст") + "</button></div>" + sw('data-n-acc="' + a.id + '"', !!n.accounts[a.id]) + "</div>" +
+        (n.enabled && n.accounts[a.id] ? (A.paused[a.id] ? '<span class="bad-t">пауза</span>' : '<span class="on-dot"></span>включён') + (n.texts[a.id] ? " · свой текст" : "") : '<span class="on-dot off"></span>выключен') + '</small><button class="lnk" data-n-own="' + a.id + '">' + (n.texts[a.id] ? "Изменить свой текст" : "Свой текст") + "</button></div>" + sw('data-n-acc="' + a.id + '"', n.enabled && !!n.accounts[a.id]) + "</div>" +
         (ownOpen[a.id] ? '<textarea rows="2" data-n-texts="' + a.id + '" placeholder="Пусто — общий текст">' + esc(n.texts[a.id] || "") + "</textarea>" : "");
     }).join("") : '<p class="note">Сначала добавьте аккаунт.</p>') + "</div>";
     h += '<div class="sec">На iPhone</div><div class="card"><p class="note">Работает, пока Hivo Max открыт на экране (например, iPhone на подставке на зарядке). Закрытое приложение iPhone замораживает.</p></div>';
     h += '<div class="sec">Последние ответы</div>' + journalHtml(A.journal.filter(function (j) { return j.result === "night"; }).slice(0, 20));
-    return h + "</div>";
+    return h;
   }
   var ownOpen = {};
   var tplEdit = -1;
@@ -642,8 +663,9 @@
 
   // ---------- действия ----------
   function aiClick(e) {
-    var t = e.target.closest("[data-ai-tab],[data-ai-resume],[data-ai-do],[data-ai-chat]");
-    if (!t) return false;
+    var t = e.target.closest("[data-ai-tab],[data-ai-mode],[data-ai-resume],[data-ai-do],[data-ai-chat]");
+    if (!t) return nightClick(e);
+    if (t.dataset.aiMode) { mode = t.dataset.aiMode; H.renderSheet(); return true; }
     if (t.dataset.aiTab) { tab = t.dataset.aiTab; H.renderSheet(); return true; }
     if (t.dataset.aiResume) { delete A.paused[t.dataset.aiResume]; journal(t.dataset.aiResume, "", "", "resumed", "Бот снова отвечает"); return true; }
     if (t.dataset.aiChat) {
@@ -695,7 +717,7 @@
     } else if (t.dataset.aiText) {
       c[t.dataset.aiText] = t.dataset.aiText === "handoff" ? t.value.trim() || HANDOFF_TEXT : t.value;
       save(); return; // не перерисовываем, чтобы не сбить курсор
-    } else return;
+    } else { nightChange(e); return; }
     save(); H.renderSheet(); H.renderStrip();
   }
   function aiInput(e) {
@@ -703,19 +725,40 @@
     if (t.id === "aiKey") { keyDraft = t.value; det = null; }
   }
   function nightClick(e) {
-    var t = e.target.closest("[data-n-own]");
+    var t = e.target.closest("[data-n-own],[data-n-when]"), n = A.night;
     if (!t) return false;
+    if (t.dataset.nWhen) {
+      if ((t.dataset.nWhen === "always") === always()) return true;
+      if (always()) {
+        var was = n.hours || {};
+        n.from = hm(was.from) !== null && was.from !== was.to ? was.from : "19:00"; n.to = hm(was.to) !== null && was.from !== was.to ? was.to : "09:00";
+        if (n.text === DAY_TEXT) n.text = NIGHT_TEXT;
+      } else {
+        n.hours = { from: n.from, to: n.to }; // к ним вернёмся с «Круглосуточно»
+        n.from = n.to = "00:00";
+        if (n.text === NIGHT_TEXT) n.text = DAY_TEXT;
+      }
+      save(); H.renderSheet(); H.renderStrip();
+      return true;
+    }
     ownOpen[t.dataset.nOwn] = !ownOpen[t.dataset.nOwn];
     H.renderSheet();
     return true;
   }
   function nightChange(e) {
     var t = e.target, n = A.night;
-    if (t.dataset.nAcc) { if (t.checked) n.accounts[t.dataset.nAcc] = true; else delete n.accounts[t.dataset.nAcc]; }
-    else if (t.dataset.n === "enabled") { n.enabled = t.checked; if (n.enabled && S.accounts.length === 1) n.accounts[S.accounts[0].id] = true; }
+    if (t.dataset.nAcc) {
+      // аккаунт включили при выключенном автоответе: значит, он нужен в этом аккаунте
+      if (t.checked && !n.enabled) { n.enabled = true; n.accounts = {}; }
+      if (t.checked) n.accounts[t.dataset.nAcc] = true; else delete n.accounts[t.dataset.nAcc];
+    } else if (t.dataset.n === "enabled") {
+      n.enabled = t.checked;
+      // аккаунты ещё не выбирали: включаем все, как в Hivo Space
+      if (n.enabled && !S.accounts.some(function (a) { return n.accounts[a.id]; })) S.accounts.forEach(function (a) { n.accounts[a.id] = true; });
+    }
     else if (t.dataset.n === "away") n.away = Number(t.value) || 0;
     else if (t.dataset.n === "from" || t.dataset.n === "to") { if (hm(t.value) !== null) n[t.dataset.n] = t.value; }
-    else if (t.dataset.nText) { n.text = t.value.trim() || NIGHT_TEXT; }
+    else if (t.dataset.nText) { n.text = t.value.trim() || (always() ? DAY_TEXT : NIGHT_TEXT); }
     else if (t.dataset.nTexts) { if (t.value.trim()) n.texts[t.dataset.nTexts] = t.value.trim(); else delete n.texts[t.dataset.nTexts]; }
     else return;
     save(); H.renderSheet(); H.renderStrip();
@@ -748,9 +791,12 @@
   H.ext.ai = {
     flush: function () { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify(A)); } catch (e) {} },
     render: renderAi, click: aiClick, change: aiChange, input: aiInput,
-    open: function () { testNote = null; keyDraft = null; },
+    open: function () { testNote = null; keyDraft = null; mode = ""; tab = "settings"; },
+    row: function () {
+      return { icon: IC.ai, title: "Автоответы", sub: "обычный: " + (A.night.enabled ? nightWhen() : "выключен") + " · ИИ: " + (A.cfg.enabled ? "включён" : "выключен") };
+    },
     tile: function () {
-      var on = S.accounts.some(function (a) { return aiOn(a.id); });
+      var on = S.accounts.some(function (a) { return aiOn(a.id) || nightOn(a.id); });
       var warn = A.cfg.enabled && S.accounts.some(function (a) { return A.cfg.accounts[a.id] && A.paused[a.id]; });
       return { icon: IC.ai, label: "Автоответы", on: on || warn, warn: warn, badge: warn ? "!" : "" };
     },
@@ -761,10 +807,6 @@
     },
     patrol: function (id) { H.live[id].lastAi = Date.now(); },
     forget: function (id) { delete A.chats[id]; delete A.sent[id]; delete A.paused[id]; delete A.cfg.accounts[id]; delete A.night.accounts[id]; delete A.night.texts[id]; save(); },
-  };
-  H.ext.night = {
-    render: renderNight, click: nightClick, change: nightChange,
-    row: function () { return { icon: IC.night, title: "Автоответ в нерабочее время", sub: A.night.enabled ? "с " + esc(A.night.from) + " до " + esc(A.night.to) : "выключен" }; },
   };
   H.ext.tpl = {
     render: renderTpl, click: tplClick,

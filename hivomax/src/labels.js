@@ -276,9 +276,20 @@
     const r = rec(c);
     statuses().forEach((s) => box.append(item(p, s.name, s.color, r.status === s.id, () => { r.status = r.status === s.id ? '' : s.id; put(c, r); closePop(); })));
     if (r.status) box.append(item(p, 'Убрать статус', '', null, () => { r.status = ''; put(c, r); closePop(); }));
-    const edit = item(p, 'Изменить статусы…', '', null, () => statusEdit(a, statuses().map((x) => ({ ...x }))));
+    const own = () => statuses().map((x) => ({ ...x }));
+    if (statuses().length < STATUS_MAX) box.append(item(p, '+ Свой статус', '', null, () => { const list = own(); const i = statusAdd(list); statusEdit(a, list); focusStatus(i); }));
+    const edit = item(p, 'Изменить статусы…', '', null, () => statusEdit(a, own()));
     edit.style.color = p.mut; box.append(edit);
   }, 'Статус диалога');
+  // a new status without a name yet, before «Готово»; its place in the list
+  const statusAdd = (list) => {
+    const used = list.map((x) => x.color);
+    const end = list.findIndex((x) => x.id === 'done');
+    const at = end < 0 ? list.length : end;
+    list.splice(at, 0, { id: 's' + Date.now().toString(36), name: '', color: COLORS.find((x) => !used.includes(x)) || COLORS[0] });
+    return at;
+  };
+  const focusStatus = (i) => setTimeout(() => { const f = pop && pop.querySelectorAll('input')[i]; if (f) f.focus(); }, 0);
   // «Изменить статусы»: name, colour, order, add and delete; one set for all accounts
   const statusEdit = (a, list) => popup(a, (box, p) => {
     box.style.width = '320px'; box.style.maxHeight = 'calc(100vh - 16px)'; box.style.overflowY = 'auto';
@@ -312,14 +323,7 @@
     };
     const row = el('div', 'display:flex;justify-content:space-between;gap:6px;padding-top:6px');
     const add = el('button', `border:0;border-radius:8px;padding:7px 10px;background:none;color:${p.fg};font:inherit;font-weight:500;cursor:pointer;${list.length < STATUS_MAX ? '' : 'visibility:hidden'}`, '+ Статус');
-    press(add, () => {
-      const used = list.map((x) => x.color);
-      const end = list.findIndex((x) => x.id === 'done');
-      const at = end < 0 ? list.length : end;
-      list.splice(at, 0, { id: 's' + Date.now().toString(36), name: '', color: COLORS.find((x) => !used.includes(x)) || COLORS[0] });
-      again();
-      setTimeout(() => { const f = pop && pop.querySelectorAll('input')[at]; if (f) f.focus(); }, 0);
-    });
+    press(add, () => { const i = statusAdd(list); again(); focusStatus(i); });
     const ok = el('button', 'border:0;border-radius:8px;padding:7px 14px;background:#0068d9;color:#fff;font:inherit;font-weight:500;cursor:pointer', 'Сохранить');
     press(ok, keep);
     row.append(add, ok); box.append(row);
@@ -385,18 +389,24 @@
     const at = (h, m, addDays) => { const d = new Date(); d.setDate(d.getDate() + addDays); d.setHours(h, m, 0, 0); return d.getTime(); };
     [['Через 1 час', () => Date.now() + 36e5], ['Через 3 часа', () => Date.now() + 3 * 36e5], ['Завтра в 10:00', () => at(10, 0, 1)], ['Через неделю', () => at(10, 0, 7)]]
       .forEach(([n, f]) => box.append(item(p, n, '', null, () => set(f()))));
-    const row = el('div', 'display:flex;gap:6px;padding:6px 4px 2px');
+    const own = el('div', `padding:8px 10px 0;font-size:12px;color:${p.mut}`, 'Своё время');
+    const row = el('div', 'display:flex;gap:6px;padding:4px 4px 2px');
     const dt = el('input', `flex:1;min-width:0;height:30px;border:1px solid ${p.line};border-radius:8px;padding:0 6px;background:transparent;color:${p.fg};font:inherit;outline:0`);
     dt.type = 'datetime-local';
     const base = new Date(r.remind ? r.remind.at : Date.now() + 36e5);
     dt.value = `${base.getFullYear()}-${two(base.getMonth() + 1)}-${two(base.getDate())}T${two(base.getHours())}:${two(base.getMinutes())}`;
     const ok = el('button', 'border:0;border-radius:8px;padding:0 12px;background:#0068d9;color:#fff;font:inherit;font-weight:500;cursor:pointer', 'OK');
-    press(ok, () => { const v = new Date(dt.value).getTime(); if (v > Date.now()) set(v); });
+    dt.setAttribute('aria-label', 'Своё время');
+    press(ok, () => {
+      const v = new Date(dt.value).getTime();
+      if (v > Date.now()) { set(v); return; }
+      own.textContent = 'Это время уже прошло, выберите позже'; own.style.color = '#e53935'; own.setAttribute('role', 'alert');
+    });
     row.append(dt, ok);
     const t = el('input', `display:block;width:100%;box-sizing:border-box;height:30px;margin-top:6px;border:1px solid ${p.line};border-radius:8px;padding:0 9px;background:transparent;color:${p.fg};font:inherit;outline:0`);
     t.placeholder = 'О чём напомнить (необязательно)'; t.maxLength = 300; t.value = (r.remind && r.remind.text) || '';
     [dt, t].forEach((x) => x.addEventListener('keydown', (e) => e.stopPropagation()));
-    box.append(row, t);
+    box.append(own, row, t);
     if (r.remind) box.append(item(p, 'Убрать напоминание', '', null, () => { delete r.remind; put(c, r); closePop(); }));
   }, 'Напоминание');
   const btn = (p, text) => {

@@ -138,6 +138,20 @@ window.hvToggle = (el, show, preset) => {
   el.addEventListener('animationend', onEnd);
   el._hvOut = fin;
 };
+// A row of role=radio buttons: a click or the arrow keys pick one.
+window.hvRadios = (box, onPick) => {
+  const all = [...box.querySelectorAll('[role=radio]')];
+  all.forEach((b, i) => {
+    b.addEventListener('click', () => onPick(b));
+    b.addEventListener('keydown', (e) => {
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      const to = all[(i + d + all.length) % all.length];
+      to.focus(); onPick(to);
+    });
+  });
+};
 window.hvIsShown = (el) => !!el && !el.hidden && !el._hvOut;
 // Every element with data-m="<preset>" plays that preset whenever it is unhidden (el.hidden = false).
 window.hvAutoMotion = (root = document.body) => {

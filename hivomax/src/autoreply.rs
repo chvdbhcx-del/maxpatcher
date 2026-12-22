@@ -548,7 +548,8 @@ pub fn badges<R: Runtime>(app: &AppHandle<R>) -> HashMap<String, Badge> {
                     paused: paused.is_some(),
                     note: match paused {
                         Some(why) => format!("на паузе: {why}"),
-                        None => format!("в нерабочее время, {}–{}", book.night.from, book.night.to),
+                        None if book.night.from == book.night.to => "круглосуточно".into(),
+                        None => format!("с {} до {}", book.night.from, book.night.to),
                     },
                 },
             );
