@@ -31,7 +31,7 @@ body.only-bc .bc-top > h2 { display: none; }
 .bc-state { display: none; align-items: center; gap: 0.5rem; height: 2rem; padding: 0 0.875rem; margin-right: 0.5rem; border-radius: 1rem; font-size: 0.875rem; white-space: nowrap;
   --c: var(--color-primary); color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
 body.only-bc .bc-state { display: inline-flex; }
-.bc-state i { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--c); }
+.bc-state i { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--c); transform: translateY(-0.9px); }
 .bc-state.live { --c: var(--color-success, #22b07d); }
 .bc-state.live i { animation: bc-pulse 1.6s ease-in-out infinite; }
 .bc-state.pause { --c: #e09f3e; }
