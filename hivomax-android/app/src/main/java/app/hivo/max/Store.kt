@@ -105,8 +105,11 @@ class Settings(
     }
 
     /** «Тихие часы» are on at [min] (minutes since midnight). */
-    fun quietAt(min: Long): Boolean =
-        quiet && Night.windowKey(AutoReply.parseHm(quietFrom) ?: return false, AutoReply.parseHm(quietTo) ?: return false, min) != null
+    fun quietAt(min: Long): Boolean {
+        val from = AutoReply.parseHm(quietFrom) ?: return false
+        val to = AutoReply.parseHm(quietTo) ?: return false
+        return quiet && Night.windowKey(from, to, min) != null
+    }
 
     companion object {
         val KEEP_RECENT = listOf(0, 1, 2, 3, 5)
