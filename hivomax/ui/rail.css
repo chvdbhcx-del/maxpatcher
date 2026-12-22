@@ -197,3 +197,9 @@ body { background: var(--rail-bg); color: var(--rail-fg); user-select: none; ove
 
 /* «Входящие»: the badge sits on the icon like an account's */
 #inBtn .f-icon { position: relative; }
+
+/* «Группы»: the folder takes the colour of the group shown; a dot when the accounts left out have unread messages */
+.grp.on .f-icon { color: var(--c); }
+.grp.on .f-title { color: var(--rail-fg); }
+.grp.rest .f-icon::after { content: ''; position: absolute; top: 0.125rem; right: -0.125rem; width: 0.5rem; height: 0.5rem; border-radius: 50%;
+  background: var(--rail-fill); box-shadow: 0 0 0 2px var(--rail-bg); }

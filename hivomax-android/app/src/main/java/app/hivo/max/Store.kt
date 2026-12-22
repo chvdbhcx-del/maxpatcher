@@ -128,6 +128,7 @@ class Store private constructor(private val file: AtomicFile?) {
     val accounts = mutableListOf<Account>()
     var active: String? = null
     var settings = Settings()
+    val groups = Groups()
     val pendingDelete = mutableSetOf<String>()
     /**
      * The file and its previous copy could not be read at start: this run starts empty and saves nothing, so the
@@ -167,6 +168,7 @@ class Store private constructor(private val file: AtomicFile?) {
             .put("active", active ?: JSONObject.NULL)
             .put("accounts", JSONArray().also { arr -> accounts.forEach { arr.put(it.toJson()) } })
             .put("settings", settings.toJson())
+            .put("groups", groups.toJson())
             .put("pending_delete", JSONArray(pendingDelete.toList()))
         // the save before stays as accounts.json.prev, for a file that breaks later
         val base = file.baseFile
@@ -217,6 +219,10 @@ class Store private constructor(private val file: AtomicFile?) {
         }
         active = o.optString("active").takeIf { id -> accounts.any { it.id == id } } ?: accounts.firstOrNull()?.id
         settings = Settings.fromJson(o.optJSONObject("settings"))
+        o.optJSONObject("groups")?.let { g ->
+            groups.current = g.optString("current")
+            groups.set(g.optJSONArray("list"), accounts.map { it.id }.toSet())
+        }
         o.optJSONArray("pending_delete")?.let { arr ->
             for (i in 0 until arr.length()) arr.optString(i).takeIf(::validId)?.let(pendingDelete::add)
         }
@@ -250,6 +256,8 @@ class Store private constructor(private val file: AtomicFile?) {
                 Account("d000000000000005", "Аккаунт 5", "#E53935", unread = 0),
             ).forEach(s.accounts::add)
             s.active = s.accounts[0].id
+            s.groups.list += Group("g1", "Работа", "#7B61FF", mutableListOf(s.accounts[0].id, s.accounts[2].id, s.accounts[3].id))
+            s.groups.list += Group("g2", "Личное", "#F7891F", mutableListOf(s.accounts[1].id), notify = false)
             return s
         }
 

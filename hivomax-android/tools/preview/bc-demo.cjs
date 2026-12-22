@@ -47,10 +47,18 @@ function scenarios(demo) {
     { name: 'bc-4-accounts-light', scheme: 'light', state: st, bc: bcView(), section: 'bc', run: "document.querySelector('#bcAccounts').closest('.card').scrollIntoView({block:'start'})", wait: 900 },
     { name: 'bc-5-progress-light', scheme: 'light', state: st, bc: bcView(), section: 'bc', run: "document.querySelector('#bcTable').closest('.card').scrollIntoView({block:'start'})", wait: 900 },
     { name: 'set-1-links-light', scheme: 'light', state: st, bc: bcView(), ai: nightView(), run: "document.querySelector('#aiLink').scrollIntoView({block:'start'})", wait: 900 },
+    { name: 'set-6-groups-light', scheme: 'light', state: { ...st, groups }, bc: bcView(), ai: nightView(), section: 'groupsCard', wait: 2200 },
+    { name: 'set-7-groups-dark', scheme: 'dark', state: { ...st, groups }, bc: bcView(), ai: nightView(), section: 'groupsCard', wait: 2200 },
     { name: 'set-2-night-light', scheme: 'light', state: st, bc: bcView(), ai: nightView(), run: "document.querySelector('#night').scrollIntoView({block:'start'})", wait: 900 },
     { name: 'set-3-night-dark', scheme: 'dark', state: st, bc: bcView(), ai: nightView(), run: "document.querySelector('#nAccounts').scrollIntoView({block:'start'})", wait: 900 },
     { name: 'set-4-proxy-light', scheme: 'light', state: st, bc: bcView(), ai: nightView(), px: { supported: true, on: true, label: 'http://185.22.10.4:3128', login: true, applied: true }, run: "document.querySelector('#proxy').scrollIntoView({block:'start'})", wait: 900 },
   ];
 }
+
+// «Группы аккаунтов»
+const groups = { current: '', list: [
+  { id: 'g1', name: 'Работа', color: '#7B61FF', accounts: ['a1', 'a3'], notify: true, quiet: true, quiet_from: '19:00', quiet_to: '09:00' },
+  { id: 'g2', name: 'Личное', color: '#F7891F', accounts: ['a2'], notify: false, quiet: false, quiet_from: '22:00', quiet_to: '08:00' },
+] };
 
 module.exports = { bcView, scenarios };

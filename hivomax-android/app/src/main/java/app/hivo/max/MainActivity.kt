@@ -269,6 +269,8 @@ class MainActivity : Activity(), AccountBar.Listener {
     private fun render() {
         if (isDestroyed) return
         bar.render(hub.tiles(), hub.panelOpen, hub.update != null, hub.modulesMark(), hub.panelOpen && hub.panelModule.isNotEmpty())
+        val groups = hub.store.groups
+        bar.renderGroups(groups.list.isNotEmpty(), groups.shown, hub.store.accounts.any { it.unread > 0 && !groups.shows(it.id) })
         val sel = when {
             fmenu?.isShowing == true || (hub.panelOpen && hub.panelModule.isNotEmpty()) -> "features"
             hub.panelOpen -> "settings"
@@ -296,6 +298,24 @@ class MainActivity : Activity(), AccountBar.Listener {
     override fun onAdd() {
         closeSettings()
         hub.add()
+    }
+
+    /** «Группы»: which accounts the strip, «Входящие» and «Все чаты» show. */
+    override fun onGroups() {
+        val g = hub.store.groups
+        val sheet = Sheet(this).header("Группы", null, "Остаются только аккаунты выбранной группы, остальные продолжают работать")
+            .item(if (g.shown == null) "check" else "fam.folder", "Все аккаунты") { hub.showGroup("") }
+        for (x in g.list) sheet.item(if (x.id == g.current) "check" else "fam.folder", x.name) { hub.showGroup(x.id) }
+        sheet.divider().item("fam.settings", "Настроить группы") { openSettings("groupsCard") }.show()
+    }
+
+    /** «Группа» of one account. */
+    private fun pickGroup(a: Account) {
+        val own = hub.store.groups.of(a.id)
+        val sheet = Sheet(this).header(a.name, a.color, "В какой группе этот аккаунт")
+            .item(if (own == null) "check" else "fam.folder", "Без группы") { hub.putInGroup(a.id, "") }
+        for (x in hub.store.groups.list) sheet.item(if (x === own) "check" else "fam.folder", x.name) { hub.putInGroup(a.id, x.id) }
+        sheet.divider().item("fam.settings", "Настроить группы") { openSettings("groupsCard") }.show()
     }
 
     override fun onSettings() {
@@ -415,7 +435,7 @@ class MainActivity : Activity(), AccountBar.Listener {
 
     /** The menu of «Функции», as on the sites: Входящие, Все чаты, Рассылка, Автоответы, Автоповтор. */
     private fun featureItems(): List<FeatureMenu.Item> {
-        val unread = hub.store.accounts.sumOf { it.unread }
+        val unread = hub.store.accounts.filter { hub.store.groups.shows(it.id) }.sumOf { it.unread }
         val ai = when (hub.ai.mark()) {
             "on" -> "включено"
             "paused" -> "на паузе"
@@ -455,6 +475,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         sheet.item("inbox", "Только личные сообщения", on = a.personalOnly) {
             hub.update(id, org.json.JSONObject().put("personal_only", !a.personalOnly))
         }
+        sheet.item("fam.folder", hub.store.groups.of(id)?.let { "Группа · ${it.name}" } ?: "Группа") { pickGroup(a) }
         sheet.item("phone", "Звонки и микрофон") { openSettings("calls") }
             .divider()
             .item("trash", "Удалить аккаунт", isDanger = true) { confirmRemove(a) }

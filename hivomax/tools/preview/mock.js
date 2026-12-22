@@ -83,6 +83,10 @@ var AI_MODELS = {
       state: {
         accounts, active: accounts[0]?.id ?? null, panel_open: /settings|bcpage|aipage|rppage|inpage/.test(scen), panel_repeat: /rppage/.test(scen), panel_inbox: /inpage/.test(scen), panel_all: /inall/.test(scen), inbox_unread: 5, repeat: { on: /rp/.test(scen) && !/rpoff/.test(scen), waiting: /rp/.test(scen) && !/rpoff/.test(scen) ? 4 : 0 }, panel_broadcast: /bcpage/.test(scen), panel_ai: /aipage/.test(scen), broadcasting: /bcpage/.test(scen) && !/bcempty|bcdraft|bcpaused|bctrial/.test(scen),
         lock: { on: /lock/.test(scen), auto: /lock/.test(scen) ? 5 : 0 },
+        groups: /group/.test(scen) ? { current: /pick/.test(scen) ? 'g1' : '', list: [
+          { id: 'g1', name: 'Работа и магазин', color: '#7B61FF', accounts: ['a1', 'a3', 'a4'], notify: true, quiet: true, quiet_from: '19:00', quiet_to: '09:00' },
+          { id: 'g2', name: 'Личное', color: '#F7891F', accounts: ['a2'], notify: false, quiet: false, quiet_from: '22:00', quiet_to: '08:00' },
+        ] } : { current: '', list: [] },
         app_net: appNet, calls_direct_now: false, pool,
         update: /update/.test(scen) ? { version: '0.1.4', build: 42 } : null,
         version: '0.1.3', build: 17,
@@ -147,6 +151,8 @@ var AI_MODELS = {
     account_add: ({ name } = {}) => { const s = H().state; const id = 'n' + s.accounts.length; s.accounts.push({ net: null, net_now: s.app_net, id, name: name || 'Аккаунт ' + (s.accounts.length + 1), color: '#00a7b5', unread: 0, asleep: false, checking: false, keep_awake: false, checked_at: 0, audio: false, media: { mic: 'ask', camera: 'ask', screen: 'allow' } }); s.active = id; s.panel_open = false; },
     settings_set: ({ settings }) => { H().state.settings = settings; },
     lock_now: () => {},
+    groups_set: ({ list }) => { H().state.groups.list = structuredClone(list); },
+    groups_menu: () => {},
     lock_auto: ({ minutes }) => { H().state.lock.auto = minutes; },
     lock_set: ({ password, current }) => { const s = H().state; if (s.lock.on && current !== '1234') throw 'Неверный пароль'; if (password.length < 4) throw 'Не короче 4 символов'; s.lock = { on: true, auto: s.lock.auto }; },
     lock_off: ({ current }) => { if (current !== '1234') throw 'Неверный пароль'; H().state.lock = { on: false, auto: 0 }; },

@@ -115,6 +115,7 @@
   var I = {
     grid: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>',
     rep: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>',
+    folder: '<svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>',
     gear: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>',
     moon: '<svg viewBox="0 0 24 24"><path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3z"/></svg>',
@@ -269,6 +270,7 @@
   function show(id) {
     var before = S.active;
     S.active = id;
+    if (id && EXT.groups) EXT.groups.reveal(id);
     save();
     document.body.classList.toggle("first", !id);
     if (id) $("home").hidden = true; else mShow($("home"), "fade");
@@ -372,8 +374,9 @@
     return S.accounts.reduce(function (n, a) { return n + (a.repeatOn ? (S.waiting[a.id] || []).length : 0); }, 0);
   }
   function renderStrip() {
-    var h = '<div class="accs">';
+    var h = (EXT.groups ? EXT.groups.strip() : "") + '<div class="accs">';
     S.accounts.forEach(function (a) {
+      if (EXT.groups && !EXT.groups.shows(a.id)) return;
       var l = live[a.id], asleep = !(l && l.frame) || l.patrol, u = S.unread[a.id] || 0;
       h += '<button class="tile' + (S.active === a.id ? " on" : "") + (asleep ? " sleep" : "") + '" data-id="' + a.id + '">' +
         '<span class="a" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) +
@@ -444,7 +447,7 @@
     items.push(["settings", { icon: I.gear, label: "Настройки", on: true }]);
     $("tabs").innerHTML = items.map(function (it) {
       var x = it[1];
-      return '<button data-act="' + it[0] + '" class="' + (cur === it[0] || (it[0] === "settings" && /^(settings|tpl|night|sort|lock)$/.test(cur)) || (it[0] === "features" && /^(features|inbox|bcast|ai|repeat)$/.test(cur)) ? "on" : "") + '"><span class="ti' + (x.on ? "" : " off") + '">' + x.icon +
+      return '<button data-act="' + it[0] + '" class="' + (cur === it[0] || (it[0] === "settings" && /^(settings|tpl|night|sort|lock|groups)$/.test(cur)) || (it[0] === "features" && /^(features|inbox|bcast|ai|repeat)$/.test(cur)) ? "on" : "") + '"><span class="ti' + (x.on ? "" : " off") + '">' + x.icon +
         (x.badge ? '<span class="badge' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : x.on && x.dot !== false && it[0] !== "settings" && it[0] !== "inbox" ? '<span class="dot' + (x.warn ? " warn" : "") + '"></span>' : "") +
         "</span>" + x.label + "</button>";
     }).join("");
@@ -486,7 +489,8 @@
     if (t.dataset.id) {
       if (t.dataset.id === S.active) openMenu(t.dataset.id);
       else show(t.dataset.id);
-    } else if (t.dataset.act === "add") openSheet("add");
+    } else if (t.dataset.act === "groups") openGroups();
+    else if (t.dataset.act === "add") openSheet("add");
     else if (t.dataset.act === "repeat") openSheet("repeat");
     else if (t.dataset.act === "features") openSheet("features");
     else if (t.dataset.act === "settings") openSheet("settings");
@@ -594,7 +598,7 @@
   var RESULT = { sent: ["повтор отправлен", "ok"], replied: ["клиент ответил", "hand"], own: ["вы написали сами", "hand"], cancel: ["отменено вами", "mute"], late: ["не отправлено: прошло больше 3 суток", "bad"], error: ["ошибка", "bad"] };
   var FEAT_SUB = { inbox: "Непрочитанные чаты всех аккаунтов в одном списке", bcast: "Сообщение по списку номеров, по одному с паузой", ai: "Ответы по правилам и с помощью ИИ, шаблоны" };
   /** Разделы, которые открываются из «Настроек»: у них есть стрелка назад. */
-  var SUB = /^(tpl|sort|night|lock)$/;
+  var SUB = /^(tpl|sort|night|lock|groups)$/;
   var GO = '<span class="go">' + I.right + "</span>";
   function head(title, titled) {
     return '<div class="sh-head">' + (SUB.test(sheetKind) ? '<button class="x back" data-act="back" aria-label="Назад в настройки">' + I.left + "</button>" : "") +
@@ -679,7 +683,7 @@
         return '<div class="row" data-menu="' + a.id + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" +
           (live[a.id] && live[a.id].frame ? "загружен" : "спит") + (a.pinned ? " · не усыплять" : "") + '</small></div>' + GO + "</div>";
       }).join("") || '<p class="note">Аккаунтов пока нет.</p>') + "</div>" +
-        '<div class="sec">Чаты и ответы</div><div class="card">' + ["tpl", "sort", "night", "lock"].map(function (k) {
+        '<div class="sec">Чаты и ответы</div><div class="card">' + ["groups", "tpl", "sort", "night", "lock"].map(function (k) {
           var x = EXT[k] && EXT[k].row && EXT[k].row();
           return x ? '<div class="row" data-open="' + k + '"><span class="ic">' + x.icon + "</span><div><b>" + x.title + "</b><small>" + x.sub + '</small></div>' + GO + "</div>" : "";
         }).join("") + "</div>" +
@@ -738,6 +742,7 @@
       } else {
         var id = "a" + Date.now().toString(36);
         S.accounts.push({ id: id, name: name, color: pickColor, repeatOn: false, repeatOnAt: 0 });
+        if (EXT.groups) EXT.groups.added(id);
         save(); closeSheet(); show(id);
       }
     }
@@ -784,6 +789,11 @@
   }
 
   // ---------- меню аккаунта ----------
+  /** Меню групп: без аккаунта — какую группу показывать, с аккаунтом — в какой группе он. */
+  function openGroups(id) {
+    var a = id ? acc(id) : null;
+    menuBox(a ? "Группа для «" + a.name + "»" : "Показывать аккаунты", id || "", EXT.groups.menu(id));
+  }
   function openMenu(id) {
     var a = acc(id);
     if (!a) return;
@@ -794,11 +804,15 @@
       up && id !== S.active ? ["sleep", I.moon, "Усыпить сейчас"] : null,
       ["pin", I.pin, a.pinned ? "Можно усыплять" : "Не усыплять"],
       ["personal", I.person, (a.personalOnly ? "✓ " : "") + "Только личные сообщения"],
+      EXT.groups ? ["group", I.folder, "Группа" + (EXT.groups.of(id) ? " · " + esc(EXT.groups.of(id).name) : "")] : null,
       i > 0 ? ["left", I.left, "Левее"] : null,
       i < S.accounts.length - 1 ? ["right", I.right, "Правее"] : null,
       ["del", I.trash, "Удалить", "danger"],
     ].filter(Boolean);
-    $("menu").innerHTML = '<div class="box"><div class="ttl">' + esc(a.name) + "</div>" + items.map(function (x) {
+    menuBox(a.name, id, items);
+  }
+  function menuBox(title, id, items) {
+    $("menu").innerHTML = '<div class="box"><div class="ttl">' + esc(title) + "</div>" + items.map(function (x) {
       return '<button data-m="' + x[0] + '" class="' + (x[3] || "") + '">' + x[1] + x[2] + "</button>";
     }).join("") + "</div>";
     $("menu").dataset.id = id;
@@ -818,10 +832,13 @@
   $("menu").addEventListener("click", function (e) {
     var id = $("menu").dataset.id, a = acc(id), b = e.target.closest("[data-m]");
     closeMenu();
+    if (b && b.dataset.m === "groups-set") return openSheet("groups");
+    if (b && b.dataset.m.indexOf("group:") === 0) return EXT.groups.pick(b.dataset.m.slice(6), id);
     if (!b || !a) return;
     var i = S.accounts.indexOf(a);
     switch (b.dataset.m) {
       case "edit": return openSheet("edit", id);
+      case "group": return setTimeout(function () { openGroups(id); }, 0);
       case "reload": sleep(id); if (S.active === id) show(id); return;
       case "sleep": return sleep(id);
       case "pin": a.pinned = !a.pinned; break;
@@ -837,6 +854,7 @@
           var k = S.accounts.indexOf(a);
           forget(id);
           S.accounts.splice(k, 1);
+          if (EXT.groups) EXT.groups.put(id, "");
           delete S.waiting[id]; delete S.unread[id]; delete S.checked[id];
           if (S.active === id) S.active = S.accounts.length ? S.accounts[0].id : null;
           save();
@@ -865,7 +883,7 @@
   var bannerTimer = 0;
   function banner(id, n) {
     var a = acc(id);
-    if (!a || (id === S.active && !document.hidden)) return;
+    if (!a || (id === S.active && !document.hidden) || (EXT.groups && EXT.groups.silent(id))) return;
     var el = $("banner");
     el.innerHTML = '<span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + '</span><div><b>' + esc(n.title || "Max") + "</b><small>" + esc(a.name) + " · " + esc(String(n.body || "").slice(0, 120)) + "</small></div>";
     el.dataset.id = id;
@@ -915,6 +933,7 @@
       templates: j("hv.tpl") || [],
       sort: j("hv.sort"),
       meta: meta,
+      groups: S.groups,
       // только у iPhone: модули оболочки (ключ ИИ и очередь рассылки не сохраняются)
       ios: { repeat: S.repeat, maxAwake: S.maxAwake, repeatOn: S.accounts.filter(function (a) { return a.repeatOn; }).map(function (a) { return a.id; }), ai: { cfg: ai.cfg, night: ai.night } },
     };
@@ -979,6 +998,7 @@
     });
     if (Array.isArray(b.templates) && b.templates.length) localStorage.setItem("hv.tpl", JSON.stringify(b.templates.slice(0, 200)));
     if (b.sort && Array.isArray(b.sort.rules)) localStorage.setItem("hv.sort", JSON.stringify(b.sort));
+    if (EXT.groups && b.groups && Array.isArray(b.groups.list) && b.groups.list.length) S.groups = EXT.groups.clean({ list: b.groups.list, current: S.groups.current });
     // статусы файла, если они новее здешних
     Object.keys(b.meta || {}).forEach(function (id) {
       var m = b.meta[id], own = readStatuses();

@@ -39,11 +39,12 @@ class AccountBarRenderTest {
         }
     }
 
-    private fun render(name: String) {
+    private fun render(name: String, group: Group? = null) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         activity.setTheme(R.style.Theme_HivoMax)
         val bar = AccountBar(activity, noop)
         bar.render(tiles(), settingsOpen = false, updateReady = true)
+        bar.renderGroups(group != null, group, rest = true)
         val dp = activity.resources.displayMetrics.density
         val w = (393 * dp).toInt()
         val h = (60 * dp).toInt()
@@ -53,7 +54,7 @@ class AccountBarRenderTest {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         bar.draw(Canvas(bmp))
         // the first tile's circle is the demo account's blue
-        val c = bmp.getPixel((32 * dp).toInt(), (30 * dp).toInt() + (8 * dp).toInt())
+        val c = bmp.getPixel(((if (group != null) 76 else 32) * dp).toInt(), (30 * dp).toInt() + (8 * dp).toInt())
         assertTrue("tile not drawn: ${Integer.toHexString(c)}", (c and 0xff) > 0xc0 && ((c shr 16) and 0xff) < 0x40)
         System.getProperty("hivo.shots")?.let { dir ->
             File(dir).mkdirs()
@@ -63,6 +64,9 @@ class AccountBarRenderTest {
 
     @Test
     fun light() = render("bar-light")
+
+    @Test
+    fun withAGroup() = render("bar-group-light", Group("g1", "Работа", "#7B61FF"))
 
     @Test
     @Config(qualifiers = "+night")

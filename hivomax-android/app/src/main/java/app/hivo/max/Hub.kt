@@ -169,6 +169,7 @@ class Hub(val app: HivoApp) {
         val a = store.account(id) ?: return
         crashHeld -= id
         store.active = id
+        store.groups.reveal(id)
         a.lastUsed = System.currentTimeMillis()
         panelOpen = false
         cancelNotification(id)
@@ -187,6 +188,8 @@ class Hub(val app: HivoApp) {
             return null
         }
         val a = store.add(null)
+        // a new account joins the group on the strip: it would not be seen there otherwise
+        store.groups.put(a.id, store.groups.current)
         select(a.id)
         keepAliveSync()
         return a
@@ -201,6 +204,7 @@ class Hub(val app: HivoApp) {
         val a = store.account(id) ?: return
         pages.remove(id)?.destroy()
         store.accounts.remove(a)
+        store.groups.put(id, "")
         cancelNotification(id)
         crashes.remove(id)
         crashHeld.remove(id)
@@ -316,7 +320,27 @@ class Hub(val app: HivoApp) {
     }
 
     /** The account strip's tiles. */
-    fun tiles() = store.accounts.map { a ->
+    /** «Группы аккаунтов»: the list as the settings page has it now. */
+    fun setGroups(list: JSONArray) {
+        store.groups.set(list, store.accounts.map { it.id }.toSet())
+        save()
+        changed()
+    }
+
+    /** The strip and the common lists show only this group ("" = every account). */
+    fun showGroup(id: String) {
+        store.groups.current = id
+        save()
+        changed()
+    }
+
+    fun putInGroup(account: String, group: String) {
+        store.groups.put(account, group)
+        save()
+        changed()
+    }
+
+    fun tiles() = store.accounts.filter { store.groups.shows(it.id) }.map { a ->
         val p = pages[a.id]
         AccountBar.TileState(
             id = a.id, name = a.name, color = a.color, unread = a.unread,
@@ -518,7 +542,7 @@ class Hub(val app: HivoApp) {
         // the settings of a phone differ from a computer's: Windows keeps its own, this phone reads android_settings
         return JSONObject().put("app", "Hivo Max").put("version", 1).put("saved_at", System.currentTimeMillis() / 1000)
             .put("accounts", accounts).put("settings", JSONObject.NULL).put("android_settings", store.settings.toJson())
-            .put("templates", templates).put("sort", sort).put("meta", m)
+            .put("templates", templates).put("sort", sort).put("meta", m).put("groups", store.groups.toJson())
     }
 
     /** «Сохранить в файл»: into Загрузки/Hivo Max; where it went, or null. */
@@ -570,6 +594,7 @@ class Hub(val app: HivoApp) {
             }
         }
         (b.optJSONObject("android_settings") ?: b.optJSONObject("settings"))?.let { store.settings.patch(it) }
+        b.optJSONObject("groups")?.optJSONArray("list")?.takeIf { it.length() > 0 }?.let { store.groups.set(it, store.accounts.map { a -> a.id }.toSet(), ids) }
         b.optJSONArray("templates")?.takeIf { it.length() > 0 }?.let { setTemplates(it) }
         b.optJSONObject("sort")?.let { setSort(it) }
         b.optJSONObject("meta")?.let { m ->
@@ -842,7 +867,7 @@ class Hub(val app: HivoApp) {
         a.unread = n
         p.checkedAt = SystemClock.elapsedRealtime()
         val seen = visible && !panelOpen && store.active == a.id
-        if (n > prev && !seen && store.settings.notifications && !store.settings.quietAt(clockMin()) && !demo) notify(a, n)
+        if (n > prev && !seen && store.settings.notifications && !Groups.silent(store.groups.of(a.id), store.settings, clockMin()) && !demo) notify(a, n)
         if (n == 0) cancelNotification(a.id)
         save()
         changed()
@@ -1070,6 +1095,7 @@ class Hub(val app: HivoApp) {
             .put("accounts", accounts)
             .put("active", store.active ?: JSONObject.NULL)
             .put("settings", store.settings.toJson())
+            .put("groups", store.groups.toJson())
             .put("lock", JSONObject().put("on", lock.on).put("auto", lock.auto))
             .put("version", version)
             .put("build", BuildConfig.HIVOMAX_BUILD)
