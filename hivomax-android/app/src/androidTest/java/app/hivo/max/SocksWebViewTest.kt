@@ -58,18 +58,18 @@ class SocksWebViewTest {
     }
 
     private fun load(url: String): String {
-        val l = CountDownLatch(1); var out = ""
+        val l = CountDownLatch(1); var out = ""; var last = ""
         ins.runOnMainSync {
             WebView(ins.targetContext).apply {
                 settings.javaScriptEnabled = true
                 webViewClient = object : WebViewClient() {
                     override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) { if (r.isForMainFrame) { out = "error ${e.description}"; l.countDown() } }
-                    override fun onPageFinished(v: WebView, u: String) { v.postDelayed({ if (out.isEmpty()) out = "ok ${v.title}"; l.countDown() }, 1500) }
+                    override fun onPageFinished(v: WebView, u: String) { last = "finished $u"; android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (out.isEmpty()) out = "ok ${v.title}"; l.countDown() }, 1500) }
                 }
                 clearCache(true); loadUrl(url)
             }
         }
-        assertTrue(l.await(60, TimeUnit.SECONDS)); Log.i("SOCKSTEST", "$url -> $out, asked $asked"); return out
+        val inTime = l.await(60, TimeUnit.SECONDS); Log.i("SOCKSTEST", "$url in time $inTime $last -> $out, asked $asked"); assertTrue(inTime); return out
     }
 
     private fun relayOf(p: Proxy) = Proxy::class.java.getDeclaredField("relay").apply { isAccessible = true }.get(p) as SocksRelay
