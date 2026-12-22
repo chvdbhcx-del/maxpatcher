@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/personal.js (HEAD, 0cee161) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/personal.js (HEAD, c386cb6) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // «Только личные сообщения» for one account (its menu in the rail), as in Hivo WA: the account's
 // counter and its Windows notifications count only private chats, not groups or channels. Max's
 // own page is not changed: its title «(N) MAX» (which Hivo Max reads for the counter) gets the
@@ -61,8 +61,14 @@
       if (r) { const i = d.rowInfo(r); if (i.group) groups.add(t); return i.group; }
       return groups.has(t);
     };
+    // «Тихие часы»: [from, to] in minutes since midnight by the computer's clock, or nothing (main.rs)
+    const quiet = () => {
+      const q = window.__hvQuiet; if (!Array.isArray(q)) return false;
+      const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), [a, b] = q;
+      return a === b || (a < b ? m >= a && m < b : m >= a || m < b);
+    };
     const Wrapped = function (title, opts) {
-      if (window.__hvPersonalOn && isGroupTitle(title)) {
+      if (quiet() || (window.__hvPersonalOn && isGroupTitle(title))) {
         // a silent stand-in: the page gets an object to work with, no notification is shown
         const fake = new EventTarget(); fake.close = () => {}; fake.title = title; fake.body = (opts && opts.body) || '';
         return fake;
