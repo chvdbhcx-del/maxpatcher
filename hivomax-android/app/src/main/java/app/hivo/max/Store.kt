@@ -240,3 +240,15 @@ class Store private constructor(private val file: AtomicFile?) {
         fun open(context: Context) = Store(AtomicFile(File(context.filesDir, "accounts.json"))).also { it.load() }
     }
 }
+
+/** Which of the app's files could not be written last time (a full disk): the settings page tells the user. */
+object Saves {
+    private val bad = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun failed(name: String) { bad.add(name) }
+    fun ok(name: String) { bad.remove(name) }
+
+    val problem: String
+        get() = bad.sorted().takeIf { it.isNotEmpty() }
+            ?.let { "Не удалось сохранить ${it.joinToString(", ")}. Проверьте свободное место в памяти телефона." }.orEmpty()
+}

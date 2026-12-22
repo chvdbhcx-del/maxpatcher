@@ -3,6 +3,9 @@
 // странице Max, тот же код, что в Windows-версии). Фильтры по статусу и метке; нажатие открывает чат.
 (function () {
   "use strict";
+  // значки заметки и напоминания, те же линии, что в полосе чата (labels.js)
+  var IC_NOTE = '<svg class="in-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v10l-5 6H5z"/><path d="M14 20v-6h5"/><path d="M8.5 9h7"/></svg>';
+  var IC_BELL = '<svg class="in-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"/><path d="M12 9v4.5l2.8 1.8"/><path d="M4 5.5 6.5 3.5"/><path d="M20 5.5 17.5 3.5"/></svg>';
   var H = window.__hvShell;
   if (!H) return;
   var S = H.S, esc = H.esc;
@@ -60,9 +63,9 @@
         var a = H.acc(r.acc) || { name: "", color: "#888" }, st = STATUS[r.status];
         var tags = (st ? '<span class="tag solid" style="--c:' + st[1] + '">' + st[0] + "</span>" : "") + (r.labels || []).map(function (l) { return '<span class="tag" style="--c:' + esc(l.color) + '">' + esc(l.name) + "</span>"; }).join("");
         return '<button class="in-row" data-in-acc="' + r.acc + '" data-in-key="' + esc(r.key) + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(H.initials(r.name)) + "</span>" +
-          '<span class="in-mid"><span class="in-top"><b>' + esc(r.name) + "</b>" + (r.rem ? '<small class="in-rem' + (r.rem <= Date.now() ? " due" : "") + '">⏰ ' + esc(remindShort(r.rem)) + "</small>" : "") + "<small" + (r.unread ? ' class="un"' : "") + ">" + when(r.t) + "</small></span>" +
+          '<span class="in-mid"><span class="in-top"><b>' + esc(r.name) + "</b>" + (r.rem ? '<small class="in-rem' + (r.rem <= Date.now() ? " due" : "") + '">' + IC_BELL + esc(remindShort(r.rem)) + "</small>" : "") + "<small" + (r.unread ? ' class="un"' : "") + ">" + when(r.t) + "</small></span>" +
           '<span class="in-last"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(r.last || "") + "</span>" + (r.unread ? '<span class="cnt">' + (r.unread > 99 ? "99+" : r.unread) + "</span>" : "") + "</span>" +
-          H.accDot(r.acc) + (r.nt || r.note ? '<span class="in-note">📝 ' + esc(r.nt || "Есть заметка") + "</span>" : "") + (tags ? "<div>" + tags + "</div>" : "") + "</span></button>";
+          H.accDot(r.acc) + (r.nt || r.note ? '<span class="in-note">' + IC_NOTE + esc(r.nt || "Есть заметка") + "</span>" : "") + (tags ? "<div>" + tags + "</div>" : "") + "</span></button>";
       }).join("") + "</div>";
     } else h += '<p class="empty">' + (!S.accounts.length ? "Нет аккаунтов." : filter === "all" ? (all ? "Чатов пока нет. Откройте аккаунт, и его чаты появятся здесь." : "Все чаты прочитаны, отмеченных чатов нет.") : "В этом фильтре пусто.") + "</p>";
     var asleep = S.accounts.filter(function (a) { return !H.awake(a.id); });
@@ -100,5 +103,5 @@
     render: function () { all = false; return render(); }, click: function (e) { all = false; return click(e); }, open: function () { filter = "all"; all = false; },
     tile: function () { var n = total(); return { icon: ICON, label: "Входящие", on: true, badge: n ? (n > 99 ? "99+" : String(n)) : "" }; },
   };
-  setInterval(function () { if (H.sheet() === "inbox" || H.sheet() === "chats") H.renderSheet(); }, 5000);
+  setInterval(function () { if (H.sheet() === "inbox" || H.sheet() === "chats") H.refreshSheet(); }, 5000);
 })();

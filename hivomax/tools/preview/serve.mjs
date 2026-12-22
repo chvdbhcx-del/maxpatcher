@@ -16,7 +16,7 @@ export function serve(port = 0) {
         if (e) { r.writeHead(404).end(); return; }
         const ext = path.extname(f);
         // the page scripts' list of templates: the demo one
-        if (f.startsWith(src)) d = Buffer.from(String(d).replace('__TPL__', JSON.stringify(DEMO_TPL)).replace('__SORT__', JSON.stringify(DEMO_SORT)).replace('__META__', 'null').replace('__PERSONAL__', 'false').replace('window.top !== window || ', '')); // the demo page sits in an iframe
+        if (f.startsWith(src)) d = Buffer.from(String(d).replace('__TPL__', JSON.stringify(DEMO_TPL)).replace('__SORT__', JSON.stringify(DEMO_SORT)).replace('__META__', 'null').replace('__FONT__', () => fs.readFileSync(path.join(ui, 'fonts/Nunito.woff2')).toString('base64')).replace('__PERSONAL__', 'false').replace('window.top !== window || ', '')); // the demo page sits in an iframe
         if (ext === '.html') d = Buffer.from(String(d).replace('<head>', '<head><script src="/mock.js"></script>'));
         r.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream' }).end(d);
       });

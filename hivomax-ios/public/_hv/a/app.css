@@ -1,4 +1,6 @@
 /* Hivo Max для iPhone: внутри Max. Max сам умеет узкий экран (список или чат), здесь только мелочи iPhone. */
+/* Nunito для своих элементов Hivo внутри страницы (метки, шаблоны) */
+@font-face{font-family:"Nunito";src:url("/_hv/a/fonts/Nunito.woff2") format("woff2");font-weight:200 1000;font-display:swap}
 html,body{overscroll-behavior:none}
 footer{padding-bottom:env(safe-area-inset-bottom)!important}
 /* поля ввода не меньше 16px, иначе Safari увеличивает страницу при фокусе */

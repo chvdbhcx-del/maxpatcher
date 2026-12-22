@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/maxdom.js (HEAD, 1228bfe) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/maxdom.js (HEAD, 1f2b7a5) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Max page helpers shared by labels.js, templates.js, personal.js and repeat.js (window.__hvDom).
 //
 // web.max.ru has no module loader to borrow data from (unlike WhatsApp Web), so everything here
@@ -77,6 +77,36 @@
     const unread = counterOf(row);
     return { name, href, key: href ? 'u:' + new URL(href).pathname : (name ? 'n:' + name : ''), preview, time, group, muted, mine, pinned, unread, saved: /^(избранное|saved messages)$/i.test(name) };
   };
+  // When the chat's last message was sent, as its row says it («14:05», «вчера», «пн», «12.12»,
+  // «12 дек»): [earliest, latest] unix seconds, null = the row shows no time.
+  const DAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+  const MONTHS = ['янв', 'фев', 'мар', 'апр', 'ма', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  const rowTime = (label) => {
+    const now = Math.floor(Date.now() / 1000);
+    const l = norm(label).toLowerCase();
+    let m = /^(\d{1,2}):(\d{2})$/.exec(l);
+    const d = new Date();
+    if (m) {
+      d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+      let t = Math.floor(d.getTime() / 1000);
+      if (t > now + 60) t -= 86400; // a clock time later than now is yesterday's
+      return [t, Math.min(t + 59, now)];
+    }
+    d.setHours(0, 0, 0, 0);
+    const ago = l === 'сегодня' ? 0 : l === 'вчера' ? 1 : DAYS.includes(l) ? ((d.getDay() - DAYS.indexOf(l) + 7) % 7 || 7) : -1;
+    if (ago >= 0) d.setDate(d.getDate() - ago);
+    else {
+      let day = 0; let month = -1; let year = 0;
+      if ((m = /^(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?$/.exec(l))) { day = Number(m[1]); month = Number(m[2]) - 1; year = Number(m[3]) || 0; }
+      else if ((m = /^(\d{1,2}) ([а-я]{3,9})\.?$/.exec(l))) { day = Number(m[1]); month = MONTHS.findIndex((x) => m[2].startsWith(x)); }
+      if (!day || month < 0 || month > 11) return null;
+      if (year && year < 100) year += 2000;
+      d.setFullYear(year || d.getFullYear(), month, day);
+      if (!year && d.getTime() / 1000 > now) d.setFullYear(d.getFullYear() - 1);
+    }
+    const t = Math.floor(d.getTime() / 1000);
+    return [t, Math.min(t + 86399, now)];
+  };
   const rowByKey = (key) => rows().find((r) => rowInfo(r).key === key) || null;
   const rowByName = (name) => rows().find((r) => rowInfo(r).name === name) || null;
   const listBox = () => {
@@ -120,9 +150,9 @@
       const text = raw.join('\n').trim();
       let media = '';
       if (el.querySelector('.sticker, [class*=sticker]')) media = 'Стикер';
-      else if (el.querySelector('audio, [class*=voice], [class*=Voice]')) media = '🎤 Голосовое';
-      else if (el.querySelector('img, video, [class*=photo], [class*=media]')) media = '🖼 Фото';
-      else if (el.querySelector('[class*=file], [class*=File]')) media = '📄 Файл';
+      else if (el.querySelector('audio, [class*=voice], [class*=Voice]')) media = 'Голосовое';
+      else if (el.querySelector('img, video, [class*=photo], [class*=media]')) media = 'Фото';
+      else if (el.querySelector('[class*=file], [class*=File]')) media = 'Файл';
       return { out, text: text.slice(0, 4000), media };
     }).filter((m) => m.text || m.media);
   };
@@ -153,5 +183,5 @@
     if (bg && bg.length >= 3 && !(bg.length === 4 && bg[3] === '0')) return (Number(bg[0]) + Number(bg[1]) + Number(bg[2])) / 3 < 100;
     return matchMedia('(prefers-color-scheme: dark)').matches;
   };
-  window.__hvDom = { shown, all, norm, composer, loggedOut, rows, rowFrom, rowInfo, rowByKey, rowByName, counterOf, listBox, searchField, header, openKey, messages, sendButton, click, put, dark, narrow };
+  window.__hvDom = { shown, all, norm, composer, loggedOut, rows, rowFrom, rowInfo, rowByKey, rowByName, rowTime, counterOf, listBox, searchField, header, openKey, messages, sendButton, click, put, dark, narrow };
 })();

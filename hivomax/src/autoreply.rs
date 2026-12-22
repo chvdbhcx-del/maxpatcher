@@ -197,6 +197,9 @@ pub struct Book {
     pub limit_noted: HashMap<String, u64>,
     /// Автоответ в нерабочее время (night.rs).
     pub night: night::Config,
+    /// The file was there but could not be read at start: nothing is saved over it.
+    #[serde(skip)]
+    pub load_failed: bool,
 }
 
 /// What only lives while the app runs.
@@ -387,30 +390,28 @@ fn engine<R: Runtime>(app: &AppHandle<R>) -> &Engine {
 
 pub fn load<R: Runtime>(app: &AppHandle<R>) {
     let path = book_path(app);
-    let read =
-        |p: &PathBuf| -> Option<Book> { serde_json::from_slice(&std::fs::read(p).ok()?).ok() };
-    let mut book = read(&path)
-        .or_else(|| read(&path.with_extension("json.bak")))
-        .unwrap_or_default();
+    let mut book = crate::read_json::<Book>(&path).unwrap_or_else(|why| {
+        crate::app_log(
+            app,
+            &format!("{} cannot be read ({why}): not saved over", path.display()),
+        );
+        Book {
+            load_failed: true,
+            ..Book::default()
+        }
+    });
     book.config.migrate();
     *engine(app).book.lk() = book;
 }
 
 fn save<R: Runtime>(app: &AppHandle<R>, book: &Book) {
-    let path = book_path(app);
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+    if book.load_failed {
+        return; // the unreadable file may still be saved by hand: never over it
     }
     let Ok(data) = serde_json::to_vec_pretty(book) else {
         return;
     };
-    let tmp = path.with_extension("json.tmp");
-    if std::fs::write(&tmp, &data).is_ok() {
-        if path.exists() {
-            let _ = std::fs::copy(&path, path.with_extension("json.bak"));
-        }
-        let _ = std::fs::rename(&tmp, &path);
-    }
+    crate::save_json(&book_path(app), &data);
 }
 
 fn journal(book: &mut Book, account: &str, chat: &str, text: &str, result: &str, note: &str) {
@@ -487,28 +488,44 @@ pub fn badges<R: Runtime>(app: &AppHandle<R>) -> HashMap<String, Badge> {
     let e = engine(app);
     let book = e.book.lk();
     let status = e.status.lk();
-    if !book.config.enabled {
-        return HashMap::new();
-    }
-    book.config
-        .accounts
-        .iter()
-        .map(|id| {
+    let mut all: HashMap<String, Badge> = HashMap::new();
+    // «Автоответ в нерабочее время» works without the AI: the account is marked too
+    if book.night.enabled {
+        for id in &book.night.accounts {
             let paused = book.paused.get(id);
+            all.insert(
+                id.clone(),
+                Badge {
+                    paused: paused.is_some(),
+                    note: match paused {
+                        Some(why) => format!("на паузе: {why}"),
+                        None => format!("в нерабочее время, {}–{}", book.night.from, book.night.to),
+                    },
+                },
+            );
+        }
+    }
+    if book.config.enabled {
+        for id in &book.config.accounts {
+            let paused = book.paused.get(id);
+            if paused.is_none() && !has_key(&book) && all.contains_key(id) {
+                continue; // the AI has no key, the night text still answers
+            }
             let note = match paused {
                 Some(why) => format!("на паузе: {why}"),
                 None if !has_key(&book) => "нет ключа API".into(),
                 None => status.get(id).cloned().unwrap_or_else(|| "включён".into()),
             };
-            (
+            all.insert(
                 id.clone(),
                 Badge {
                     paused: paused.is_some() || !has_key(&book),
                     note,
                 },
-            )
-        })
-        .collect()
+            );
+        }
+    }
+    all
 }
 
 /// Sets each account's «kept awake for the bot» flag and wakes / lets sleep accordingly.

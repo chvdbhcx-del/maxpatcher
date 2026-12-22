@@ -45,8 +45,11 @@
   async function save() {
     try { v = await invoke('rp_set', { config: config() }); paint(); return true; } catch (e) { toast(String(e), { error: true }); return false; }
   }
+  // switching off drops the repeats that wait: asked first, or a slip of the mouse loses them
+  const dropWaiting = (n, where) => hvDialog({ title: `Выключить автоповтор${where}?`, text: `Ждут повтора: ${n}. Эти повторы отменятся и сами не вернутся.`, ok: 'Выключить', danger: true });
   $('#rpOn').addEventListener('change', async () => {
     const on = $('#rpOn').checked;
+    if (!on && v.waiting.length && !(await dropWaiting(v.waiting.length, ''))) { $('#rpOn').checked = true; return; }
     if (on && !v.config.accounts.length && snapA && snapA.accounts.length === 1) await invoke('rp_account', { id: snapA.accounts[0].id, on: true });
     await save();
     if (on) toast('Автоповтор включён: считаются сообщения, отправленные с этой минуты');
@@ -59,7 +62,12 @@
     const el = document.createElement('div');
     el.className = 'ai-acc'; el.dataset.id = id;
     el.innerHTML = '<span class="av"></span><span class="ai-mid"><span class="nm"></span><span class="ai-st"><i class="dot"></i><span></span></span></span><span class="ai-count"></span><label class="sw ai-sw"><input type="checkbox"><i></i></label>';
-    el.querySelector('input').addEventListener('change', async (e) => { await invoke('rp_account', { id, on: e.target.checked }); });
+    el.querySelector('input').addEventListener('change', async (e) => {
+      const sw = e.target; const on = sw.checked;
+      const n = v.waiting.filter((w) => w.account === id).length;
+      if (!on && n && !(await dropWaiting(n, ` в аккаунте ${hvQ((acc(id) || {}).name || '')}`))) { sw.checked = true; return; }
+      await invoke('rp_account', { id, on });
+    });
     return el;
   }
   function paintAccounts() {

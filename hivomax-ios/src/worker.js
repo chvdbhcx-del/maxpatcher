@@ -89,7 +89,7 @@ async function proxy(request, env, url) {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: out });
 }
 
-async function relay(request, url) {
+async function relay(request, env, url) {
   // свой заголовок: чужой сайт не сможет отправить такой запрос с куками Hivo Max
   if (request.headers.get("x-hv") !== "1") return new Response("Forbidden", { status: 403 });
   const job = await request.json().catch(() => null);
@@ -117,7 +117,7 @@ export default {
       if (request.headers.get("sec-fetch-mode") === "navigate" || url.pathname === "/") return loginPage();
       return new Response("Нужно войти", { status: 401 });
     }
-    if (url.pathname === "/_hv/ai" && request.method === "POST") return relay(request, url);
+    if (url.pathname === "/_hv/ai" && request.method === "POST") return relay(request, env, url);
     // Оболочка с аккаунтами — на главной; Max открывается в её фреймах (sec-fetch-dest: iframe).
     if (request.headers.get("sec-fetch-dest") === "document" && request.method === "GET") {
       if (url.pathname !== "/") return Response.redirect(`${url.origin}/`, 302);

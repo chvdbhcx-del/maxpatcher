@@ -21,6 +21,9 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.PathParser
 import androidx.core.graphics.withTranslation
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.customview.widget.ExploreByTouchHelper
 
 /**
  * Hivo glass, as on the iPhone sites (hivomax-ios shell.css, «liquid glass» of the Hivogram host): a translucent fill
@@ -62,8 +65,8 @@ class Glass(context: Context, private val radius: Float, private val fill: Float
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 
     companion object {
-        /** The bounce of the sliding pill: cubic-bezier(.3,1.35,.4,1), as on the sites. */
-        val EASE_BOUNCE = PathInterpolator(0.3f, 1.35f, 0.4f, 1f)
+        /** The sliding pill and the menu: the family curve (motion.css --hv-ease-standard), as on the sites. */
+        val EASE_PILL = PathInterpolator(0.22f, 1f, 0.36f, 1f)
     }
 }
 
@@ -78,7 +81,8 @@ class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(c
     private val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     private val glass = Glass(context, 32 * dp, if (night) 0.94f else 0.93f)
     private val fg2 = context.getColor(R.color.fg2)
-    private val accent = context.getColor(R.color.accent)
+    private val accent = context.getColor(R.color.accent_text)
+    private val accentFill = context.getColor(R.color.accent_fill)
     private val pillColor = ColorUtils.setAlphaComponent(context.getColor(R.color.pill), if (night) 230 else 215)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -107,11 +111,54 @@ class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(c
     private var press = 0f
     private var shownHidden = false
 
+    /** The capsule is one drawing; for TalkBack and a keyboard it is three buttons with their state. */
+    private val access = object : ExploreByTouchHelper(this) {
+        override fun getVirtualViewAt(x: Float, y: Float) = if (width > 0 && y >= 0 && y <= height) slot(x) else INVALID_ID
+
+        override fun getVisibleVirtualViews(ids: MutableList<Int>) {
+            ids.addAll(keys.indices)
+        }
+
+        override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
+            node.className = "android.widget.Button"
+            node.contentDescription = describe(id)
+            node.isSelected = keys[id] == selected
+            node.isClickable = true
+            node.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK)
+            val w = maxOf(width, keys.size)
+            @Suppress("DEPRECATION")
+            node.setBoundsInParent(android.graphics.Rect(w * id / keys.size, 0, w * (id + 1) / keys.size, maxOf(height, 1)))
+        }
+
+        override fun onPerformActionForVirtualView(id: Int, action: Int, args: android.os.Bundle?): Boolean {
+            if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
+            onTap(keys[id], this@Dock)
+            return true
+        }
+    }
+
+    /** What TalkBack says for a button: its name, the count or the update, whether it is open. */
+    fun describe(i: Int): String = listOfNotNull(
+        labels[i],
+        "ждут повтора: $badge".takeIf { keys[i] == "features" && badge > 0 },
+        "есть обновление".takeIf { keys[i] == "settings" && dot },
+        "открыто".takeIf { keys[i] == selected },
+    ).joinToString(", ")
+
+    override fun dispatchHoverEvent(e: MotionEvent) = access.dispatchHoverEvent(e) || super.dispatchHoverEvent(e)
+
+    override fun dispatchKeyEvent(e: android.view.KeyEvent) = access.dispatchKeyEvent(e) || super.dispatchKeyEvent(e)
+
+    override fun onFocusChanged(gained: Boolean, direction: Int, from: android.graphics.Rect?) {
+        super.onFocusChanged(gained, direction, from)
+        access.onFocusChanged(gained, direction, from)
+    }
+
     init {
         isClickable = true
         isFocusable = true
         setWillNotDraw(false)
-        contentDescription = "Чаты, Функции, Настройки"
+        ViewCompat.setAccessibilityDelegate(this, access)
         // the shadow is ours (onDraw): the system one would show through the glass
         setLayerType(LAYER_TYPE_NONE, null)
     }
@@ -127,7 +174,7 @@ class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(c
         this.selected = selected
         badge = featuresBadge
         dot = settingsDot
-        contentDescription = labels.mapIndexed { i, l -> if (keys[i] == selected) "$l, открыто" else l }.joinToString(", ")
+        access.invalidateRoot()
         if (width == 0) {
             pillX = -1f
             invalidate()
@@ -145,8 +192,8 @@ class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(c
         pillAnim?.cancel()
         val from = pillX
         pillAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 420
-            interpolator = Glass.EASE_BOUNCE
+            duration = 300
+            interpolator = Glass.EASE_PILL
             addUpdateListener { pillX = from + (to - from) * (it.animatedValue as Float); invalidate() }
             start()
         }
@@ -160,11 +207,11 @@ class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(c
         val away = height + (lp?.bottomMargin ?: 0) + 24 * dp
         animate().cancel()
         if (hidden) {
-            animate().translationY(away).alpha(0f).setDuration(220).setInterpolator(Sheet.EASE_STANDARD)
+            animate().translationY(away).alpha(0f).setDuration(200).setInterpolator(Sheet.EASE_STANDARD)
                 .withEndAction { visibility = INVISIBLE }.start()
         } else {
             visibility = VISIBLE
-            animate().translationY(0f).alpha(1f).setDuration(320).setInterpolator(Sheet.EASE_SLIDE).start()
+            animate().translationY(0f).alpha(1f).setDuration(300).setInterpolator(Sheet.EASE_SLIDE).start()
         }
     }
 
@@ -238,7 +285,7 @@ class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(c
                 scale(dp, dp)
                 drawPath(icons[i], p)
             }
-            text.textSize = 11.5f * dp
+            text.textSize = 12f * dp
             text.color = color
             canvas.drawText(labels[i], cx, h / 2 + 18 * dp, text)
             if (keys[i] == "features" && badge > 0) badge(canvas, cx + 19 * dp, h / 2 - 20 * dp, if (badge > 99) "99+" else badge.toString())
@@ -252,10 +299,10 @@ class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(c
 
     /** Count: accent pill, digits centred, no ring (as the sites). */
     private fun badge(canvas: Canvas, x: Float, y: Float, s: String) {
-        text.textSize = 10.5f * dp
+        text.textSize = 11f * dp
         val bw = maxOf(text.measureText(s) + 9 * dp, 17 * dp)
         rect.set(x - bw / 2, y - 8.5f * dp, x + bw / 2, y + 8.5f * dp)
-        p.color = accent
+        p.color = accentFill
         canvas.drawRoundRect(rect, 8.5f * dp, 8.5f * dp, p)
         text.color = Color.WHITE
         val fm = text.fontMetrics

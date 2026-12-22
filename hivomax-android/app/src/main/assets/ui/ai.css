@@ -2,7 +2,7 @@
    desktop classes it leans on (hivomax/ui/net.css) and the phone's row padding. */
 .net-sub { margin: 0; padding: 0.75rem 1.125rem 0.125rem; font-size: 0.8125rem; font-weight: 600; color: var(--color-text-secondary); }
 .net-field { box-sizing: border-box; width: 100%; color: var(--color-text); background: var(--color-background); border: 1px solid var(--color-borders);
-  border-radius: 0.625rem; padding: 0.5rem 0.75rem; outline: none; font: 0.875rem/1.45 ui-monospace, "Roboto Mono", monospace; user-select: text;
+  border-radius: 0.75rem; padding: 0.5rem 0.75rem; outline: none; font: 0.875rem/1.45 ui-monospace, "Roboto Mono", monospace; user-select: text;
   transition: border-color var(--duration-state), box-shadow var(--duration-state); }
 .net-field::placeholder { color: var(--color-text-secondary); opacity: 0.8; }
 .net-field:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--color-primary-tint); }

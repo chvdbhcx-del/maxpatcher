@@ -26,7 +26,7 @@ const EVERY_HIDDEN: Duration = Duration::from_secs(30);
 /// up to 60 chats that wait and 60 more for «Все чаты»
 const ROWS_MAX: usize = 120;
 
-const SCAN_JS: &str = r#"(() => { if (!window.__hvInboxScan) return; const t = document.title; if (t.startsWith('\u2063')) return; let r; try { r = window.__hvInboxScan(); } catch (e) { return; } document.title = '\u2063HVI:' + Date.now() + ':' + JSON.stringify(r); setTimeout(() => { if (document.title.startsWith('\u2063HVI:')) document.title = t; }, 30); })();"#;
+const SCAN_JS: &str = r#"(() => { if (!window.__hvInboxScan) return; const t = document.title; if (t.startsWith('\u2063')) return; let r; try { r = window.__hvInboxScan(); } catch (e) { return; } const text = '\u2063HVI:' + Date.now() + ':' + JSON.stringify(r); if (window.__hvSay && window.__hvSay(text)) return; document.title = text; setTimeout(() => { if (document.title.startsWith('\u2063HVI:')) document.title = t; }, 30); })();"#;
 
 #[derive(Clone, Serialize, Deserialize, Default, Debug, PartialEq)]
 pub struct Label {

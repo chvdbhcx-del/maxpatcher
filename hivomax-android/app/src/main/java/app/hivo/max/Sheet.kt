@@ -40,6 +40,8 @@ class Sheet(private val activity: Activity) {
     private val fg = activity.getColor(R.color.fg)
     private val fg2 = activity.getColor(R.color.fg2)
     private val accent = activity.getColor(R.color.accent)
+    private val accentFill = activity.getColor(R.color.accent_fill)
+    private val accentText = activity.getColor(R.color.accent_text)
     private val sep = activity.getColor(R.color.sep)
     private val surface = activity.getColor(R.color.surface)
     private val danger = "#E53935".toColorInt()
@@ -53,7 +55,7 @@ class Sheet(private val activity: Activity) {
         card.orientation = LinearLayout.VERTICAL
         card.background = GradientDrawable().apply {
             setColor(activity.getColor(R.color.bg))
-            val r = 22 * dp
+            val r = 24 * dp
             cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         }
         card.setPadding(0, (8 * dp).toInt(), 0, (12 * dp).toInt())
@@ -111,7 +113,7 @@ class Sheet(private val activity: Activity) {
         }
         val texts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(label(name, 17f, fg, bold = true))
-        if (subtitle != null) texts.addView(label(subtitle, 13.5f, fg2))
+        if (subtitle != null) texts.addView(label(subtitle, 14f, fg2))
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         content.addView(row)
         return this
@@ -192,12 +194,12 @@ class Sheet(private val activity: Activity) {
             setPadding((20 * dp).toInt(), (2 * dp).toInt(), (20 * dp).toInt(), 0)
         }
         for ((text, kind, action) in b) {
-            val fill = when (kind) { "primary" -> accent; "danger" -> danger; else -> 0 }
-            val tv = label(text, 15.5f, if (fill != 0) 0xffffffff.toInt() else accent, bold = true).apply {
+            val fill = when (kind) { "primary" -> accentFill; "danger" -> "#D32F2F".toColorInt(); else -> 0 }
+            val tv = label(text, 16f, if (fill != 0) 0xffffffff.toInt() else accentText, bold = true).apply {
                 gravity = Gravity.CENTER
                 minHeight = (48 * dp).toInt()
                 background = ripple(GradientDrawable().apply {
-                    cornerRadius = 14 * dp
+                    cornerRadius = 12 * dp
                     setColor(if (fill != 0) fill else (accent and 0x00ffffff) or 0x1f000000)
                 })
                 isClickable = true
@@ -309,7 +311,7 @@ class Sheet(private val activity: Activity) {
 
     companion object {
         val EASE_SLIDE = PathInterpolator(0.25f, 1f, 0.5f, 1f)
-        val EASE_STANDARD = PathInterpolator(0.2f, 0f, 0f, 1f)
+        val EASE_STANDARD = PathInterpolator(0.22f, 1f, 0.36f, 1f)
 
         /** The Hivo family shapes (hivomax/ui/family-icons.js, Material Symbols, Apache-2.0), filled 24×24: the same
          *  «Входящие», «Рассылка», «Автоответы», «Автоповтор», «Добавить», «Настройки» as on the desktop rail. */

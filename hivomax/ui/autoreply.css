@@ -7,11 +7,11 @@ body.only-ai .page > :not(#aimod) { display: none; }
 
 /* tabs in the header: a quiet segmented control, the chosen one on a soft fill */
 .ai-tabs { flex: none; display: flex; gap: 0.125rem; padding: 0.1875rem; border-radius: 0.75rem; background: var(--color-background-secondary); }
-.ai-tab { display: flex; align-items: center; gap: 0.375rem; height: 2rem; padding: 0 0.875rem; border-radius: 0.5625rem; font-size: 0.875rem; font-weight: 500;
+.ai-tab { display: flex; align-items: center; gap: 0.375rem; height: 2rem; padding: 0 0.875rem; border-radius: 0.5rem; font-size: 0.875rem; font-weight: 500;
   color: var(--color-text-secondary); transition: background var(--duration-state), color var(--duration-state), box-shadow var(--duration-state); }
 .ai-tab:hover { color: var(--color-text); }
 .ai-tab[aria-selected="true"] { color: var(--color-text); background: var(--color-background); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-.ai-tab i { font-style: normal; font-size: 0.75rem; font-weight: 600; min-width: 1.125rem; padding: 0 0.3125rem; line-height: 1.125rem; border-radius: 0.5625rem; text-align: center;
+.ai-tab i { font-style: normal; font-size: 0.75rem; font-weight: 600; min-width: 1.125rem; padding: 0 0.3125rem; line-height: 1.125rem; border-radius: 999px; text-align: center;
   color: var(--color-text-secondary); background: color-mix(in srgb, var(--color-text-secondary) 16%, transparent); }
 .ai-tab:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 @media (prefers-color-scheme: dark) { .ai-tab[aria-selected="true"] { background: #2a2b31; box-shadow: none; } }
@@ -40,7 +40,7 @@ body.only-ai .page > :not(#aimod) { display: none; }
 .ai-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 .ai-field > span { font-size: 0.8125rem; color: var(--color-text-secondary); }
 .ai-field textarea, .ai-num { box-sizing: border-box; width: 100%; font: inherit; font-size: 0.875rem; line-height: 1.45; color: var(--color-text);
-  background: var(--color-background); border: 1px solid var(--color-borders); border-radius: 0.625rem; padding: 0.5rem 0.75rem; outline: none; resize: vertical;
+  background: var(--color-background); border: 1px solid var(--color-borders); border-radius: 0.75rem; padding: 0.5rem 0.75rem; outline: none; resize: vertical;
   transition: border-color var(--duration-state), box-shadow var(--duration-state); }
 .ai-field textarea:focus, .ai-num:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--color-primary-tint); }
 .ai-field textarea::placeholder { color: var(--color-text-secondary); opacity: 0.8; }
@@ -97,13 +97,13 @@ body.only-ai .page > :not(#aimod) { display: none; }
 /* service, key and model: the key tells the service, the model is picked from the key's own list.
    The list is a plain popup on a soft shadow; the recommended model carries a quiet chip. */
 .ai-field > label { font-size: 0.8125rem; color: var(--color-text-secondary); }
-.ai-field select { width: 100%; min-width: 0; height: 2.375rem; font-size: 0.875rem; padding: 0 0.625rem; border-radius: 0.625rem; background: var(--color-background); }
+.ai-field select { width: 100%; min-width: 0; height: 2.375rem; font-size: 0.875rem; padding: 0 0.625rem; border-radius: 0.75rem; background: var(--color-background); }
 .ai-field .net-field { height: 2.375rem; }
 .ai-det { font-size: 0.8125rem; line-height: 1.3; color: var(--color-text-secondary); }
 .ai-det b { font-weight: 600; color: var(--color-text); }
 .ai-combo { position: relative; }
 .ai-combo .net-field { padding-right: 2.5rem; }
-.ai-combo-btn { position: absolute; top: 0; right: 0; width: 2.5rem; height: 2.375rem; display: grid; place-items: center; color: var(--color-text-secondary); border-radius: 0 0.625rem 0.625rem 0; }
+.ai-combo-btn { position: absolute; top: 0; right: 0; width: 2.5rem; height: 2.375rem; display: grid; place-items: center; color: var(--color-text-secondary); border-radius: 0 0.75rem 0.75rem 0; }
 .ai-combo-btn:hover { color: var(--color-text); }
 .ai-combo-btn .icon { width: 1.125rem; height: 1.125rem; transition: transform var(--duration-state); }
 .ai-combo:has([aria-expanded="true"]) .ai-combo-btn .icon { transform: rotate(180deg); }
@@ -129,7 +129,7 @@ body.only-ai .page > :not(#aimod) { display: none; }
 .ai-mnote.bad { color: #c62828; }
 .ai-mnote.warn { color: #9a5b00; }
 @media (prefers-color-scheme: dark) { .ai-mnote.bad { color: #ff8a80; } .ai-mnote.warn { color: #f0b45a; } }
-.ai-link { flex: none; font-size: 0.8125rem; font-weight: 500; color: var(--color-primary-text); border-radius: 0.375rem; }
+.ai-link { flex: none; font-size: 0.8125rem; font-weight: 500; color: var(--color-primary-text); border-radius: 0.5rem; }
 .ai-link:hover { text-decoration: underline; }
 .ai-link:focus-visible, .ai-combo-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 /* the open model list lies over the cards below */
@@ -150,7 +150,7 @@ body.only-ai #night { display: none; }
 .n-own:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .n-own-text { flex: 1 0 100%; padding: 0 0 0.5rem 2.875rem; }
 .n-own-text textarea { box-sizing: border-box; width: 100%; font: inherit; font-size: 0.875rem; line-height: 1.45; color: var(--color-text); background: var(--color-background);
-  border: 1px solid var(--color-borders); border-radius: 0.625rem; padding: 0.5rem 0.625rem; resize: vertical; }
+  border: 1px solid var(--color-borders); border-radius: 0.75rem; padding: 0.5rem 0.625rem; resize: vertical; }
 .n-own-text textarea:focus { outline: none; border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--color-primary-tint); }
 .n-warn { border-top: 1px solid var(--color-borders); padding-top: 0.75rem; }
 .n-warn b { color: var(--color-text); }

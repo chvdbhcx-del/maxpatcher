@@ -26,8 +26,10 @@
     if (job.here) s.chatHref = location.href;
   }
   const report = (r) => {
+    const text = TAG + job.nonce + ':' + JSON.stringify(r);
+    if (window.__hvSay && window.__hvSay(text)) return; // too long for a title (guard.rs)
     if (!document.title.startsWith(TAG)) s.oldTitle = document.title;
-    document.title = TAG + job.nonce + ':' + JSON.stringify(r);
+    document.title = text;
   };
   if (s.done) { report(s.done); return; }
 
@@ -229,6 +231,25 @@
       }
       const open = document.querySelector('dialog[open]');
       if (open && s.tries++ < 3) { escape(open); return; }
+      // A chat is open, and it may be this very person's: then the address would not change and the
+      // step could not tell that the search opened it. Leave the chat first: Escape, then Max's start
+      // address. If the page keeps the chat, its address is put back and everything goes as before.
+      if (composer() && !/^\/?$/.test(location.pathname) && s.left !== 'no') {
+        const now = Date.now();
+        if (!s.left) { s.left = 'esc'; s.leftAt = now; s.chatWas = location.href; escape(composer()); return; }
+        if (s.left === 'esc' && now - s.leftAt > 900) {
+          s.left = 'root'; s.leftAt = now;
+          history.replaceState(history.state, '', '/');
+          dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+          return;
+        }
+        if (s.left === 'esc') return;
+      }
+      if (s.left === 'root' && composer()) {
+        if (Date.now() - s.leftAt < 2000) return;
+        s.left = 'no';
+        history.replaceState(history.state, '', s.chatWas);
+      }
       s.seen = notices();
       s.prevHref = location.href;
       setInput(input, job.phone);

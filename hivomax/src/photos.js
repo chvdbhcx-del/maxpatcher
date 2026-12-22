@@ -130,8 +130,11 @@
     clearTimeout(hideTimer);
     const dark = D && D.dark();
     if (!panel) { panel = document.createElement('div'); panel.id = 'hv-ph'; panel.setAttribute('role', 'status'); }
-    if (!panel.isConnected) document.body.append(panel);
-    panel.setAttribute('style', `position:fixed;z-index:2147483000;right:16px;bottom:88px;box-sizing:border-box;width:320px;max-width:calc(100vw - 32px);padding:14px 16px;border-radius:14px;background:${dark ? '#25262d' : '#fff'};color:${dark ? '#fff' : '#060708'};box-shadow:0 8px 28px rgba(11,20,26,.28);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif`);
+    if (!panel.isConnected) {
+      document.body.append(panel);
+      if (panel.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) panel.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.22,1,.36,1)' });
+    }
+    panel.setAttribute('style', `position:fixed;z-index:2147483000;right:16px;bottom:88px;box-sizing:border-box;width:320px;max-width:calc(100vw - 32px);padding:14px 16px;border-radius:16px;background:${dark ? '#25262d' : '#fff'};color:${dark ? '#fff' : '#060708'};box-shadow:0 8px 28px rgba(11,20,26,.28);font:14px/1.4 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif`);
     panel.textContent = '';
     const t = document.createElement('div'); t.textContent = text; panel.append(t);
     if (share != null) {
@@ -143,13 +146,20 @@
       const row = document.createElement('div'); row.setAttribute('style', 'display:flex;gap:8px;justify-content:flex-end;margin-top:10px');
       buttons.forEach(([name, act]) => {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = name;
-        b.setAttribute('style', 'border:0;border-radius:8px;padding:7px 12px;background:rgba(0,122,255,.14);color:#007aff;font:inherit;font-weight:500;cursor:pointer');
+        b.setAttribute('style', `border:0;border-radius:8px;padding:7px 12px;background:rgba(0,122,255,.14);color:${dark ? '#5aa9ff' : '#0060c7'};font:inherit;font-weight:600;cursor:pointer`);
         b.addEventListener('click', act); row.append(b);
       });
       panel.append(row);
     }
   };
-  const hide = () => { clearTimeout(hideTimer); if (panel) panel.remove(); };
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hide = () => {
+    clearTimeout(hideTimer);
+    const old = panel; panel = null;
+    if (!old) return;
+    if (calm() || !old.animate) { old.remove(); return; }
+    old.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(8px)' }], { duration: 150, easing: 'ease-in', fill: 'forwards' }).finished.then(() => old.remove(), () => old.remove());
+  };
   function toast(text) { if (run) return; show(text); hideTimer = setTimeout(hide, 6000); }
 
   // ---- the open chat's photos

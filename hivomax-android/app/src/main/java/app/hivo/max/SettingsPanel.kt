@@ -64,11 +64,9 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
             ) = activity.pickFiles(cb, params)
 
             override fun onJsConfirm(w: WebView, url: String?, message: String?, result: android.webkit.JsResult): Boolean {
-                android.app.AlertDialog.Builder(activity)
-                    .setMessage(message)
-                    .setPositiveButton("Да") { _, _ -> result.confirm() }
-                    .setNegativeButton("Отмена") { _, _ -> result.cancel() }
-                    .setOnCancelListener { result.cancel() }
+                Sheet(activity).message(message.orEmpty())
+                    .buttons(Triple("Да", "primary") { result.confirm() }, Triple("Отмена", "ghost") { result.cancel() })
+                    .onDismiss { result.cancel() }
                     .show()
                 return true
             }
@@ -77,12 +75,14 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
         view.loadUrl("https://$HOST/assets/ui/settings.html")
     }
 
+    /** The state to the page, while it is on the screen (opening it pushes again). */
     fun push() {
-        if (!ready) return
+        if (!ready || !hub.panelOpen) return
         view.evaluateJavascript("window.hvState && hvState(${hub.stateJson()})", null)
         view.evaluateJavascript("window.hvAi && hvAi(${hub.ai.view()})", null)
         view.evaluateJavascript("window.hvRp && hvRp(${hub.repeat.view()})", null)
-        view.evaluateJavascript("window.hvBc && hvBc(${hub.broadcast.view()})", null)
+        // the whole list of a broadcast is big: only for its own page and for the line about it in the settings
+        if (hub.panelModule == "bc" || hub.panelModule.isEmpty()) view.evaluateJavascript("window.hvBc && hvBc(${hub.broadcast.view()})", null)
     }
 
     fun opened(section: String?) {
@@ -203,7 +203,7 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
                     else -> answer(false, JSONObject.quote("unknown command"))
                 }
             }
-            "check_sleeping_now" -> hub.checkSleeping(2)
+            "check_sleeping_now" -> hub.checkSleeping(Int.MAX_VALUE) // all of them; they wake a few at a time
             "update_check" -> hub.checkUpdates(true)
             "update_install" -> hub.installUpdate()
             "app_settings" -> activity.openAppSettings()

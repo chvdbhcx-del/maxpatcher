@@ -245,6 +245,7 @@ class AccountBar(context: Context, private val listener: Listener, private val w
         private val fg2 = context.getColor(R.color.fg2)
         private val pill = context.getColor(R.color.pill)
         private val accent = context.getColor(R.color.accent)
+        private val accentFill = context.getColor(R.color.accent_fill)
         // Hivo family: the current account is ringed in honey in every Hivo app
         private val honey = context.getColor(R.color.honey)
         private val surface = context.getColor(R.color.surface)
@@ -370,13 +371,13 @@ class AccountBar(context: Context, private val listener: Listener, private val w
         }
 
         private fun badge(canvas: Canvas, x: Float, y: Float, s: String) {
-            text.textSize = 10.5f * dp
+            text.textSize = 11f * dp
             val w = maxOf(text.measureText(s) + 9 * dp, 17 * dp)
             rect.set(x - w / 2, y - 8.5f * dp, x + w / 2, y + 8.5f * dp)
             p.style = Paint.Style.FILL
             p.color = surface
             canvas.drawRoundRect(RectF(rect.left - 2 * dp, rect.top - 2 * dp, rect.right + 2 * dp, rect.bottom + 2 * dp), 11 * dp, 11 * dp, p)
-            p.color = if (asleep) muted else accent
+            p.color = if (asleep) muted else accentFill
             canvas.drawRoundRect(rect, 8.5f * dp, 8.5f * dp, p)
             text.color = Color.WHITE
             canvas.drawText(s, x, y - (text.descent() + text.ascent()) / 2, text)
@@ -386,7 +387,7 @@ class AccountBar(context: Context, private val listener: Listener, private val w
             p.style = Paint.Style.FILL
             p.color = surface
             canvas.drawCircle(x, y, 7.5f * dp, p)
-            p.color = if (moon) muted else accent
+            p.color = if (moon) muted else accentFill
             if (moon) {
                 path.reset()
                 path.addCircle(x, y, 5 * dp, Path.Direction.CW)

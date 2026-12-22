@@ -643,7 +643,10 @@ document.querySelectorAll('label.row').forEach((l, i) => {
   inp.setAttribute('aria-labelledby', b.id);
   if (sm) { sm.id ||= 'dsc' + i; inp.setAttribute('aria-describedby', sm.id); }
 });
-listen('state', (e) => { snap = e.payload; render(); });
+// the app's files are not being saved (no room on the disk, a damaged file): said at once and when it changes
+let saveTold = '';
+const saveProblem = () => { const t = snap.save_problem || ''; if (t && t !== saveTold) toast(t, { error: true }); saveTold = t; };
+listen('state', (e) => { snap = e.payload; render(); saveProblem(); });
 listen('install-busy', (e) => setInstallBusy(e.payload));
 // older backends still name the button «Обновить»; it is «Установить» now
 listen('notice', (e) => { checkDone(); toast(String(e.payload).replace('«Обновить»', '«Установить»')); });
@@ -673,7 +676,7 @@ listen('intent', (e) => runIntent(e.payload.intent, e.payload.solo));
 listen('focus-account', (e) => { focusId = e.payload; enter(); applyFocus(); });
 listen('focus-calls', () => { enter(); setTimeout(focusCalls, 50); });
 
-let ready = invoke('state_get').then((s) => { snap = s; render(); enter(); });
+let ready = invoke('state_get').then((s) => { snap = s; render(); enter(); saveProblem(); });
 {
   const m = location.hash.match(/intent=([^&]+)/);
   if (m) {

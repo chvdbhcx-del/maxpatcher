@@ -189,7 +189,7 @@
       S.checked[id] = data.checkedAt || Date.now();
       save();
       renderStrip();
-      if (!$("sheet").hidden && sheetKind === "repeat") renderSheet();
+      if (!$("sheet").hidden && sheetKind === "repeat") refreshSheet();
       patrolDone(id, "repeat");
     },
     log: function (id, entry) {
@@ -549,6 +549,7 @@
     if (sh._mOut) sh._mOut(true);
     sh.hidden = false;
     sh.scrollTop = 0;
+    sheetAt = "";
     renderSheet();
     // motion: the panel rises in (another panel over an open one slides in), its cards cascade
     mPlay(sh, wasOpen ? "slide" : "rise");
@@ -576,6 +577,18 @@
   function head(title, titled) { return '<div class="sh-head"><h1' + (titled ? ' class="hv-titled"' : "") + '>' + title + '</h1><button class="x" data-act="close" aria-label="Закрыть">✕</button></div>'; }
   function accDot(id) { var a = acc(id); return a ? '<span class="who"><i style="color:' + esc(a.color) + '">●</i> ' + esc(a.name) + "</span>" : ""; }
 
+  // Где стоял лист: тот же лист и та же вкладка после перерисовки остаются на месте.
+  var sheetAt = "";
+  function sheetPlace() {
+    var seg = $("sheet").querySelector(".seg .on");
+    return sheetKind + "|" + (editId || "") + "|" + (seg ? Array.prototype.indexOf.call(seg.parentNode.children, seg) : "");
+  }
+  /** Перерисовка сама по себе (таймер, фоновая проверка): не мешает человеку, который печатает. */
+  function refreshSheet() {
+    var f = document.activeElement;
+    if (f && $("sheet").contains(f) && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) && !/^(checkbox|radio|button|range)$/.test(f.type)) return;
+    renderSheet();
+  }
   function renderSheet() {
     var el = $("sheet"), s = S.repeat, h = "";
     if (EXT[sheetKind]) h = EXT[sheetKind].render();
@@ -651,7 +664,15 @@
         '<div class="row"><div><b>Восстановить из файла</b><small>Подходит и файл из Windows-версии. Новые аккаунты попросят войти заново.</small></div><button class="pill" data-act="restore">Открыть</button></div>' + (backupNote ? '<p class="note">' + backupNote + "</p>" : "") + "</div>" +
         (window.__hvNoPw ? "" : '<div class="sec">Hivo Max</div><div class="card"><div class="row"><div><b>Выйти из Hivo Max</b><small>Понадобится пароль. Входы в Max сохранятся.</small></div><button class="btn danger" style="width:auto;margin:0;padding:6px" data-act="logout">Выйти</button></div></div></div>');
     }
+    var old = el.querySelector(".sh-body"), top = old ? old.scrollTop : 0, chips = el.querySelector(".chips"), side = chips ? chips.scrollLeft : 0;
     el.innerHTML = h;
+    var place = sheetPlace(), body = el.querySelector(".sh-body");
+    if (place === sheetAt) {
+      if (body) body.scrollTop = top;
+      chips = el.querySelector(".chips");
+      if (chips) chips.scrollLeft = side;
+    }
+    sheetAt = place;
   }
   // motion: switching a panel's tabs (.seg) slides the new tab in from its side
   $("sheet").addEventListener("click", function (e) {
@@ -717,7 +738,7 @@
       else s[k] = t.value;
     } else return;
     save();
-    renderSheet();
+    if (t.dataset.k !== "customText") renderSheet();
     renderStrip();
     S.accounts.forEach(function (x) { var w = win(x.id); if (w && w.__hvRepeat && w.__hvRepeat.ready()) w.__hvRepeat.scan({ dry: true }); });
   });
@@ -985,7 +1006,7 @@
   window.__hvShell = {
     S: S, save: save, acc: acc, win: win, wake: wake, live: live, ext: EXT, keeps: keeps, show: show, renderTabs: function () { renderTabs(); },
     awake: function (id) { var l = live[id]; return !!(l && l.frame); },
-    patrolDone: patrolDone, renderStrip: renderStrip, renderSheet: renderSheet, openSheet: openSheet, closeSheet: closeSheet,
+    patrolDone: patrolDone, renderStrip: renderStrip, renderSheet: renderSheet, refreshSheet: refreshSheet, openSheet: openSheet, closeSheet: closeSheet,
     sheet: function () { return $("sheet").hidden ? "" : sheetKind; },
     confirm: hvConfirm, alert: hvAlert, shake: mShake, play: mPlay, rows: mRows,
     backupData: backupData, restore: restore,
