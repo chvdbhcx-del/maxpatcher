@@ -187,6 +187,12 @@
     /** Уведомление Max из аккаунта: баннер сверху, если это не открытый сейчас аккаунт. */
     notify: function (id, n) { banner(id, n); },
     sort: function () { return EXT.sort && EXT.sort.cfg ? EXT.sort.cfg() : { enabled: false, rules: [] }; },
+    /** Свои статусы (shared/labels.js): один набор на все аккаунты. */
+    meta: function () { return readStatuses(); },
+    statuses: function (list, at) {
+      localStorage.setItem("hv:statuses", JSON.stringify({ statuses: list, statusesAt: at }));
+      S.accounts.forEach(function (a) { try { var w = win(a.id); if (w && w.__hvStatusesSet) w.__hvStatusesSet(list, at); } catch (e) {} });
+    },
     templates: function () { return EXT.tpl && EXT.tpl.list ? EXT.tpl.list() : []; },
     onAt: function (id) {
       var a = acc(id);
@@ -891,6 +897,7 @@
 
   // ---------- резервная копия (тот же формат, что у Windows-версии: Backup {app, version, accounts, …}) ----------
   var backupNote = "";
+  function readStatuses() { try { return JSON.parse(localStorage.getItem("hv:statuses")); } catch (e) { return null; } }
   function metaOf(id) { try { return JSON.parse(localStorage.getItem("hv:" + id + ":hv-meta-v1")); } catch (e) { return null; } }
   function backupData() {
     flushAll();
@@ -969,10 +976,15 @@
     });
     if (Array.isArray(b.templates) && b.templates.length) localStorage.setItem("hv.tpl", JSON.stringify(b.templates.slice(0, 200)));
     if (b.sort && Array.isArray(b.sort.rules)) localStorage.setItem("hv.sort", JSON.stringify(b.sort));
+    // статусы файла, если они новее здешних
+    Object.keys(b.meta || {}).forEach(function (id) {
+      var m = b.meta[id], own = readStatuses();
+      if (m && Array.isArray(m.statuses) && m.statusesAt > ((own && own.statusesAt) || 0)) localStorage.setItem("hv:statuses", JSON.stringify({ statuses: m.statuses, statusesAt: m.statusesAt }));
+    });
     Object.keys(b.meta || {}).forEach(function (id) {
       var m = b.meta[id];
       if (!acc(id) || !m || !m.chats) return;
-      localStorage.setItem("hv:" + id + ":hv-meta-v1", JSON.stringify({ chats: m.chats, labels: m.labels || [] }));
+      localStorage.setItem("hv:" + id + ":hv-meta-v1", JSON.stringify(m.statuses ? { chats: m.chats, labels: m.labels || [], statuses: m.statuses, statusesAt: m.statusesAt } : { chats: m.chats, labels: m.labels || [] }));
       try { var w = win(id); if (w && w.__hvMetaRestore) w.__hvMetaRestore(m); } catch (e) {}
     });
     var io = b.ios;

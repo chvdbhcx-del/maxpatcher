@@ -333,7 +333,7 @@ class Hub(val app: HivoApp) {
     fun guardScript(a: Account) = guardTemplate
         .replace("__FILES_OFF__", if (store.settings.files == FilesMode.OFF) "true" else "false")
         .replace("__MEDIA__", mediaJson(a)) + "\n;" + motionScript + "\n;" + fontScript + "\n;" + maxdomScript + "\n;" + photosScript + "\n;" +
-        templatesScript.replace("__TPL__", templates.toString()) + "\n;" + labelsScript.replace("__SORT__", sort.toString()).replace("__META__", meta[a.id]?.toString() ?: "null") +
+        templatesScript.replace("__TPL__", templates.toString()) + "\n;" + labelsScript.replace("__SORT__", sort.toString()).replace("__META__", metaForPage(a.id)?.toString() ?: "null") +
         "\n;" + personalScript.replace("__PERSONAL__", if (a.personalOnly) "true" else "false")
 
     /** Max page helpers that the scripts below use (hivomax/src/maxdom.js, shared); top frame only. */
@@ -466,14 +466,36 @@ class Hub(val app: HivoApp) {
         }
     }
 
+    /** The user's own statuses (labels.js statusEdit) and when they were changed: the newest list of all accounts. */
+    private fun newestStatuses(): Pair<JSONArray, Long>? =
+        meta.values.mapNotNull { m -> m.optJSONArray("statuses")?.let { it to m.optLong("statusesAt") } }.maxByOrNull { it.second }
+
+    /** What a page gets at its start: its own copy, with the newest statuses of all accounts. */
+    private fun metaForPage(id: String): JSONObject? {
+        val own = meta[id]
+        val (list, at) = newestStatuses() ?: return own
+        val m = JSONObject((own ?: JSONObject().put("chats", JSONObject()).put("labels", JSONArray())).toString())
+        return m.put("statuses", list).put("statusesAt", at)
+    }
+
     /** A page reported its labels and notes (title «\u2063HVM:<json>»): kept, nothing shown. */
     private fun onMetaTitle(p: Page, json: String) {
         val v = runCatching { JSONObject(json) }.getOrNull() ?: return
         if (v.optJSONObject("chats") == null || store.account(p.account.id) == null) return
         if (meta[p.account.id]?.toString() == v.toString()) return
+        val before = newestStatuses()?.second ?: 0L
         meta[p.account.id] = v
+        // the statuses were changed here: they are one set for all accounts
+        val newest = newestStatuses()?.takeIf { it.second > before }
+        if (newest != null) meta.values.forEach { it.put("statuses", newest.first).put("statusesAt", newest.second) }
         saveMeta()
         p.installGuard()
+        if (newest == null) return
+        for ((id, other) in pages) {
+            if (id == p.account.id) continue
+            other.installGuard()
+            other.web?.evaluateJavascript("window.__hvStatusesSet && window.__hvStatusesSet(${newest.first}, ${newest.second})", null)
+        }
     }
 
     // ---------- «Резервная копия» (the same file as the Windows app's backup_export / backup_restore) ----------

@@ -62,7 +62,12 @@ class Inbox(private val hub: Hub) {
     companion object {
         /** up to 60 chats that wait and 60 more for «Все чаты» (labels.js) */
         const val ROWS_MAX = 120
-        val STATUSES = setOf("new", "work", "wait", "done")
+        /**
+         * The user names the statuses, so an id is any short word that comes with a name; a page from before that
+         * sends only the four first ids (labels.js).
+         */
+        private val FIRST_STATUSES = setOf("new", "work", "wait", "done")
+        private val STATUS = Regex("^[a-z0-9]{1,16}$")
         private const val SCAN_JS = "(() => { try { return window.__hvInboxScan ? JSON.stringify(window.__hvInboxScan()) : null; } catch (e) { return null; } })()"
         private val COLOR = Regex("^#[0-9a-fA-F]{6}$")
 
@@ -92,7 +97,9 @@ class Inbox(private val hub: Hub) {
                 val status = r.optString("status")
                 out += JSONObject().put("key", key).put("name", r.optString("name").take(80))
                     .put("unread", r.optLong("unread").coerceIn(0, 9999)).put("last", r.optString("last").take(120))
-                    .put("t", r.optLong("t")).put("status", if (status in STATUSES) status else "").put("labels", labels)
+                    .put("t", r.optLong("t")).put("status", if (status in FIRST_STATUSES || r.optString("sn").isNotEmpty() && STATUS.matches(status)) status else "")
+                    .put("sn", r.optString("sn").take(24)).put("sc", r.optString("sc").takeIf { COLOR.matches(it) } ?: "").put("si", r.optInt("si"))
+                    .put("labels", labels)
                     .put("note", r.optBoolean("note")).put("nt", r.optString("nt").take(80)).put("rem", r.optLong("rem"))
                     // waits for an answer: in «Входящие»; false = only in «Все чаты» (an older page sends only waiting chats)
                     .put("w", r.optBoolean("w", true))
