@@ -10,14 +10,17 @@ import java.io.File
 
 /**
  * «Прокси»: on Android a WebView can only take one proxy for the whole app (androidx.webkit ProxyController), so
- * here it is one setting for all accounts, unlike the Windows app's per-account proxies and WireGuard. HTTP proxies
- * may have a login (answered in [Page] when the proxy asks); Android's WebView cannot log in to a SOCKS5 proxy.
+ * here it is one setting for all accounts, unlike the Windows app's per-account proxies and WireGuard. An HTTP
+ * proxy's login is answered in [Page] when the proxy asks; a WebView cannot log in to a SOCKS5 proxy, so to one with a
+ * login it goes through [SocksRelay].
  * The page never gets the saved password back: only [view].
  */
 class Proxy(private val app: Context) {
     data class Spec(val scheme: String, val host: String, val port: Int, val user: String = "", val pass: String = "") {
         val label get() = "$scheme://$host:$port"
         fun rule() = "$scheme://$host:$port"
+        /** SOCKS5 with a login: only through [SocksRelay]. */
+        val relayed get() = scheme == "socks5" && user.isNotEmpty()
         fun toJson(): JSONObject = JSONObject().put("scheme", scheme).put("host", host).put("port", port).put("user", user).put("pass", pass)
 
         companion object {
@@ -31,6 +34,8 @@ class Proxy(private val app: Context) {
     /** The proxy took effect (false: still switching, or this WebView cannot). */
     @Volatile var applied = false
         private set
+    /** Of the saved proxy, while it is a [Spec.relayed] one (main thread). */
+    private var relay: SocksRelay? = null
     val supported get() = WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
 
     private fun load(): Spec? = try {
@@ -56,15 +61,27 @@ class Proxy(private val app: Context) {
         val c = ProxyController.getInstance()
         val exec = java.util.concurrent.Executor { it.run() }
         applied = false
+        val old = relay
+        relay = null
         if (s == null) {
             c.clearProxyOverride(exec) {
+                old?.stop()
                 applied = true
                 done()
             }
         } else {
+            val rule = if (s.relayed) {
+                // no port for the relay: stays not applied, so no page goes online
+                val r = try { SocksRelay(s.host, s.port, s.user, s.pass) } catch (_: java.io.IOException) { relay = old; return }
+                relay = r
+                "socks5://127.0.0.1:${r.localPort}"
+            } else {
+                s.rule()
+            }
             // nothing goes around it: not even local addresses
-            val cfg = ProxyConfig.Builder().addProxyRule(s.rule()).build()
+            val cfg = ProxyConfig.Builder().addProxyRule(rule).build()
             c.setProxyOverride(cfg, exec) {
+                old?.stop()
                 applied = true
                 done()
             }
@@ -103,9 +120,7 @@ class Proxy(private val app: Context) {
     /** Opens a tunnel through the proxy to [host]:443; null = it works, else why not. */
     private fun check(s: Spec, host: String): String? = try {
         if (s.scheme == "socks5") {
-            java.net.Socket(java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress(s.host, s.port))).use {
-                it.connect(java.net.InetSocketAddress.createUnresolved(host, 443), TIMEOUT_MS)
-            }
+            SocksRelay.check(s.host, s.port, s.user, s.pass, host, 443)
             null
         } else {
             java.net.Socket().use { sock ->
@@ -177,8 +192,8 @@ class Proxy(private val app: Context) {
             val port = hostPort.substring(c + 1).trim().toIntOrNull()?.takeIf { it in 1..65535 }
                 ?: throw IllegalArgumentException("Укажите порт прокси числом от 1 до 65535")
             if (host.isEmpty() || host.any { it.isWhitespace() || it in "/?#@" }) throw IllegalArgumentException("Укажите адрес прокси, например 1.2.3.4")
-            if (scheme == "socks5" && user.isNotEmpty()) {
-                throw IllegalArgumentException("Прокси должен быть HTTP, если у него логин: Android WebView не умеет входить в SOCKS5 с логином. SOCKS5 без логина работает.")
+            if (scheme == "socks5" && maxOf(user.toByteArray().size, pass.toByteArray().size) > 255) {
+                throw IllegalArgumentException("У SOCKS5 логин и пароль не длиннее 255 знаков")
             }
             Spec(scheme, host, port, user, pass)
         }

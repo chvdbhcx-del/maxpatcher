@@ -100,7 +100,7 @@ function pxPaint(v) {
   $('#pxNote').textContent = !v.supported ? 'Эта версия Android System WebView не умеет прокси. Обновите её в Google Play.'
     : v.on ? `Через прокси ${v.label}${v.login ? ' (с логином)' : ''}${v.applied ? '' : ' · включается…'}` : 'Напрямую, без прокси.';
   $('#pxOff').hidden = !v.on;
-  $('#pxText').placeholder = v.on ? 'Новый адрес, чтобы заменить' : 'http://логин:пароль@1.2.3.4:3128 или socks5://1.2.3.4:1080';
+  $('#pxText').placeholder = v.on ? 'Новый адрес, чтобы заменить' : 'socks5://логин:пароль@1.2.3.4:1080';
 }
 async function pxSet(text, force = false) {
   if (text && !force) $('#pxNote').textContent = 'Проверяю прокси…';
