@@ -9,4 +9,8 @@
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:textColorHighlight">#4D007AFF</item>
     </style>
+    <!-- LockScreen.kt: the password screen over the whole app, opaque -->
+    <style name="Theme.HivoMax.Lock" parent="Theme.HivoMax">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

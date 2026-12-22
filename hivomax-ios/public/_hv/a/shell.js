@@ -425,6 +425,9 @@
     ["bcast", "ai"].forEach(function (k) { var x = EXT[k] && EXT[k].tile && EXT[k].tile(); if (x) out.push([k, x]); });
     out.push(["repeat", { icon: I.rep, label: "Автоповтор", on: S.repeat.enabled, badge: n ? String(n) : "",
       sub: "Клиент не ответил на первое сообщение — через сутки оно уйдёт ещё раз" }]);
+    // «Заблокировать» — только с заданным паролем (lock.js)
+    var lk = EXT.lock && EXT.lock.tile();
+    if (lk) out.push(["lock", lk]);
     return out;
   }
   // Нижняя панель модулей, как вкладки iOS. Пока в аккаунте открыт чат, она прячется — чату нужна высота.
@@ -441,7 +444,7 @@
     items.push(["settings", { icon: I.gear, label: "Настройки", on: true }]);
     $("tabs").innerHTML = items.map(function (it) {
       var x = it[1];
-      return '<button data-act="' + it[0] + '" class="' + (cur === it[0] || (it[0] === "settings" && /^(settings|tpl|night|sort)$/.test(cur)) || (it[0] === "features" && /^(features|inbox|bcast|ai|repeat)$/.test(cur)) ? "on" : "") + '"><span class="ti' + (x.on ? "" : " off") + '">' + x.icon +
+      return '<button data-act="' + it[0] + '" class="' + (cur === it[0] || (it[0] === "settings" && /^(settings|tpl|night|sort|lock)$/.test(cur)) || (it[0] === "features" && /^(features|inbox|bcast|ai|repeat)$/.test(cur)) ? "on" : "") + '"><span class="ti' + (x.on ? "" : " off") + '">' + x.icon +
         (x.badge ? '<span class="badge' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : x.on && x.dot !== false && it[0] !== "settings" && it[0] !== "inbox" ? '<span class="dot' + (x.warn ? " warn" : "") + '"></span>' : "") +
         "</span>" + x.label + "</button>";
     }).join("");
@@ -508,7 +511,7 @@
     m.innerHTML = featureItems().map(function (it) {
       var x = it[1];
       return '<button role="menuitem" data-k="' + it[0] + '"><span class="ic">' + x.icon + "</span><span class=\"fl\"><b>" + x.label + "</b><small>" +
-        esc(it[0] === "inbox" ? (x.badge ? "новых: " + x.badge : "новых нет") : x.on ? (x.badge && it[0] === "repeat" ? "ждут повтора: " + x.badge : "включено") : "выключено") + "</small></span>" +
+        esc(it[0] === "lock" ? "вход по паролю" : it[0] === "inbox" ? (x.badge ? "новых: " + x.badge : "новых нет") : x.on ? (x.badge && it[0] === "repeat" ? "ждут повтора: " + x.badge : "включено") : "выключено") + "</small></span>" +
         (x.badge ? '<span class="pillc' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : "") + "</button>";
     }).join("");
     var r = btn.getBoundingClientRect();
@@ -521,7 +524,7 @@
     slideInd($("tabs"), "tabs");
     m.addEventListener("click", function (e) {
       var b = e.target.closest("[data-k]");
-      if (b) { closeFmenu(); openSheet(b.dataset.k); }
+      if (b) { closeFmenu(); if (b.dataset.k === "lock") EXT.lock.lock(); else openSheet(b.dataset.k); }
     });
   }
   function closeFmenu() {
@@ -591,7 +594,7 @@
   var RESULT = { sent: ["повтор отправлен", "ok"], replied: ["клиент ответил", "hand"], own: ["вы написали сами", "hand"], cancel: ["отменено вами", "mute"], late: ["не отправлено: прошло больше 3 суток", "bad"], error: ["ошибка", "bad"] };
   var FEAT_SUB = { inbox: "Непрочитанные чаты всех аккаунтов в одном списке", bcast: "Сообщение по списку номеров, по одному с паузой", ai: "Ответы по правилам и с помощью ИИ, шаблоны" };
   /** Разделы, которые открываются из «Настроек»: у них есть стрелка назад. */
-  var SUB = /^(tpl|sort|night)$/;
+  var SUB = /^(tpl|sort|night|lock)$/;
   var GO = '<span class="go">' + I.right + "</span>";
   function head(title, titled) {
     return '<div class="sh-head">' + (SUB.test(sheetKind) ? '<button class="x back" data-act="back" aria-label="Назад в настройки">' + I.left + "</button>" : "") +
@@ -676,7 +679,7 @@
         return '<div class="row" data-menu="' + a.id + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" +
           (live[a.id] && live[a.id].frame ? "загружен" : "спит") + (a.pinned ? " · не усыплять" : "") + '</small></div>' + GO + "</div>";
       }).join("") || '<p class="note">Аккаунтов пока нет.</p>') + "</div>" +
-        '<div class="sec">Чаты и ответы</div><div class="card">' + ["tpl", "sort", "night"].map(function (k) {
+        '<div class="sec">Чаты и ответы</div><div class="card">' + ["tpl", "sort", "night", "lock"].map(function (k) {
           var x = EXT[k] && EXT[k].row && EXT[k].row();
           return x ? '<div class="row" data-open="' + k + '"><span class="ic">' + x.icon + "</span><div><b>" + x.title + "</b><small>" + x.sub + '</small></div>' + GO + "</div>" : "";
         }).join("") + "</div>" +

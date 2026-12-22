@@ -3,6 +3,9 @@
 import { createRequire } from 'node:module'; const { chromium } = createRequire(import.meta.url)('playwright'); import { serve } from './serve.mjs'; import fs from 'node:fs';
 const out = process.argv[2] || 'shots'; fs.mkdirSync(out, { recursive: true });
 const ALL = {
+  // «Блокировка»
+  'lock-1-off-light': { s: 'settings', scheme: 'light', el: '#lockCard', dpr: 2 }, 'lock-2-on-dark': { s: 'settings-lock', scheme: 'dark', el: '#lockCard', dpr: 2 },
+  'lock-3-dialog-light': { s: 'settings-lock', scheme: 'light', click: 'pane:#lockChange', dpr: 2 }, 'lock-4-rail-light': { s: 'main-lock', scheme: 'light', dpr: 2 },
   // «Тихие часы»
   'quiet-1-light': { s: 'settings-quiet', scheme: 'light', el: '#generalCard', dpr: 2 }, 'quiet-2-off-dark': { s: 'settings', scheme: 'dark', el: '#generalCard', dpr: 2 },
   // «Кнопки на полосе»

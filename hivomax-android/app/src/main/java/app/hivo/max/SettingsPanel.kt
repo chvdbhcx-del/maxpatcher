@@ -196,6 +196,25 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
                         val err = hub.setProxy(args.optString("text"), args.optBoolean("force"))
                         main.post { answer(err == null, if (err == null) hub.proxy.view().toString() else JSONObject.quote(err)) }
                     }.start()
+                    "lock_now" -> {
+                        answer(true, "null")
+                        activity.lockNow()
+                    }
+                    "lock_auto" -> {
+                        hub.lock.auto = args.optInt("minutes")
+                        hub.changed()
+                        answer(true, "null")
+                    }
+                    // the hash of a password takes a moment: off the main thread
+                    "lock_set", "lock_off" -> Thread {
+                        val err = if (a.optString("cmd") == "lock_set") hub.lock.set(args.optString("password"), args.optString("current"))
+                        else hub.lock.off(args.optString("current"))
+                        main.post {
+                            hub.changed()
+                            activity.lockChanged()
+                            answer(err == null, if (err == null) "null" else JSONObject.quote(err))
+                        }
+                    }.start()
                     "inbox_act" -> {
                         val err = hub.inbox.act(args.optString("account"), args.optJSONArray("chats") ?: org.json.JSONArray(), args.optString("act"))
                         answer(err == null, if (err == null) "null" else JSONObject.quote(err))

@@ -34,6 +34,7 @@ class MainActivity : Activity(), AccountBar.Listener {
     private lateinit var fade: View
     private lateinit var dockWin: DockWindow
     private var fmenu: FeatureMenu? = null
+    private var lockScreen: LockScreen? = null
     private var keyboardUp = false
     private var chatOpen = false
     private lateinit var aiBar: AiBar
@@ -109,6 +110,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         hub.offChange(onChange)
         dockWin.dismiss()
         fmenu?.dismiss(null)
+        lockScreen?.dismiss()
         panel?.destroy()
         hub.panelOpen = false
         // the pages live on in the hub (and keep receiving messages); only this screen goes away
@@ -124,11 +126,13 @@ class MainActivity : Activity(), AccountBar.Listener {
 
     override fun onStart() {
         super.onStart()
-        hub.setVisible(true)
+        hub.lock.screen(true)
+        syncLock()
         KeepAliveService.sync(this, hub)
     }
 
     override fun onStop() {
+        hub.lock.screen(false)
         hub.setVisible(false)
         super.onStop()
     }
@@ -186,6 +190,41 @@ class MainActivity : Activity(), AccountBar.Listener {
             val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
             window.insetsController?.setSystemBarsAppearance(if (night) 0 else light, light)
         }
+    }
+
+    // ---- «Блокировка» --------------------------------------------------------------------------------------
+
+    /** Shows or takes away the password screen. While it is there nothing of the app is drawn under it, and new
+     *  messages count as not seen. */
+    private fun syncLock() {
+        val locked = hub.lock.locked
+        hub.setVisible(!locked)
+        root.visibility = if (locked) View.INVISIBLE else View.VISIBLE
+        syncDock()
+        if (!locked) {
+            lockScreen?.dismiss()
+            lockScreen = null
+        } else if (lockScreen == null) {
+            fmenu?.dismiss(null)
+            val screen = LockScreen(this, hub.lock::open) {
+                lockScreen = null
+                syncLock()
+            }
+            lockScreen = screen
+            // after the capsule's window (onCreate posts it), so that this one is on top
+            root.post { if (lockScreen === screen && !isDestroyed) screen.show() }
+        }
+        lockChanged()
+    }
+
+    fun lockNow() {
+        hub.lock.lockNow()
+        syncLock()
+    }
+
+    /** With a password set, the list of recent apps does not show what was on the screen. */
+    fun lockChanged() {
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!hub.lock.on)
     }
 
     // ---- pages -------------------------------------------------------------------------------------------
@@ -298,7 +337,7 @@ class MainActivity : Activity(), AccountBar.Listener {
     /** The capsule rides away while the keyboard is up or a chat is open (its own box for the message is at the bottom). */
     private fun syncDock() {
         if (!::dock.isInitialized) return
-        val away = fullscreen != null || (keyboardUp && hub.store.settings.hideBarOnKeyboard) || (chatOpen && !hub.panelOpen)
+        val away = hub.lock.locked || fullscreen != null || (keyboardUp && hub.store.settings.hideBarOnKeyboard) || (chatOpen && !hub.panelOpen)
         if (dock.isHidden && !away) dockWin.refreshSoon()
         dock.hide(away)
         fade.animate().cancel()
@@ -339,12 +378,16 @@ class MainActivity : Activity(), AccountBar.Listener {
 
     override fun onResume() {
         super.onResume()
+        if (Build.VERSION.SDK_INT < 33) window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         root.removeCallbacks(chatWatch)
         root.post(chatWatch)
         dockWin.live(true)
     }
 
     override fun onPause() {
+        // before Android 13 only a secure window stays out of the recent apps' pictures; on the screen it is an
+        // ordinary one again, so the user's own screenshots work
+        if (Build.VERSION.SDK_INT < 33 && hub.lock.on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         root.removeCallbacks(chatWatch)
         root.removeCallbacks(chatCheck)
         dockWin.live(false)
@@ -389,7 +432,7 @@ class MainActivity : Activity(), AccountBar.Listener {
                 rpWaiting > 0 -> "ждут повтора: $rpWaiting"
                 else -> "включено"
             }, rpWaiting) { openSettings("rp") },
-        )
+        ) + if (hub.lock.on) listOf(FeatureMenu.Item("fam.lock", "Заблокировать", "вход по паролю", 0) { lockNow() }) else emptyList()
     }
 
     override fun onMenu(id: String, anchor: View) {

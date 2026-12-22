@@ -287,6 +287,26 @@ pub fn decide(c: &Ctx) -> Decision {
     Decision::Reply
 }
 
+/// The app's window is in front and not minimised. `hwnd` = the main window's handle.
+#[cfg(windows)]
+pub fn in_front(hwnd: isize) -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> isize;
+        fn GetAncestor(h: isize, flags: u32) -> isize;
+        fn IsIconic(h: isize) -> i32;
+    }
+    const GA_ROOT: u32 = 2;
+    // SAFETY: plain Win32 calls; a stale handle only makes them fail.
+    unsafe {
+        if hwnd == 0 || IsIconic(hwnd) != 0 {
+            return false;
+        }
+        let fg = GetForegroundWindow();
+        fg != 0 && GetAncestor(fg, GA_ROOT) == hwnd
+    }
+}
+
 /// Someone works in Hivo Max right now: its window is in front, not minimised, and the keyboard or
 /// the mouse was used in the last minute. `hwnd` = the main window's handle.
 #[cfg(windows)]
@@ -299,24 +319,16 @@ pub fn present_now(hwnd: isize) -> bool {
     #[link(name = "user32")]
     extern "system" {
         fn GetLastInputInfo(p: *mut LastInput) -> i32;
-        fn GetForegroundWindow() -> isize;
-        fn GetAncestor(h: isize, flags: u32) -> isize;
-        fn IsIconic(h: isize) -> i32;
     }
     #[link(name = "kernel32")]
     extern "system" {
         fn GetTickCount() -> u32;
     }
-    const GA_ROOT: u32 = 2;
-    // SAFETY: plain Win32 calls with a valid out pointer; a stale handle only makes them fail.
+    if !in_front(hwnd) {
+        return false;
+    }
+    // SAFETY: plain Win32 calls with a valid out pointer.
     unsafe {
-        if hwnd == 0 || IsIconic(hwnd) != 0 {
-            return false;
-        }
-        let fg = GetForegroundWindow();
-        if fg == 0 || GetAncestor(fg, GA_ROOT) != hwnd {
-            return false;
-        }
         let mut li = LastInput { size: 8, time: 0 };
         if GetLastInputInfo(&mut li) == 0 {
             return true;

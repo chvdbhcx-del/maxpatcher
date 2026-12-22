@@ -1,5 +1,8 @@
 // Line icons (24×24), drawn for Hivo Max.
 window.HV_ICONS = {
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M4 4l16 16"/><path d="M9.9 5.8A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.9 3.6M6.2 7.6A16 16 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4-.9"/><path d="M10 10a3 3 0 0 0 4 4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
@@ -213,3 +216,25 @@ window.hvAskInstall = (u) => hvDialog({
   text: `Сборка ${u.build}. Приложение закроется и откроется снова. Входы в аккаунты сохранятся.`,
   ok: 'Установить',
 });
+
+// ---- «Блокировка»: a password field with «Показать», used by the lock page (lock.js) and the settings (lockset.js) ----
+window.hvPass = (label, { auto = 'current-password' } = {}) => {
+  const el = document.createElement('label');
+  el.className = 'hv-pass';
+  el.innerHTML = `<span></span><span class="hv-pass-box"><input type="password" autocomplete="${auto}" maxlength="128" spellcheck="false"><button type="button" aria-pressed="false"></button></span>`;
+  el.firstChild.textContent = label;
+  const input = el.querySelector('input'), eye = el.querySelector('button');
+  const draw = () => {
+    const open = input.type === 'text';
+    eye.innerHTML = hvIcon(open ? 'eyeOff' : 'eye');
+    eye.title = open ? 'Скрыть пароль' : 'Показать пароль';
+    eye.setAttribute('aria-label', eye.title);
+    eye.setAttribute('aria-pressed', String(open));
+  };
+  eye.addEventListener('click', (e) => { e.preventDefault(); input.type = input.type === 'text' ? 'password' : 'text'; draw(); input.focus(); });
+  draw();
+  return { el, input };
+};
+// The answer of the app to a password: «wait:N» = too many wrong ones, N seconds left.
+window.hvPassWait = (e) => { const m = /^wait:(\d+)$/.exec(String(e)); return m ? Number(m[1]) : 0; };
+window.hvPassError = (e) => { const n = hvPassWait(e); return n ? `Слишком много попыток, подождите ${n} с` : String(e); };

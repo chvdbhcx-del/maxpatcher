@@ -33,6 +33,7 @@ mod autoreply;
 mod broadcast;
 mod guard;
 mod inbox;
+mod lock;
 mod media;
 mod net;
 mod night;
@@ -855,6 +856,8 @@ struct State {
     repeat: repeat::Engine,
     /// «Входящие» (inbox.rs).
     inbox: inbox::Engine,
+    /// «Блокировка» (lock.rs).
+    lock: lock::Engine,
     /// Account → who drives its page now ("broadcast" / "autoreply"): never both at once.
     page_jobs: Mutex<HashMap<String, &'static str>>,
     /// The network changed, but WebView2 still holds the account's profile: it moves at the next
@@ -929,6 +932,8 @@ struct Snapshot {
     panel_all: bool,
     /// «Входящие»: unread chats in all loaded accounts.
     inbox_unread: u32,
+    /// «Блокировка»: a password is set, and after how many minutes the app locks itself.
+    lock: lock::View,
     /// Автоповтор: on, chats waiting.
     repeat: repeat::Summary,
     /// A broadcast is sending (trial or full run).
@@ -1489,6 +1494,10 @@ fn layout<R: Runtime>(app: &AppHandle<R>) {
         let _ = rail.set_position(LogicalPosition::new(0.0, 0.0));
         let _ = rail.set_size(LogicalSize::new(RAIL_WIDTH, size.height));
     }
+    if let Some(w) = app.get_webview(lock::LABEL) {
+        let _ = w.set_position(LogicalPosition::new(0.0, 0.0));
+        let _ = w.set_size(size);
+    }
     let (pos, sz) = content_bounds(app);
     for (label, webview) in app.webviews() {
         if label.starts_with(ACCOUNT_PREFIX) || label == PANEL_LABEL {
@@ -1766,7 +1775,8 @@ fn ask_push<R: Runtime>(
 /// Shows or removes the prompt view to match the open prompts.
 fn asks_changed<R: Runtime>(app: &AppHandle<R>) {
     let asks = app.state::<State>().asks.lk().clone();
-    if asks.is_empty() {
+    // locked: the prompt waits until the password is entered
+    if asks.is_empty() || lock::is_locked(app) {
         if let Some(w) = app.get_webview(ASK_LABEL) {
             let _ = w.close();
         }
@@ -1783,7 +1793,7 @@ fn asks_changed<R: Runtime>(app: &AppHandle<R>) {
     std::thread::spawn(move || {
         let state = app.state::<State>();
         let _building = state.building.lk();
-        if app.get_webview(ASK_LABEL).is_some() {
+        if app.get_webview(ASK_LABEL).is_some() || lock::is_locked(&app) {
             return;
         }
         let Some(window) = app.get_window("main") else {
@@ -1898,6 +1908,7 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
         .initialization_script(templates_script(app))
         .initialization_script(labels_script(app, id))
         .initialization_script(quiet_script(&settings))
+        .initialization_script(lock::script(lock::is_locked(app)))
         .initialization_script(PERSONAL_SCRIPT.replace(
             "__PERSONAL__",
             if personal_only(app, id) {
@@ -1927,6 +1938,12 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
         })
         // HTML5 drag-and-drop of files into a chat, like in a browser.
         .disable_drag_drop_handler()
+        // A reloaded page runs the scripts it was made with: what has changed since is said again.
+        .on_page_load(|webview, _| {
+            let app = webview.app_handle();
+            let _ = webview.eval(quiet_script(&crate::settings(app)));
+            let _ = webview.eval(lock::script(lock::is_locked(app)));
+        })
         .on_navigation(|url| {
             if !page_scheme(url) {
                 // max://, ms-…: and other app links would start another program (the
@@ -2252,7 +2269,13 @@ fn remind_tick<R: Runtime>(app: &AppHandle<R>) {
         save_store(app, &store);
         shown
     };
+    let locked = lock::is_locked(app);
     for (title, body) in shown {
+        let (title, body) = if locked {
+            ("Напоминание".into(), format!("Откройте {APP_NAME}"))
+        } else {
+            (title, body)
+        };
         let _ = app.notification().builder().title(title).body(body).show();
     }
 }
@@ -2262,7 +2285,10 @@ fn show_current<R: Runtime>(app: &AppHandle<R>) {
     let state = app.state::<State>();
     let panel_open = *state.panel_open.lk();
     let want = state.store.lk().active.as_deref().map(label_of);
-    let target = if panel_open {
+    let locked = lock::is_locked(app);
+    let target = if locked {
+        None
+    } else if panel_open {
         Some(PANEL_LABEL.to_string())
     } else {
         want.clone()
@@ -2274,15 +2300,21 @@ fn show_current<R: Runtime>(app: &AppHandle<R>) {
         changed
     };
     for (label, webview) in app.webviews() {
-        if label == PANEL_LABEL {
-            if panel_open {
+        if label == RAIL_LABEL {
+            let _ = if locked {
+                webview.hide()
+            } else {
+                webview.show()
+            };
+        } else if label == PANEL_LABEL {
+            if panel_open && !locked {
                 let _ = webview.show();
                 let _ = webview.set_focus();
             } else {
                 let _ = webview.hide();
             }
         } else if label.starts_with(ACCOUNT_PREFIX) {
-            if !panel_open && Some(&label) == want.as_ref() {
+            if !panel_open && !locked && Some(&label) == want.as_ref() {
                 let _ = webview.show();
                 let _ = webview.set_focus();
                 // another account or back from the settings: the page slides in (motion.js)
@@ -2963,6 +2995,7 @@ fn show_window<R: Runtime>(app: &AppHandle<R>) {
         let _ = w.show();
         let _ = w.set_focus();
     }
+    lock::refocus(app);
 }
 
 /// The icon near the clock: a click opens the window, its menu also quits the app.
@@ -3128,6 +3161,7 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
             .unwrap_or_else(|e| e.into_inner())
             .clone(),
         inbox_unread,
+        lock: lock::view(app),
         repeat: rp,
         broadcasting,
         app_net: store.net.clone().unwrap_or(Net::Direct).view(),
@@ -3157,7 +3191,7 @@ fn notify_changed<R: Runtime>(app: &AppHandle<R>) {
 fn is_shown<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
     let state = app.state::<State>();
     let open = *state.panel_open.lk();
-    !open && state.store.lk().active.as_deref() == Some(id)
+    !open && !lock::is_locked(app) && state.store.lk().active.as_deref() == Some(id)
 }
 
 /// Takes the account's page for one job of the broadcast or the auto-reply; false = the other one
@@ -4179,7 +4213,7 @@ fn ensure_panel<R: Runtime>(app: &AppHandle<R>, focus: Option<&str>, intent: Opt
     }
     match window.add_child(local_page(app, PANEL_LABEL, &page), pos, size) {
         Ok(w) => {
-            if !*state.panel_open.lk() {
+            if !*state.panel_open.lk() || lock::is_locked(app) {
                 let _ = w.hide();
             }
             true
@@ -4931,6 +4965,7 @@ pub fn main() {
             }
             autoreply::load(&handle);
             repeat::load(&handle);
+            lock::load(&handle);
             let mut store = load_store(&handle);
             store.active = store
                 .active
@@ -4990,6 +5025,10 @@ pub fn main() {
                 LogicalPosition::new(0.0, 0.0),
                 LogicalSize::new(RAIL_WIDTH, size.height),
             )?;
+            if lock::is_locked(&handle) {
+                show_current(&handle); // the rail goes too
+                lock::cover(&handle);
+            }
 
             // The window shows right away with the rail; pages load behind it, one by one:
             // the open account first, then the settings page (hidden, so the gear opens it
@@ -5042,6 +5081,7 @@ pub fn main() {
                 std::thread::sleep(Duration::from_secs(10));
                 sleep_tick(&h, false);
                 remind_tick(&h);
+                lock::tick(&h);
             });
 
             // The page watchdog and the memory guard, every 5 seconds.
@@ -5125,6 +5165,11 @@ pub fn main() {
             tpl_get,
             tpl_set,
             settings_set,
+            lock::lock_open,
+            lock::lock_now,
+            lock::lock_set,
+            lock::lock_off,
+            lock::lock_auto,
             check_sleeping_now,
             downloads_open,
             update_check,

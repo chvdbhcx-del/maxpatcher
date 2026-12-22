@@ -70,6 +70,19 @@
       <label class="row sw"><span><b>Сворачивать в трей</b><small>Кнопка закрытия сворачивает окно к часам, уведомления и автоответы продолжают работать. Выйти можно правым кликом по значку.</small></span><input type="checkbox" data-k="close_to_tray"><i></i></label>
     </section>
 
+    <section class="card" id="lockCard" style="--i:1">
+      <h2 data-icon="lock" data-fam="lock">Блокировка</h2>
+      <p class="hint">Hivo Max закрывается экраном с паролем при запуске, по кнопке с замком и когда вас долго нет. Аккаунты при этом работают, а уведомления приходят без текста сообщений. Это блокировка экрана: данные Max на диске она не шифрует.</p>
+      <div id="lockOn" hidden>
+        <label class="row sel"><span><b>Автоблокировка</b><small>Через сколько времени без окна Hivo Max перед глазами оно заблокируется само.</small></span><select id="lockAuto">
+          <option value="0">Никогда</option><option value="1">1 мин</option><option value="5">5 мин</option><option value="15">15 мин</option><option value="60">1 ч</option><option value="240">4 ч</option></select></label>
+        <button class="row link ripple" id="lockNow"><span class="ic" data-icon="lock"></span>Заблокировать сейчас</button>
+        <button class="row link ripple" id="lockChange"><span class="ic" data-icon="edit"></span>Сменить пароль</button>
+        <button class="row link ripple" id="lockOff"><span class="ic" data-icon="close"></span>Выключить блокировку</button>
+      </div>
+      <button class="row link ripple" id="lockSet"><span class="ic" data-icon="plus"></span>Задать пароль</button>
+    </section>
+
     <section class="card" id="railCard" style="--i:1">
       <h2 data-icon="list" data-fam="rail">Кнопки на полосе</h2>
       <p class="hint">Что показывать сверху левой полосы. Скрытое открывается здесь, кнопкой «Открыть». Скрыть можно и правым кликом по кнопке.</p>
@@ -474,6 +487,7 @@
   <script src="templates.js"></script>
   <script src="switch.js"></script>
   <script src="backup.js"></script>
+  <script src="lockset.js"></script>
   <script src="night.js"></script>
   <script src="family-nav.js"></script>
 </body>

@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/personal.js (HEAD, b08f286) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/personal.js (HEAD, 8b57856) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // «Только личные сообщения» for one account (its menu in the rail), as in Hivo WA: the account's
 // counter and its Windows notifications count only private chats, not groups or channels. Max's
 // own page is not changed: its title «(N) MAX» (which Hivo Max reads for the counter) gets the
@@ -73,6 +73,8 @@
         const fake = new EventTarget(); fake.close = () => {}; fake.title = title; fake.body = (opts && opts.body) || '';
         return fake;
       }
+      // «Блокировка»: while the app is locked nobody reads who wrote what from the corner of the screen
+      if (window.__hvLocked) return new N('Hivo Max', { body: 'Новое сообщение', tag: 'hivo-locked', silent: !!(opts && opts.silent) });
       return new N(title, opts);
     };
     Object.defineProperty(Wrapped, 'permission', { get: () => N.permission });

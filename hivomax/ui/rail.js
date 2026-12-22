@@ -10,6 +10,7 @@ const settingsBtn = document.getElementById('settings');
 const bcastBtn = document.getElementById('bcast');
 const aiBtn = document.getElementById('aiBtn');
 const rpBtn = document.getElementById('rpBtn');
+const lockBtn = document.getElementById('lock');
 const inBtn = document.getElementById('inBtn');
 const chBtn = document.getElementById('chBtn');
 let snap = { accounts: [], active: null, panel_open: false };
@@ -22,6 +23,7 @@ settingsBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('settings');
 bcastBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('broadcast');
 aiBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('autoreply');
 rpBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('repeat');
+lockBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('lock');
 inBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('inbox');
 chBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('chats');
 document.querySelectorAll('.ripple').forEach(hvRipple);
@@ -218,6 +220,7 @@ function render() {
   inBtn.setAttribute('aria-label', inBtn.title);
   settingsBtn.setAttribute('aria-disabled', String(snap.panel_open && !snap.accounts.length));
   document.getElementById('add').classList.toggle('cta', !snap.accounts.length);
+  lockBtn.hidden = !(snap.lock && snap.lock.on); // «Блокировка»: only with a password set
   const u = snap.update;
   if (u && upd.hidden && !hvReduced()) upd.animate([{ opacity: 0, scale: '0.6' }, { opacity: 1, scale: '1' }], { duration: 260, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' });
   upd.hidden = !u;
@@ -314,6 +317,7 @@ list.addEventListener('keydown', (e) => {
 const say = (intent) => invoke('panel_open', { intent }).catch(() => {});
 // a new account: name and network (proxy, WireGuard) first, in the panel, before Max's sign-in
 document.getElementById('add').addEventListener('click', () => say('add'));
+lockBtn.addEventListener('click', () => invoke('lock_now'));
 settingsBtn.addEventListener('click', () => {
   // with no accounts the settings panel is the empty screen: closing it would leave a blank pane
   if (snap.panel_open && !snap.accounts.length) return;
