@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/{autoreply,broadcast,repeat}.js (HEAD, b8386b7) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/{autoreply,broadcast,repeat}.js (HEAD, d2802bf) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 window.__hvSteps = window.__hvSteps || {};
 // The auto-reply's eyes in a Max page (web.max.ru), run by Hivo Max with webview.eval() about
 // once a second until it reports (autoreply.rs). Like broadcast.js it never waits on its own
@@ -63,7 +63,7 @@ window.__hvSteps.autoreply = (job) => {
   // ---- the chat list (left column) ----
   const rowOk = (el) => {
     const r = el.getBoundingClientRect();
-    return r.left < W() * 0.5 && r.width > 140 && r.height >= 36 && r.height <= 120 && !el.closest('dialog, [role=menu], [role=dialog]');
+    return r.left < W() * 0.5 && r.width > 140 && r.height >= 36 && r.height <= 120 && !el.closest('dialog, [role=menu], [role=dialog], #hv-lb, #hv-tpl, #hv-lb-list, #hv-lb-own, #hv-tabs');
   };
   const ROWS = 'a[href], [role=listitem], [role=row], [role=option], [role=link], [role=button], button, [class*=chatListItem], [class*=ChatListItem], [class*=cell]';
   // the biggest ancestor that is still row-sized (the list itself is taller)
