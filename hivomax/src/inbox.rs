@@ -1,5 +1,5 @@
 //! «Входящие» (from Hivogram): one list of the chats that need an answer in every loaded account —
-//! unread chats and chats marked «Новый» / «В работе» / «Ждёт клиента» or with a label (labels.js).
+//! unread chats and chats marked «Срочно» / «Открыт» / «В работе» / «Ждёт клиента» or with a label (labels.js).
 //!
 //! There is no API: every few seconds the account pages are asked through `webview.eval` for
 //! `window.__hvInboxScan()` (labels.js, Max's own chat data) and answer through the page title
@@ -104,7 +104,7 @@ fn engine<R: Runtime>(app: &AppHandle<R>) -> &Engine {
 
 /// The user names the statuses, so an id is any short word that comes with a name; a page from before
 /// that sends only these four ids (labels.js).
-const FIRST_STATUSES: &[&str] = &["new", "work", "wait", "done"];
+const FIRST_STATUSES: &[&str] = &["urgent", "new", "work", "wait", "done"];
 fn status_ok(id: &str, name: &str) -> bool {
     FIRST_STATUSES.contains(&id)
         || (!name.is_empty()
