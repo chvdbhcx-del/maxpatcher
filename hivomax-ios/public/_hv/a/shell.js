@@ -124,6 +124,9 @@
     pin: '<svg viewBox="0 0 24 24"><path d="M16 3v2h-1v6l3 3v2h-5v5l-1 1-1-1v-5H6v-2l3-3V5H8V3z"/></svg>',
     left: '<svg viewBox="0 0 24 24"><path d="M15.4 4.6 14 3.2 5.2 12l8.8 8.8 1.4-1.4L8 12z"/></svg>',
     right: '<svg viewBox="0 0 24 24"><path d="M8.6 19.4 10 20.8l8.8-8.8L10 3.2 8.6 4.6 16 12z"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg>',
+    up: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 8.2 5.6 14.6 7 16l5-5 5 5 1.4-1.4z"/></svg>',
+    down: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 15.8 5.6 9.4 7 8l5 5 5-5 1.4 1.4z"/></svg>',
     shield: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>',
     person: '<svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z"/></svg>',
     sleepi: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3z"/></svg>',
@@ -162,9 +165,15 @@
   // здесь: свой лист, своя кнопка в полосе, своя причина держать аккаунт загруженным.
   var EXT = {};
   function acc(id) { return S.accounts.find(function (a) { return a.id === id; }) || null; }
+  // как в Windows-версии (icons.js hvInitials): только буквы и цифры, у номера телефона две последние цифры
   function initials(n) {
-    var w = String(n || "?").trim().split(/\s+/);
-    return ((w[0] || "?")[0] + (w[1] ? w[1][0] : (w[0] || "")[1] || "")).toUpperCase();
+    var t = String(n || "").trim();
+    var w = t.split(/\s+/).map(function (x) { return x.replace(/[^\p{L}\p{N}]/gu, ""); }).filter(Boolean);
+    if (!w.length) return Array.from(t)[0] || "?";
+    if (!/\p{L}/u.test(w.join(""))) return w.join("").slice(-2);
+    var first = function (x) { return Array.from(x)[0]; };
+    if (w[1] && /^\d+$/.test(w[1])) return (first(w[0]) + w[1].slice(0, 2)).toUpperCase();
+    return (w[1] ? first(w[0]) + first(w[1]) : Array.from(w[0]).slice(0, 2).join("")).toUpperCase();
   }
 
   // ---------- связь со страницами аккаунтов (app.js в фрейме вызывает window.__hvHost) ----------
@@ -255,6 +264,7 @@
     var before = S.active;
     S.active = id;
     save();
+    document.body.classList.toggle("first", !id);
     if (id) $("home").hidden = true; else mShow($("home"), "fade");
     pages.hidden = !id;
     if (id) {
@@ -530,10 +540,10 @@
       '<div class="feat">' + I.inbox + "<div><b>Входящие</b><span>Непрочитанные чаты всех аккаунтов в одном списке</span></div></div>" +
       '<div class="feat">' + I.rep + "<div><b>Автоповтор</b><span>Клиент не ответил на первое сообщение — через сутки оно уйдёт ещё раз</span></div></div>" +
       '<div class="feat">' + I.sleepi + "<div><b>Бережёт память</b><span>Давно не открытые аккаунты засыпают сами</span></div></div>" +
-      '<button class="btn" data-act="add">Добавить первый аккаунт</button>' +
-      '<p class="note" style="margin-top:12px">Откроется настоящий Max для браузера. Вход по номеру телефона и коду из СМС.</p>';
+      '<button class="btn" data-act="add">Добавить первый аккаунт</button><button class="btn ghost" data-act="restore">Восстановить из копии</button>' +
+      '<p class="note">Откроется настоящий Max для браузера. Вход по номеру телефона и коду из СМС.</p>';
   }
-  $("home").addEventListener("click", function (e) { if (e.target.closest("[data-act=add]")) openSheet("add"); });
+  $("home").addEventListener("click", function (e) { var b = e.target.closest("[data-act]"); if (!b) return; if (b.dataset.act === "restore") { openSheet("settings"); pickBackup(); } else openSheet(b.dataset.act); });
 
   // ---------- листы ----------
   var sheetKind = "", tab = "settings", editId = null, pickColor = null;
@@ -574,7 +584,13 @@
   }
   var RESULT = { sent: ["повтор отправлен", "ok"], replied: ["клиент ответил", "hand"], own: ["вы написали сами", "hand"], cancel: ["отменено вами", "mute"], late: ["не отправлено: прошло больше 3 суток", "bad"], error: ["ошибка", "bad"] };
   var FEAT_SUB = { inbox: "Непрочитанные чаты всех аккаунтов в одном списке", bcast: "Сообщение по списку номеров, по одному с паузой", ai: "Ответы по правилам и с помощью ИИ, шаблоны" };
-  function head(title, titled) { return '<div class="sh-head"><h1' + (titled ? ' class="hv-titled"' : "") + '>' + title + '</h1><button class="x" data-act="close" aria-label="Закрыть">✕</button></div>'; }
+  /** Разделы, которые открываются из «Настроек»: у них есть стрелка назад. */
+  var SUB = /^(tpl|sort|night)$/;
+  var GO = '<span class="go">' + I.right + "</span>";
+  function head(title, titled) {
+    return '<div class="sh-head">' + (SUB.test(sheetKind) ? '<button class="x back" data-act="back" aria-label="Назад в настройки">' + I.left + "</button>" : "") +
+      "<h1" + (titled ? ' class="hv-titled"' : "") + ">" + title + '</h1><button class="x" data-act="close" aria-label="Закрыть">' + I.x + "</button></div>";
+  }
   function accDot(id) { var a = acc(id); return a ? '<span class="who"><i style="color:' + esc(a.color) + '">●</i> ' + esc(a.name) + "</span>" : ""; }
 
   // Где стоял лист: тот же лист и та же вкладка после перерисовки остаются на месте.
@@ -597,7 +613,7 @@
         var x = it[1];
         return '<div class="row" data-open="' + it[0] + '"><span class="ic">' + x.icon + "</span><div><b>" + x.label + "</b><small>" +
           esc(x.sub || FEAT_SUB[it[0]] || "") + (x.on ? "" : " · выключено") + "</small></div>" +
-          (x.badge ? '<span class="pillc' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : "") + '<span class="muted">›</span></div>';
+          (x.badge ? '<span class="pillc' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : "") + GO + "</div>";
       }).join("") + "</div></div>";
     }
     else if (sheetKind === "repeat") {
@@ -616,7 +632,7 @@
         h += '<div class="sec">Аккаунты</div><div class="card">' + (S.accounts.length ? S.accounts.map(function (a) {
           var n = (S.waiting[a.id] || []).length;
           return '<label class="row"><span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" +
-            (a.repeatOn ? '<span class="on-dot">●</span> ждут повтора: ' + n : "○ выключен") + '</small></div><input type="checkbox" class="sw" data-acc="' + a.id + '"' + (a.repeatOn ? " checked" : "") + "></label>";
+            (a.repeatOn ? '<span class="on-dot"></span>ждут повтора: ' + n : '<span class="on-dot off"></span>выключен') + '</small></div><input type="checkbox" class="sw" data-acc="' + a.id + '"' + (a.repeatOn ? " checked" : "") + "></label>";
         }).join("") : '<p class="note">Сначала добавьте аккаунт.</p>') + "</div>";
         h += '<div class="sec">Когда и что отправлять</div><div class="card">' +
           '<label class="row"><div><b>Повторить, если нет ответа</b></div><select data-k="delayHours">' +
@@ -652,11 +668,11 @@
     } else if (sheetKind === "settings") {
       h = head("Настройки", true) + '<div class="sh-body"><div class="sec">Аккаунты</div><div class="card">' + (S.accounts.map(function (a) {
         return '<div class="row" data-menu="' + a.id + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" +
-          (live[a.id] && live[a.id].frame ? "загружен" : "спит") + (a.pinned ? " · не усыплять" : "") + '</small></div><span class="muted">›</span></div>';
+          (live[a.id] && live[a.id].frame ? "загружен" : "спит") + (a.pinned ? " · не усыплять" : "") + '</small></div>' + GO + "</div>";
       }).join("") || '<p class="note">Аккаунтов пока нет.</p>') + "</div>" +
         '<div class="sec">Чаты и ответы</div><div class="card">' + ["tpl", "sort", "night"].map(function (k) {
           var x = EXT[k] && EXT[k].row && EXT[k].row();
-          return x ? '<div class="row" data-open="' + k + '"><span class="ic">' + x.icon + "</span><div><b>" + x.title + "</b><small>" + x.sub + '</small></div><span class="muted">›</span></div>' : "";
+          return x ? '<div class="row" data-open="' + k + '"><span class="ic">' + x.icon + "</span><div><b>" + x.title + "</b><small>" + x.sub + '</small></div>' + GO + "</div>" : "";
         }).join("") + "</div>" +
         '<div class="sec">Память</div><div class="card"><div class="row"><div><b>Загружено одновременно</b><small>Больше — быстрее переключение, но iPhone может выгрузить страницу</small></div>' +
         '<div class="stepper"><button data-step="-1" aria-label="Меньше">−</button><span>' + S.maxAwake + '</span><button data-step="1" aria-label="Больше">+</button></div></div></div>' +
@@ -699,6 +715,8 @@
     if (t.dataset.do) return chatAction(t.dataset.do, t.dataset.acc, t.dataset.chat, t);
     var act = t.dataset.act;
     if (act === "close") return closeSheet();
+    if (act === "add") return openSheet("add");
+    if (act === "back") { openSheet("settings"); return mPlay($("sheet"), "slide", true); }
     if (act === "logout") { location.href = "/_hv/logout"; return; }
     if (act === "backup") return saveBackup();
     if (act === "restore") return pickBackup();

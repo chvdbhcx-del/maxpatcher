@@ -382,7 +382,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         return listOf(
             FeatureMenu.Item("fam.inbox", "Входящие", if (unread > 0) "новых: $unread" else "новых нет", unread) { openSettings("in") },
             FeatureMenu.Item("fam.chats", "Все чаты", "все аккаунты в одном списке", 0) { openSettings("all") },
-            FeatureMenu.Item("fam.broadcast", "Рассылка", if (hub.broadcast.live) "идёт" else "одно сообщение в выбранные чаты", 0) { openSettings("bc") },
+            FeatureMenu.Item("fam.broadcast", "Рассылка", if (hub.broadcast.live) "идёт" else "одно сообщение многим", 0) { openSettings("bc") },
             FeatureMenu.Item("fam.autoreply", "Автоответы", ai, 0) { openSettings("ai") },
             FeatureMenu.Item("fam.repeat", "Автоповтор", when {
                 !rpOn -> "выключено"

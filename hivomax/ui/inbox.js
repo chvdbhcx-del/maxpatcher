@@ -10,7 +10,7 @@
   const $ = (s) => document.querySelector(s);
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const STATUS = { new: ['Новый', '#1e88e5'], work: ['В работе', '#f57c00'], wait: ['Ждёт клиента', '#8e24aa'], done: ['Готово', '#22b07d'] };
-  const ini = (n) => (String(n).replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('') || '#').toUpperCase();
+  const ini = (n) => window.hvInitials(n);
   const when = (sec) => {
     if (!sec) return '';
     const d = new Date(sec * 1000); const now = new Date();

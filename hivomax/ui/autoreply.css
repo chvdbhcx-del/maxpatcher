@@ -16,7 +16,7 @@ body.only-ai .page > :not(#aimod) { display: none; }
 .ai-tab:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 @media (prefers-color-scheme: dark) { .ai-tab[aria-selected="true"] { background: #2a2b31; box-shadow: none; } }
 @media (max-width: 640px) {
-  body.only-ai .head { gap: 0.5rem; }
+  body.only-ai .head { gap: 0.5rem; padding: 0 0.5rem 0 1rem; }
   body.only-ai .head h1 { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .ai-tab { padding: 0 0.625rem; }
 }
@@ -143,7 +143,7 @@ body.only-ai #night { display: none; }
 .n-help { font-size: 0.8125rem; color: var(--color-text-secondary); line-height: 1.4; }
 .n-help b { color: var(--color-text); font-weight: 600; }
 .n-bubble { align-self: flex-end; max-width: min(26rem, 90%); padding: 0.5rem 0.75rem; border-radius: 1rem 1rem 0.25rem 1rem; font-size: 0.875rem; line-height: 1.4;
-  color: var(--color-text); background: var(--color-primary-tint); white-space: pre-wrap; overflow-wrap: anywhere; }
+  color: var(--color-text); background: var(--color-bubble); white-space: pre-wrap; overflow-wrap: anywhere; }
 .n-acc { flex-wrap: wrap; }
 .n-own { flex: none; font-size: 0.8125rem; color: var(--color-primary-text); padding: 0.25rem 0.5rem; border-radius: 0.5rem; }
 .n-own:hover { background: var(--color-primary-tint); }

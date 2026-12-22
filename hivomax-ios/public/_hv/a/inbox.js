@@ -57,6 +57,7 @@
       var n = rows.filter(function (r) { return match(r, o[0]); }).length;
       return '<button class="chip' + (o[0] === filter ? " on" : "") + '" data-in-f="' + esc(o[0]) + '"' + (o[2] ? ' style="--c:' + esc(o[2]) + '"' : "") + ">" + (o[2] ? "<i></i>" : "") + esc(o[1]) + "<span>" + n + "</span></button>";
     }).join("") + '</div><div class="sh-body">';
+    if (!S.accounts.length) return H.head(all ? "Все чаты" : "Входящие") + '<div class="sh-body"><p class="empty">Здесь появятся чаты ваших аккаунтов.</p><div style="padding:0 14px"><button class="btn" data-act="add">Добавить аккаунт</button></div></div>';
     var list = rows.filter(function (r) { return match(r, filter); });
     if (list.length) {
       h += '<div class="card">' + list.map(function (r) {
@@ -67,7 +68,7 @@
           '<span class="in-last"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(r.last || "") + "</span>" + (r.unread ? '<span class="cnt">' + (r.unread > 99 ? "99+" : r.unread) + "</span>" : "") + "</span>" +
           H.accDot(r.acc) + (r.nt || r.note ? '<span class="in-note">' + IC_NOTE + esc(r.nt || "Есть заметка") + "</span>" : "") + (tags ? "<div>" + tags + "</div>" : "") + "</span></button>";
       }).join("") + "</div>";
-    } else h += '<p class="empty">' + (!S.accounts.length ? "Нет аккаунтов." : filter === "all" ? (all ? "Чатов пока нет. Откройте аккаунт, и его чаты появятся здесь." : "Все чаты прочитаны, отмеченных чатов нет.") : "В этом фильтре пусто.") + "</p>";
+    } else h += '<p class="empty">' + (filter === "all" ? (all ? "Чатов пока нет. Откройте аккаунт, и его чаты появятся здесь." : "Все чаты прочитаны, отмеченных чатов нет.") : "В этом фильтре пусто.") + "</p>";
     var asleep = S.accounts.filter(function (a) { return !H.awake(a.id); });
     if (asleep.length) h += '<p class="hint">Спят и не показаны: ' + asleep.map(function (a) { return esc(a.name); }).join(", ") + ". Откройте аккаунт, чтобы его чаты появились здесь.</p>";
     h += '<p class="hint">Статус, метки и заметку чата ставят в полосе под заголовком открытого чата.</p>';

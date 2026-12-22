@@ -36,6 +36,7 @@ class RulesTest {
         assertEquals("ЛД", Rules.initials("Личный дом"))
         assertEquals("А12", Rules.initials("Аккаунт 12"))
         assertEquals("ОВ", Rules.initials("ООО «Вектор»"))
+        assertEquals("80", Rules.initials("+7 912 345-67-80"))
         assertEquals("?", Rules.initials("  "))
     }
 

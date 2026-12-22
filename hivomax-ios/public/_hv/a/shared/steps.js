@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/{autoreply,broadcast,repeat}.js (HEAD, 1f2b7a5) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/{autoreply,broadcast,repeat}.js (HEAD, c607f15) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 window.__hvSteps = window.__hvSteps || {};
 // The auto-reply's eyes in a Max page (web.max.ru), run by Hivo Max with webview.eval() about
 // once a second until it reports (autoreply.rs). Like broadcast.js it never waits on its own

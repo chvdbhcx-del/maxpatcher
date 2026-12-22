@@ -73,7 +73,7 @@ var AI_MODELS = {
       Object.entries(own).forEach(([id, b]) => { const a = accounts.find((v) => v.id === id); a.pool = b; exits.find((e) => e.id === b.exit).taken_by = id; const v = { kind: exits.find((e) => e.id === b.exit).kind, label: exits.find((e) => e.id === b.exit).label, login: false }; a.net_now = v; });
     }
     if (/one\b/.test(scen)) accounts = [accounts[0]];
-    if (/empty$/.test(scen)) accounts = [];
+    if (/(^|-)empty$/.test(scen)) accounts = [];
     if (/longname/.test(scen)) accounts[0].name = 'Очень длинное название аккаунта для теста';
     // names people really type: emoji, guillemets, symbols
     if (/symbols/.test(scen)) ['🏠 Дом', '«Ромашка» опт', 'ООО «Вектор»', '#1 магазин', '📱'].forEach((n, i) => { accounts[i].name = n; });

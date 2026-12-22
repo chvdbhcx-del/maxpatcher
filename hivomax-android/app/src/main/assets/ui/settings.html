@@ -24,8 +24,8 @@
     <div class="w-feats">
       <div class="w-f"><span class="w-ic" data-icon="shield"></span><b>Отдельный вход</b><span>У каждого аккаунта свои данные, как в разных браузерах</span></div>
       <div class="w-f"><span class="w-ic" data-icon="inbox" data-fam="inbox"></span><b>Входящие</b><span>Непрочитанные чаты всех аккаунтов в одном списке</span></div>
-      <div class="w-f"><span class="w-ic" data-icon="bell"></span><b>Уведомления</b><span>С именем аккаунта, даже когда окно свёрнуто</span></div>
-      <div class="w-f"><span class="w-ic" data-icon="tunnel"></span><b>Свой прокси</b><span>Прокси или WireGuard отдельно для каждого аккаунта</span></div>
+      <div class="w-f"><span class="w-ic" data-icon="bell"></span><b>Уведомления</b><span>С именем аккаунта, даже когда приложение свёрнуто</span></div>
+      <div class="w-f"><span class="w-ic" data-icon="tunnel"></span><b>Свой прокси</b><span>HTTP или SOCKS5 для всего приложения</span></div>
     </div>
     <button class="btn w-add ripple" id="wAdd">Добавить первый аккаунт</button>
     <button class="btn ghost ripple" id="wRestore">Восстановить из резервной копии</button>
@@ -52,7 +52,7 @@
       <p class="warn" id="noMulti" data-m="fade" hidden>Для нескольких аккаунтов нужна свежая версия «Android System WebView». Обновите её в Google Play, затем перезапустите Hivo Max.</p>
       <div id="accounts"></div>
       <button class="row link ripple" id="add"><span class="ic" data-icon="plus"></span>Добавить аккаунт</button>
-      <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база): вход сохраняется после перезапуска телефона. Долгое нажатие на аккаунт в нижней полосе — меню.</p>
+      <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база): вход сохраняется после перезапуска телефона. Долгое нажатие на аккаунт в верхней полосе — меню.</p>
     </section>
 
     <section class="card" style="--i:1" id="bcLink">
@@ -68,7 +68,7 @@
     </section>
 
     <section class="card" style="--i:2">
-      <h2 data-icon="bell" data-fam="bell">Общие</h2>
+      <h2 data-icon="settings" data-fam="tune">Общие</h2>
       <label class="row sw"><span><b>Уведомления о новых сообщениях</b><small id="notifState">Когда в аккаунте прибавляются непрочитанные.</small></span><input type="checkbox" data-k="notifications"><i></i></label>
       <label class="row sw"><span><b>Работать в фоне</b><small>Аккаунты остаются на связи, когда приложение закрыто. В шторке будет тихое уведомление «Hivo Max на связи».</small></span><input type="checkbox" data-k="background"><i></i></label>
       <label class="row sw"><span><b>Прятать полосу аккаунтов при наборе</b><small>Больше места для текста, пока открыта клавиатура.</small></span><input type="checkbox" data-k="hide_bar_on_keyboard"><i></i></label>
