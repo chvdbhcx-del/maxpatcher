@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/templates.js (HEAD, 1228bfe) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/templates.js (HEAD, 1f2b7a5) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Шаблоны in a Max page (web.max.ru, as in Hivo WA; maxdom.js finds the field): «/» at the start of the message field opens the list of the
 // user's templates above the field (filtered by what follows the «/»); ↑/↓ choose, Enter or Tab or
 // a click puts the template in, Esc closes. {имя} becomes the chat's first name, {дата} and
@@ -30,6 +30,7 @@
     if (!box) return;
     box.querySelectorAll('[data-i]').forEach((el) => {
       const on = Number(el.dataset.i) === sel;
+      el.setAttribute('aria-selected', String(on));
       el.style.background = on ? 'rgba(127,127,127,.14)' : 'transparent';
       if (on) el.scrollIntoView({ block: 'nearest' });
     });
@@ -42,12 +43,13 @@
     if (!box) {
       box = document.createElement('div');
       box.id = 'hv-tpl';
-      box.setAttribute('role', 'listbox');
+      box.setAttribute('role', 'listbox'); box.setAttribute('aria-label', 'Шаблоны');
       box.setAttribute('style', 'position:fixed;z-index:1000;max-height:300px;overflow-y:auto;padding:6px;border-radius:12px;'
         + (dark() ? 'background:#25262d;color:#fff;' : 'background:#fff;color:#060708;') + 'box-shadow:0 8px 28px rgba(0,0,0,.22);'
-        + 'font:14px/1.35 Segoe UI,system-ui,sans-serif;');
+        + 'font:14px/1.35 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif;');
       box.addEventListener('mousedown', (e) => { e.preventDefault(); const r = e.target.closest('[data-i]'); if (r) choose(Number(r.dataset.i)); });
       document.body.append(box);
+      if (box.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) box.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.22,1,.36,1)' });
     }
     box.innerHTML = '<div style="padding:4px 10px 6px;font-size:12px;color:' + (dark() ? '#aaaaaa' : '#707579') + '">Шаблоны · ↑↓ выбрать · Enter вставить · Esc закрыть</div>';
     items.forEach((t, i) => {

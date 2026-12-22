@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/{autoreply,broadcast,repeat}.js (HEAD, 1228bfe) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/{autoreply,broadcast,repeat}.js (HEAD, 1f2b7a5) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 window.__hvSteps = window.__hvSteps || {};
 // The auto-reply's eyes in a Max page (web.max.ru), run by Hivo Max with webview.eval() about
 // once a second until it reports (autoreply.rs). Like broadcast.js it never waits on its own
@@ -31,8 +31,10 @@ window.__hvSteps.autoreply = (job) => {
   let s = window.__hva;
   if (!s || s.nonce !== job.nonce) s = window.__hva = { nonce: job.nonce, t: Date.now(), phase: 'start', done: null, oldTitle: s && s.oldTitle };
   const report = (r) => {
+    const text = TAG + job.nonce + ':' + JSON.stringify(r);
+    if (window.__hvSay && window.__hvSay(text)) return; // too long for a title (guard.rs)
     if (!document.title.startsWith(TAG)) s.oldTitle = document.title;
-    document.title = TAG + job.nonce + ':' + JSON.stringify(r);
+    document.title = text;
   };
   if (s.done) { report(s.done); return; }
   const age = Date.now() - s.t;
@@ -252,8 +254,10 @@ window.__hvSteps.broadcast = (job) => {
     if (job.here) s.chatHref = location.href;
   }
   const report = (r) => {
+    const text = TAG + job.nonce + ':' + JSON.stringify(r);
+    if (window.__hvSay && window.__hvSay(text)) return; // too long for a title (guard.rs)
     if (!document.title.startsWith(TAG)) s.oldTitle = document.title;
-    document.title = TAG + job.nonce + ':' + JSON.stringify(r);
+    document.title = text;
   };
   if (s.done) { report(s.done); return; }
 
@@ -455,6 +459,25 @@ window.__hvSteps.broadcast = (job) => {
       }
       const open = document.querySelector('dialog[open]');
       if (open && s.tries++ < 3) { escape(open); return; }
+      // A chat is open, and it may be this very person's: then the address would not change and the
+      // step could not tell that the search opened it. Leave the chat first: Escape, then Max's start
+      // address. If the page keeps the chat, its address is put back and everything goes as before.
+      if (composer() && !/^\/?$/.test(location.pathname) && s.left !== 'no') {
+        const now = Date.now();
+        if (!s.left) { s.left = 'esc'; s.leftAt = now; s.chatWas = location.href; escape(composer()); return; }
+        if (s.left === 'esc' && now - s.leftAt > 900) {
+          s.left = 'root'; s.leftAt = now;
+          history.replaceState(history.state, '', '/');
+          dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+          return;
+        }
+        if (s.left === 'esc') return;
+      }
+      if (s.left === 'root' && composer()) {
+        if (Date.now() - s.leftAt < 2000) return;
+        s.left = 'no';
+        history.replaceState(history.state, '', s.chatWas);
+      }
       s.seen = notices();
       s.prevHref = location.href;
       setInput(input, job.phone);
@@ -617,8 +640,9 @@ window.__hvSteps.broadcast = (job) => {
 //
 // Max has no in-page data to borrow, so this reads the screen (maxdom.js):
 //   'scan' — Max's chat list: private chats whose last message is ours («Вы: …» or the ticks),
-//            seen for the first time after job.since (chats already in the list when the feature
-//            was switched on are remembered as old and never repeated); plus the state of the
+//            sent after job.since by the time in their row (chats already in the list when the
+//            feature was switched on, and older ones scrolled to later, are remembered as old and
+//            never repeated); plus the state of the
 //            chats in job.keys (the client answered when the last message is no longer ours; we
 //            wrote again when our last line changed). Also draws the strip «Автоповтор через …»
 //            above the message field of an open chat from job.bar, and hands back what its
@@ -633,8 +657,10 @@ window.__hvSteps.repeat = (job) => {
   let s = window.__hvr;
   if (!s || s.nonce !== job.nonce) s = window.__hvr = { nonce: job.nonce, t: Date.now(), phase: 'start', done: null, oldTitle: s && s.oldTitle };
   const report = (r) => {
+    const text = TAG + job.nonce + ':' + JSON.stringify(r);
+    if (window.__hvSay && window.__hvSay(text)) return; // too long for a title (guard.rs)
     if (!document.title.startsWith(TAG)) s.oldTitle = document.title;
-    document.title = TAG + job.nonce + ':' + JSON.stringify(r);
+    document.title = text;
   };
   if (s.done) { report(s.done); return; }
   const age = Date.now() - s.t;
@@ -658,6 +684,8 @@ window.__hvSteps.repeat = (job) => {
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* full */ } };
   const now = Math.floor(Date.now() / 1000);
 
+  const rowTime = D.rowTime;
+
   const LIMIT = /слишком много|слишком часто|попробуйте позже|заблокирован|ограничен|try again later|too many|banned|restricted/i;
   const limitNotice = () => D.all('dialog[open], [role=dialog], [role=alert], [class*=snack], [class*=toast], [class*=Snack], [class*=Toast]').map((e) => norm(e.innerText)).find((t) => LIMIT.test(t)) || '';
 
@@ -675,7 +703,7 @@ window.__hvSteps.repeat = (job) => {
       el = document.createElement('div'); el.id = 'hv-rp';
       el.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" style="flex:none;fill:none;stroke:#007aff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg>'
         + '<span style="flex:1;min-width:0"></span>'
-        + '<button data-a="now" style="flex:none;border:0;background:none;font:inherit;font-weight:500;color:#007aff;padding:5px 10px;border-radius:16px;cursor:pointer">Повторить сейчас</button>'
+        + '<button data-a="now" style="flex:none;border:0;background:none;font:inherit;font-weight:600;color:color-mix(in srgb, #007aff 65%, currentColor);padding:5px 10px;border-radius:16px;cursor:pointer">Повторить сейчас</button>'
         + '<button data-a="cancel" style="flex:none;border:0;background:none;font:inherit;font-weight:500;color:inherit;padding:5px 10px;border-radius:16px;cursor:pointer">Не повторять</button>';
       el.addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b || !e.isTrusted) return;
@@ -685,7 +713,7 @@ window.__hvSteps.repeat = (job) => {
         if (window.__hvrBar) delete window.__hvrBar[k];
       });
     }
-    el.setAttribute('style', 'display:flex;align-items:center;gap:10px;padding:7px 16px;margin:0 0 6px;border-radius:12px;font:13px/1.35 "Segoe UI",system-ui,sans-serif;'
+    el.setAttribute('style', 'display:flex;align-items:center;gap:10px;padding:7px 16px;margin:0 0 6px;border-radius:12px;font:13px/1.35 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif;'
       + (dark ? 'background:#1d1e22;color:#aaaaaa;' : 'background:#f2f3f5;color:#707579;'));
     el.dataset.key = o.key;
     el.querySelector('span').textContent = want;
@@ -708,19 +736,34 @@ window.__hvSteps.repeat = (job) => {
       const since = Number(job.since) || 0;
       const infos = rows.map((r) => D.rowInfo(r)).filter((i) => i.key && i.name && !i.saved);
       // switched on (again): every chat in the list now is an old one
-      if (mem.since !== since) { mem.since = since; mem.old = infos.map((i) => i.key); mem.seen = {}; keep(); }
+      if (mem.since !== since) {
+        const box = D.listBox();
+        mem.since = since; mem.old = infos.map((i) => i.key); mem.seen = {}; mem.top = !box || box.scrollTop < 40; keep();
+      }
       const old = new Set(mem.old);
       const chats = []; const tracked = {};
       const want = new Set(job.keys || []);
       let changed = false;
-      for (const i of infos) {
+      // Max keeps only the chats on screen in the page, so a chat met for the first time may be an
+      // old one the user has just scrolled to. New = its last message is not older than the switch.
+      // A row without a time: Max sorts by time, so a new chat stands above one of the old ones.
+      const lastOld = mem.top ? infos.reduce((n, i, k) => (old.has(i.key) && !i.pinned ? k : n), -1) : -1;
+      const isNew = (i, k) => {
+        const t = rowTime(i.time);
+        return t ? (t[1] - t[0] < 60 ? t[1] : t[0]) >= since : !i.pinned && k < lastOld;
+      };
+      for (const [k, i] of infos.entries()) {
         if (want.has(i.key)) {
           const was = mem.seen[i.key];
           // answered: the last line is not ours; wrote again: our last line is another one
           tracked[i.key] = { in_n: i.mine ? 0 : 1, out_n: i.mine && was && was.p && was.p !== i.preview ? 2 : 1, name: i.name };
         }
         if (old.has(i.key) || i.group || !i.mine || chats.length >= 200) continue;
-        if (!mem.seen[i.key]) { mem.seen[i.key] = { t: now, p: i.preview, name: i.name }; changed = true; }
+        if (!mem.seen[i.key]) {
+          changed = true;
+          if (!isNew(i, k)) { mem.old.push(i.key); old.add(i.key); continue; }
+          mem.seen[i.key] = { t: Math.max((rowTime(i.time) || [0, now])[1], since), p: i.preview, name: i.name };
+        }
         const seen = mem.seen[i.key];
         if (seen.p !== i.preview) continue; // we wrote more than once
         chats.push({ key: i.key, name: i.name, out_n: 1, in_n: 0, first_t: Math.max(seen.t, since), last_t: seen.t, text: i.preview.slice(0, 4000), media: '' });
@@ -741,6 +784,9 @@ window.__hvSteps.repeat = (job) => {
         const name = ((mem.seen[job.key] || {}).name) || '';
         const r = D.rowByKey(job.key) || (name && D.rowByName(name));
         if (!r) return age > 4000 ? fin('no_chat') : undefined;
+        // queued by an earlier version, although the chat is older than the switch
+        const t = rowTime(D.rowInfo(r).time);
+        if (t && mem.since && t[1] < mem.since) return fin('old');
         D.click(r);
         return go('opening');
       }
