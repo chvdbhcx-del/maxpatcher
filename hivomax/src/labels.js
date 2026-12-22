@@ -296,14 +296,16 @@
     const c = head && current();
     if (!c) { if (bar) bar.remove(); return; }
     const p = pal(); const r = rec(c);
-    const sig = JSON.stringify([c.key, r, meta.labels, dark()]);
+    // a very narrow chat: one line of chips to scroll, they must not push the messages out
+    const slim = head.clientWidth < 320;
+    const sig = JSON.stringify([c.key, r, meta.labels, dark(), slim]);
     if (bar && bar.dataset.sig === sig && bar.previousElementSibling === head) return;
     if (!bar) { bar = el('div'); bar.id = 'hv-lb'; }
     if (bar.previousElementSibling !== head) head.after(bar);
     bar.dataset.sig = sig;
     bar.setAttribute('style', `flex:none;display:flex;flex-direction:column;gap:6px;padding:6px 16px;background:${p.bar};border-bottom:1px solid ${p.line};font:13px/1.35 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif;color:${p.fg};position:relative;z-index:2`);
     bar.textContent = '';
-    const row = el('div', 'display:flex;align-items:center;gap:6px;flex-wrap:wrap');
+    const row = el('div', `display:flex;align-items:center;gap:6px;${slim ? 'overflow-x:auto;scrollbar-width:none' : 'flex-wrap:wrap'}`);
     const st = STATUSES.find((s) => s.id === r.status);
     const sb = st ? chip(st.name, st.color, true) : btn(p, 'Статус');
     sb.append(icon('down', 14));
@@ -331,8 +333,9 @@
     }
     bar.append(row);
     if (r.note) {
-      const n = el('div', `display:flex;gap:8px;align-items:flex-start;padding:6px 10px;border-radius:8px;background:${p.note};color:${p.noteFg};cursor:pointer;white-space:pre-wrap;max-height:66px;overflow:hidden`);
-      n.append(icon('note', 17), el('span', 'flex:1;min-width:0', r.note));
+      const n = el('div', `display:flex;gap:8px;align-items:flex-start;padding:6px 10px;border-radius:8px;background:${p.note};color:${p.noteFg};cursor:pointer`);
+      // whole lines only: three at most, one in a very narrow chat
+      n.append(icon('note', 17), el('span', `flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${slim ? 1 : 3};overflow:hidden`, r.note));
       n.title = 'Изменить заметку';
       press(n, () => noteEdit(n, c), true);
       bar.append(n);

@@ -43,14 +43,14 @@
       box = document.createElement('div');
       box.id = 'hv-tpl';
       box.setAttribute('role', 'listbox'); box.setAttribute('aria-label', 'Шаблоны');
-      box.setAttribute('style', 'position:fixed;z-index:1000;max-height:300px;overflow-y:auto;padding:6px;border-radius:12px;'
+      box.setAttribute('style', 'position:fixed;box-sizing:border-box;z-index:1000;max-height:300px;overflow-y:auto;padding:6px;border-radius:12px;'
         + (dark() ? 'background:#25262d;color:#fff;' : 'background:#fff;color:#060708;') + 'box-shadow:0 8px 28px rgba(0,0,0,.22);'
         + 'font:14px/1.35 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif;');
       box.addEventListener('mousedown', (e) => { e.preventDefault(); const r = e.target.closest('[data-i]'); if (r) choose(Number(r.dataset.i)); });
       document.body.append(box);
       if (box.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) box.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.22,1,.36,1)' });
     }
-    box.innerHTML = '<div style="padding:4px 10px 6px;font-size:12px;color:' + (dark() ? '#aaaaaa' : '#707579') + '">Шаблоны · ↑↓ выбрать · Enter вставить · Esc закрыть</div>';
+    box.innerHTML = '<div style="padding:4px 10px 6px;font-size:12px;color:' + (dark() ? '#aaaaaa' : '#707579') + '">Шаблоны' + (matchMedia('(pointer: coarse)').matches ? '' : ' · ↑↓ выбрать · Enter вставить · Esc закрыть') + '</div>';
     items.forEach((t, i) => {
       const r = document.createElement('div');
       r.dataset.i = i; r.setAttribute('role', 'option');

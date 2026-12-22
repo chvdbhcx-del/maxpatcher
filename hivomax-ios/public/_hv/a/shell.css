@@ -1,5 +1,6 @@
 /* Hivo Max для iPhone: оболочка с аккаунтами (полоса сверху, фреймы Max, панель «Авто-повтор»). */
-:root{--tabs:calc(62px + env(safe-area-inset-bottom));--acc:#007aff;--acc2:#0062cc;--accf:#0068d9;--warn:#b26b00;--bad:#c9342f;--badf:#c9342f;--ease:cubic-bezier(.22,1,.36,1);--bg:#f0f2f5;--card:#fff;--t1:#111b21;--t2:#667781;--line:#e9edef;--strip:#fff;--honey:#e0861a}
+/* светлые и тёмные системные элементы (время, списки) вместе с темой */
+:root{color-scheme:light dark;--tabs:calc(62px + env(safe-area-inset-bottom));--acc:#007aff;--acc2:#0062cc;--accf:#0068d9;--warn:#b26b00;--bad:#c9342f;--badf:#c9342f;--ease:cubic-bezier(.22,1,.36,1);--bg:#f0f2f5;--card:#fff;--t1:#111b21;--t2:#667781;--line:#e9edef;--strip:#fff;--honey:#e0861a}
 @media (prefers-color-scheme:dark){:root{--acc2:#4da3ff;--warn:#f0b232;--bad:#f2766f;--bg:#0b141a;--card:#111b21;--t1:#e9edef;--t2:#8696a0;--line:#222d34;--strip:#111b21;--honey:#f2a73b}}
 /* Hivo family: Nunito, as in every Hivo app */
 @font-face{font-family:"Nunito";src:url("fonts/Nunito.woff2") format("woff2");font-weight:200 1000;font-display:swap}
@@ -18,7 +19,8 @@ svg{display:block}
 .tile.on .a{box-shadow:0 0 0 2px var(--strip),0 0 0 4px var(--honey)} /* Hivo family: honey ring on the current account */
 .tile.on{color:var(--t1);font-weight:600}
 .tile .n{max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tile.sleep .a{opacity:.55}
+/* спящий: бледнеет только кружок, счётчик остаётся ярким */
+.tile.sleep .a:before{content:"";position:absolute;inset:0;border-radius:50%;background:var(--strip);opacity:.45}
 .tile .z{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border-radius:50%;background:var(--strip);color:var(--t2);display:flex;align-items:center;justify-content:center}
 .tile .z svg{width:12px;height:12px;fill:currentColor}
 .badge{position:absolute;top:-4px;right:-6px;background:var(--accf);color:#fff;border-radius:999px;font:700 11px/18px "Nunito",-apple-system,system-ui,sans-serif;padding:0 5px;min-width:18px;text-align:center;box-shadow:0 0 0 2px var(--strip)}
@@ -45,7 +47,7 @@ body.chat-open #pages{bottom:0}
 #home p{color:var(--t2);margin:0 0 22px}
 .feat{background:var(--card);border-radius:16px;padding:14px 16px;margin:10px 0;text-align:left;display:flex;gap:14px;align-items:flex-start}
 .feat svg{flex:none;width:26px;height:26px;color:var(--acc2)}
-.feat b{display:block;font-size:16px}.feat span{color:var(--t2);font-size:14px}
+.feat b{display:block;font-size:16px}.feat span{display:block;color:var(--t2);font-size:14px;line-height:1.35}
 .btn{display:block;width:100%;border:0;border-radius:12px;background:var(--accf);color:#fff;font-weight:600;font-size:17px;padding:14px;margin-top:18px}
 .btn.ghost{background:none;color:var(--t2);font-weight:400;margin-top:6px}
 .btn.danger{background:none;color:var(--bad)}
@@ -54,26 +56,35 @@ body.chat-open #pages{bottom:0}
 .sheet{position:fixed;inset:0;bottom:var(--tabs);z-index:50;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 .sheet[hidden]{display:none}
 .sh-head{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 6px;background:var(--card)}
-.sh-head h1{font-size:30px;font-weight:700;margin:0}
+.sh-head h1{font-size:min(30px,7.6vw);font-weight:700;margin:0}
 /* Hivo family: the honey hexagon before «Настройки» (family.css .hv-titled) */
 .sh-head h1.hv-titled{display:flex;align-items:center;gap:10px}
 .sh-head h1.hv-titled:before{content:"";flex:none;width:22px;height:22px;background:var(--honey);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.6l9 5.2v10.4l-9 5.2-9-5.2V6.8z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.6l9 5.2v10.4l-9 5.2-9-5.2V6.8z'/%3E%3C/svg%3E") center/contain no-repeat}
-.x{border:0;background:none;color:var(--t2);font-size:22px;width:40px;height:40px}
+.x{flex:none;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:var(--bg);color:var(--t2);width:34px;height:34px;padding:0}
+.x svg{width:20px;height:20px;fill:currentColor}
+.x.back{background:none;color:var(--acc2);margin:0 4px 0 -10px}.x.back svg{width:24px;height:24px}
+.sh-head h1{flex:1;min-width:0;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh-head .back+h1{font-size:24px}
+.go{flex:none;color:var(--t2);opacity:.7;margin-right:-4px}.go svg{width:18px;height:18px;fill:currentColor}
 .seg{display:flex;padding:2px 16px 12px;background:var(--card)}
-.seg button{flex:1;border:0;background:var(--line);color:var(--t2);font-weight:600;font-size:14px;padding:7px}
-.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
-.seg button.on{background:var(--card);color:var(--t1);box-shadow:inset 0 0 0 2px var(--line)}
+/* дорожка и приподнятая вкладка, как переключатель iOS */
+.seg button{flex:1;min-width:0;border:0;background:var(--segbg);color:var(--t2);font-weight:600;font-size:14px;line-height:20px;padding:7px 4px;white-space:nowrap}
+.seg button:first-child{border-radius:11px 0 0 11px}.seg button:last-child{border-radius:0 11px 11px 0}
+.seg button.on{position:relative;z-index:0;color:var(--t1)}
+.seg button.on:before{content:"";position:absolute;inset:3px;z-index:-1;border-radius:8px;background:var(--segon);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+:root{--segbg:var(--line);--segon:var(--card)}
+@media (prefers-color-scheme:dark){:root{--segbg:#0b141a;--segon:#2a3942}}
 .sh-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .card{background:var(--card);border-radius:16px;margin:12px 14px;padding:2px 16px}
 .sec{font-size:13px;color:var(--t2);text-transform:uppercase;letter-spacing:.3px;margin:18px 30px 6px}
 .row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:0}
-.row>div{flex:1;min-width:0}.row>.stepper{flex:none}.row b{font-weight:400;font-size:16px;display:block}.row small{color:var(--t2);font-size:13px}
+.row>div{flex:1;min-width:0}.row>.stepper{flex:none}.row b{font-weight:400;font-size:16px;display:block}.row small{display:block;color:var(--t2);font-size:13px;line-height:1.35;margin-top:1px;overflow-wrap:anywhere}
 .row .av{width:36px;height:36px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:13px}
-.row .on-dot{color:var(--acc)}
+.on-dot{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--acc)}.on-dot.off{background:none;box-shadow:inset 0 0 0 1.5px var(--t2)}
 .note,.hint,.empty{color:var(--t2);font-size:14px;margin:10px 0}
 .hint{margin:12px 18px 0}.empty{text-align:center;margin:40px 20px}
-select,input[type=number]{border:0;background:none;color:var(--t2);font-size:16px;text-align:right;max-width:170px;font-family:inherit}
+select,input[type=number]{border:0;background:none;color:var(--t2);font-size:16px;text-align:right;max-width:min(170px,46vw);font-family:inherit}
 input[type=number]{width:70px}
 textarea,input[type=text]{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--t1);font:16px/1.35 inherit;padding:10px 12px;margin:4px 0 10px;font-family:inherit}
 .sw{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:16px;background:#d1d7db;position:relative;flex:none;margin:0;transition:background .2s}
@@ -88,8 +99,8 @@ textarea,input[type=text]{width:100%;border:1px solid var(--line);border-radius:
 .acts{display:flex;gap:18px;margin-top:7px}
 .acts button{border:0;background:none;padding:0;color:var(--acc2);font-weight:600;font-size:15px}.acts button.mute{color:var(--t2)}
 .res{font-size:14px;margin-top:2px}.res.ok{color:var(--acc2)}.res.bad{color:var(--bad)}.res.hand,.res.mute{color:var(--t2)}
-.colors{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 14px}
-.colors button{width:36px;height:36px;border-radius:50%;border:0}
+.colors{display:grid;grid-template-columns:repeat(8,minmax(0,36px));justify-content:space-between;gap:6px;margin:6px 0 14px}
+.colors button{width:100%;aspect-ratio:1;padding:0;border-radius:50%;border:0}
 .colors button.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--t1)}
 .lbl{font-size:13px;color:var(--t2);text-transform:uppercase;letter-spacing:.3px;margin-top:8px}
 .stepper{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:12px}
@@ -129,7 +140,7 @@ input[type=time]{border:0;background:none;color:var(--acc2);font:16px inherit;fo
 .row .ic{width:30px;height:30px;border-radius:8px;background:var(--accf);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
 .row .ic svg{width:19px;height:19px}
 .row>textarea{margin:0 0 10px}
-.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 14px 8px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:10px 14px 2px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .chip{flex:none;border:0;border-radius:16px;background:var(--card);color:var(--t1);font-size:14px;padding:6px 11px;display:flex;align-items:center;gap:6px}
 .chip i{width:8px;height:8px;border-radius:50%;background:var(--c)}.chip span{color:var(--t2);font-size:13px}
 .chip.on{background:var(--accf);color:#fff}.chip.on span{color:#e6fff7}
@@ -144,7 +155,7 @@ input[type=time]{border:0;background:none;color:var(--acc2);font:16px inherit;fo
 .in-last{color:var(--t2);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;justify-content:space-between;gap:8px}
 .in-last .cnt{flex:none;background:var(--accf);color:#fff;border-radius:999px;font-size:12px;font-weight:700;padding:0 6px;line-height:19px}
 .in-note{display:block;color:var(--t2);font-size:13px;font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.in-ic{width:14px;height:14px;margin-right:4px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.in-ic{display:inline-block;width:14px;height:14px;margin-right:4px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .in-top .in-rem{margin-left:auto;margin-right:6px;font-weight:600;white-space:nowrap}.in-top .in-rem.due{color:var(--badf)}
 .stat{display:flex;gap:8px;margin:12px 14px 0}
 .stat div{flex:1;background:var(--card);border-radius:12px;padding:10px 12px}
@@ -211,7 +222,7 @@ body.kb #pages,body.kb .sheet{bottom:0}
 
 /* меню «Функции»: стеклянное, выплывает из кнопки над капсулой */
 #fmenu{position:fixed;z-index:60;bottom:calc(var(--tabsGap) + var(--tabsH) + 10px);width:min(300px,calc(100% - 24px));padding:6px;box-sizing:border-box;border-radius:24px;
-  background:linear-gradient(to bottom,color-mix(in srgb,var(--glass-hi) 25%,transparent),transparent 50%),color-mix(in srgb,var(--strip) 35%,transparent);
+  background:linear-gradient(to bottom,color-mix(in srgb,var(--glass-hi) 25%,transparent),transparent 50%),var(--glass-menu,color-mix(in srgb,var(--strip) 35%,transparent));
   -webkit-backdrop-filter:blur(1.5rem) saturate(1.8);backdrop-filter:blur(1.5rem) saturate(1.8);
   box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 0 0 1px var(--glass-bd),0 12px 40px rgba(0,0,0,.18),var(--el2);
   transform-origin:var(--ox,50%) calc(100% + 40px);animation:fmIn .2s var(--ease) both}
@@ -246,3 +257,21 @@ body.chat-open .sheet:not([hidden]) ~ #tabs{transform:none;opacity:1;pointer-eve
 
 /* буквы аватаров по центру: у Nunito заглавные стоят выше середины строки */
 .row .av,.in-row .av,.banner .av{font-family:"Nunito",-apple-system,system-ui,sans-serif;line-height:1;padding-top:.13em;letter-spacing:.02em}
+
+/* первый запуск: аккаунтов нет, внизу одна главная кнопка, капсула появляется вместе с листом */
+body.first #strip{visibility:hidden}
+body.first #home{top:env(safe-area-inset-top);padding:24px 22px calc(24px + env(safe-area-inset-bottom))}
+body.first #tabs{transform:translateY(calc(100% + 40px));opacity:0;pointer-events:none}
+body.first .sheet:not([hidden]) ~ #tabs{transform:none;opacity:1;pointer-events:auto}
+
+/* квадратные кнопки-значки и стрелки порядка */
+.pill.sq{width:36px;height:36px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.pill.sq svg{width:19px;height:19px;fill:currentColor}
+.row.tpl{gap:8px}
+.row.tpl small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.row>.mv{flex:none;display:flex;flex-direction:column;gap:4px}
+.mv .pill{width:40px;height:28px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:10px}
+.mv .pill svg{width:20px;height:20px}
+/* в тёмной теме страница мессенджера может быть светлой: капсула плотнее, подписи читаются */
+@media (prefers-color-scheme:dark){:root{--glass:color-mix(in srgb,var(--strip) 92%,transparent);--glass-menu:color-mix(in srgb,var(--strip) 92%,transparent)}}
+.lnk{border:0;background:none;padding:4px 0 0;color:var(--acc2);font-weight:600;font-size:13px}

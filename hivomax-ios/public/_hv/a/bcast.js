@@ -176,7 +176,7 @@
       return '<button data-bc-tab="' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '">' + t[1] + "</button>";
     }).join("") + '</div><div class="sh-body">';
     if (tab === "main") {
-      h += '<div class="stat"><div><b>' + c.pending + "</b><small>в очереди</small></div><div><b>" + c.sent + "</b><small>отправлено</small></div><div><b>" + (c.not_found + c.failed + c.unknown) + "</b><small>не ушло / проверить</small></div></div>";
+      h += '<div class="stat"><div><b>' + c.pending + "</b><small>в очереди</small></div><div><b>" + c.sent + "</b><small>отправлено</small></div><div><b>" + (c.not_found + c.failed + c.unknown) + "</b><small>проверить</small></div></div>";
       h += '<div class="card pad"><p class="phase">' + PHASE[B.phase] + (B.stop ? '<br><span class="bad-t">' + esc(B.stop) + "</span>" : "") + '</p><div class="btns">';
       if (B.phase === "draft") h += '<button class="pill" data-bc="trial">Пробная партия (' + B.limits.trial + ")</button>";
       else if (live()) h += '<button class="pill bad-t" data-bc="stop">Остановить</button>';
@@ -185,11 +185,11 @@
       h += "</div></div>";
       h += '<div class="sec">Аккаунты</div><div class="card">' + (S.accounts.length ? S.accounts.map(function (a) {
         var on = B.accounts.indexOf(a.id) >= 0, sub;
-        if (!on) sub = "○ не участвует";
+        if (!on) sub = '<span class="on-dot off"></span>не участвует';
         else if (B.out[a.id]) sub = '<span class="bad-t">выбыл: ' + esc(B.out[a.id]) + "</span>";
         else if (!H.awake(a.id)) sub = "спит — проснётся, когда подойдёт время";
         else if ((B.next[a.id] || 0) > now) sub = "следующее через " + human(B.next[a.id] - now);
-        else sub = '<span class="on-dot">●</span> готов';
+        else sub = '<span class="on-dot"></span>готов';
         sub += on ? " · за сутки " + inWindow(a.id, 86400000, now) + " из " + B.limits.day : "";
         return '<div class="row"><span class="av" style="background:' + esc(a.color) + '">' + esc(H.initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" + sub + "</small></div>" +
           (B.out[a.id] ? '<button class="pill" data-bc-back="' + a.id + '">Вернуть</button>' : "") +

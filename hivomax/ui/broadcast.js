@@ -263,7 +263,7 @@
       row.className = 'row sw';
       row.innerHTML = `<em class="bc-ava"></em><span><b></b><small></small></span><input type="checkbox"><i></i>`;
       const ava = row.querySelector('.bc-ava');
-      ava.textContent = [...(a.name || '?').trim()][0]?.toUpperCase() || '?';
+      ava.textContent = hvInitials(a.name || '?');
       if (a.color) ava.style.setProperty('--c', a.color);
       row.querySelector('b').textContent = a.name;
       row.querySelector('small').textContent = info || 'не участвует';
@@ -300,7 +300,7 @@
     const c = bc.campaign;
     const count = (s) => c.recipients.filter((r) => r.status === s).length;
     const n = { pending: count('pending'), sent: count('sent'), not_found: count('not_found'), failed: count('failed'), unknown: count('unknown') };
-    const tiles = [[n.pending, 'в очереди', 'var(--bc-acc)'], [n.sent, 'отправлено', 'var(--bc-good)'], [n.not_found, 'нет в Max', 'var(--bc-warn)'], [n.failed + n.unknown, 'не отправлено', 'var(--bc-bad)']];
+    const tiles = [[n.pending, 'в очереди', 'var(--color-control-off)'], [n.sent, 'отправлено', 'var(--bc-good)'], [n.not_found, 'нет в Max', 'var(--bc-warn)'], [n.failed + n.unknown, 'не отправлено', 'var(--bc-bad)']];
     const was = [...q('#bcTiles').querySelectorAll('.bc-tile b')].map((b) => b.textContent);
     q('#bcTiles').innerHTML = tiles.map(([v, l, c]) => `<div class="bc-tile" style="--c:${c}"><b>${v}</b><span>${l}</span></div>`).join('');
     // a counter that moved (sent, failed…) pops like a badge

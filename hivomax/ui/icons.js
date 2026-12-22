@@ -57,6 +57,8 @@ window.hvInitials = (name) => {
     const t = String(name).trim();
     return (t && [...new Intl.Segmenter().segment(t)][0]?.segment) || '?';
   }
+  // a phone number: its last two digits, the first ones are the same for everybody
+  if (!/\p{L}/u.test(words.join(''))) return words.join('').slice(-2);
   const first = (w) => [...w][0];
   // "Аккаунт 12" -> "А12", so numbered accounts stay distinguishable
   if (words.length > 1 && /^\d+$/.test(words[1])) return (first(words[0]) + words[1].slice(0, 2)).toUpperCase();

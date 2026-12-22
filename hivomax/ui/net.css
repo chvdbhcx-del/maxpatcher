@@ -2,7 +2,7 @@
    follow the system. */
 .net-sub { margin: 0; padding: 0.75rem 1.5rem 0.125rem; font-size: 0.8125rem; font-weight: 600; color: var(--color-text-secondary); }
 .net-acc { padding: 0.375rem 1.5rem; transition: background var(--duration-state) var(--ease-standard); }
-.net-acc.open { background: var(--color-primary-tint); }
+.net-acc.open { margin: 0.25rem 0.75rem; padding: 0.375rem 0.75rem; border-radius: var(--border-radius-default); background: var(--color-primary-tint); }
 .net-top { display: flex; align-items: center; gap: 0.875rem; min-height: 3rem; }
 .net-acc .av { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; color: #fff; font-weight: 600; font-size: 0.75rem;
   background: linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.08)), var(--c); }

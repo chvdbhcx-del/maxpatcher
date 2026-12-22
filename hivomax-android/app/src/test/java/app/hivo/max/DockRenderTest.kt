@@ -95,7 +95,7 @@ class DockRenderTest {
         if (menu) {
             val items = listOf(
                 FeatureMenu.Item("fam.inbox", "Входящие", "новых: 17", 17) {},
-                FeatureMenu.Item("fam.broadcast", "Рассылка", "одно сообщение в выбранные чаты", 0) {},
+                FeatureMenu.Item("fam.broadcast", "Рассылка", "одно сообщение многим", 0) {},
                 FeatureMenu.Item("fam.autoreply", "Автоответы", "включено", 0) {},
                 FeatureMenu.Item("fam.repeat", "Автоповтор", "ждут повтора: 3", 3) {},
             )

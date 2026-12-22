@@ -468,10 +468,10 @@
   }
   function accStatus(id) {
     if (A.paused[id]) return '<span class="bad-t">пауза: ' + esc(A.paused[id]) + "</span>";
-    if (!A.cfg.accounts[id]) return "○ выключен";
-    if (!A.cfg.enabled) return "○ модуль выключен";
+    if (!A.cfg.accounts[id]) return '<span class="on-dot off"></span>выключен';
+    if (!A.cfg.enabled) return '<span class="on-dot off"></span>модуль выключен';
     if (!hasKey()) return '<span class="bad-t">нет ключа API</span>';
-    return '<span class="on-dot">●</span> отвечает · сегодня ' + sentToday(id, Date.now()) + " из " + A.cfg.limit;
+    return '<span class="on-dot"></span>отвечает · сегодня ' + sentToday(id, Date.now()) + " из " + A.cfg.limit;
   }
   function renderAi() {
     var c = A.cfg, now = Date.now();
@@ -540,8 +540,7 @@
     h += '<div class="sec">Текст</div><div class="card pad"><textarea rows="4" data-n-text="text">' + esc(n.text) + '</textarea><p class="note" style="margin-top:-4px">{до} и {с} заменятся на время. Так увидит клиент: «' + esc(fillNight(n.text)) + "»</p></div>";
     h += '<div class="sec">Аккаунты</div><div class="card">' + (S.accounts.length ? S.accounts.map(function (a) {
       return '<div class="row"><span class="av" style="background:' + esc(a.color) + '">' + esc(H.initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" +
-        (n.accounts[a.id] ? (A.paused[a.id] ? '<span class="bad-t">пауза</span>' : '<span class="on-dot">●</span> включён') + (n.texts[a.id] ? " · свой текст" : "") : "○ выключен") + "</small></div>" +
-        '<button class="pill" data-n-own="' + a.id + '">Свой текст</button>' + sw('data-n-acc="' + a.id + '"', !!n.accounts[a.id]) + "</div>" +
+        (n.accounts[a.id] ? (A.paused[a.id] ? '<span class="bad-t">пауза</span>' : '<span class="on-dot"></span>включён') + (n.texts[a.id] ? " · свой текст" : "") : '<span class="on-dot off"></span>выключен') + '</small><button class="lnk" data-n-own="' + a.id + '">' + (n.texts[a.id] ? "Изменить свой текст" : "Свой текст") + "</button></div>" + sw('data-n-acc="' + a.id + '"', !!n.accounts[a.id]) + "</div>" +
         (ownOpen[a.id] ? '<textarea rows="2" data-n-texts="' + a.id + '" placeholder="Пусто — общий текст">' + esc(n.texts[a.id] || "") + "</textarea>" : "");
     }).join("") : '<p class="note">Сначала добавьте аккаунт.</p>') + "</div>";
     h += '<div class="sec">На iPhone</div><div class="card"><p class="note">Работает, пока Hivo Max открыт на экране (например, iPhone на подставке на зарядке). Закрытое приложение iPhone замораживает.</p></div>';
@@ -553,7 +552,7 @@
   function renderTpl() {
     var h = H.head("Шаблоны") + '<div class="sh-body"><p class="hint">Наберите «/» в начале сообщения в Max — появится список шаблонов. {имя} заменится на имя собеседника, {дата} и {время} — на сегодняшние.</p><div class="card">';
     h += tpl.length ? tpl.map(function (t, i) {
-      return '<div class="row"><div><b>/' + esc(t.title || "без названия") + "</b><small>" + esc(t.text) + '</small></div><button class="pill" data-tpl-edit="' + i + '">Изменить</button><button class="pill bad-t" data-tpl-rm="' + i + '" aria-label="Удалить шаблон /' + esc(t.title || "без названия") + '">✕</button></div>';
+      return '<div class="row tpl"><div><b>/' + esc(t.title || "без названия") + "</b><small>" + esc(t.text) + '</small></div><button class="pill sq" data-tpl-edit="' + i + '" aria-label="Изменить шаблон /' + esc(t.title || "без названия") + '">' + H.I.edit + '</button><button class="pill sq bad-t" data-tpl-rm="' + i + '" aria-label="Удалить шаблон /' + esc(t.title || "без названия") + '">' + H.I.trash + "</button></div>";
     }).join("") : '<p class="note">Шаблонов пока нет.</p>';
     h += "</div>";
     if (tplEdit >= 0) {

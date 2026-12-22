@@ -83,6 +83,8 @@ object Rules {
             if (t.isEmpty()) return "?"
             return String(Character.toChars(t.codePointAt(0)))
         }
+        // a phone number: its last two digits, the first ones are the same for everybody
+        if (words.none { w -> w.any { it.isLetter() } }) return words.joinToString("").takeLast(2)
         fun first(w: String) = String(Character.toChars(w.codePointAt(0)))
         if (words.size > 1 && words[1].all { it in '0'..'9' }) {
             return (first(words[0]) + words[1].take(2)).uppercase()

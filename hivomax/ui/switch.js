@@ -8,7 +8,7 @@ window.hvSwitcher = (() => {
   const cyr = (t) => { let s = t.toLowerCase(); for (const [a, b] of MULTI) s = s.split(a).join(b); return s.replace(/[a-z]/g, (c) => LAT[c] || c); };
   const norm = (t) => String(t || '').toLowerCase().replace(/ё/g, 'е');
   // as on the rail tiles: two words → their first letters, one word → its first two
-  const ini = (n) => { const w = String(n).replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).filter(Boolean); return ((w.length > 1 ? w[0][0] + w[1][0] : (w[0] || '#').slice(0, 2)) || '#').toUpperCase(); };
+  const ini = (n) => window.hvInitials(n);
   let open = null, opening = false;
   return async function show(solo) {
     if (open) { open.querySelector('input').focus(); return; }

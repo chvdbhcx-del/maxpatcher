@@ -11,6 +11,7 @@
   --color-background-secondary: #edeef2; /* Max --background-surface */
   --color-text: #060708;
   --color-text-secondary: #707579;
+  --color-bubble: #e9f3ff; /* an outgoing message in Max, for the previews */
   --color-badge-muted: #707579;
   --color-borders: #dadce0;
   --color-control-off: #80868b; /* off track/border: 3.7:1 on #fff, 3.35:1 on #f4f4f5 */
@@ -35,6 +36,7 @@
     --color-text-secondary: #aaaaaa;
     --color-borders: #303030;
     --color-control-off: #6a6a6a;
+    --color-bubble: #24344d;
     --color-primary-text: #479fff;
     --color-control-on: var(--color-primary);
     --color-success-text: #22b07d;
@@ -85,7 +87,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .hv-pick-bar { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; color: var(--color-text-secondary); padding: 0.25rem 0; }
 .hv-pick-bar span { flex: 1; }
 .hv-pick-row { display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem; border: 0; border-radius: 0.5rem; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.hv-pick-row:hover { background: var(--color-hover, rgba(0,0,0,.05)); }
+.hv-pick-row:hover { background: var(--color-background-secondary); }
 .hv-pick-row input { flex: none; width: 1rem; height: 1rem; accent-color: var(--color-primary); margin: 0; }
 .hv-pick-row b { font-weight: 600; flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hv-pick-row small { flex: 1; min-width: 0; color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

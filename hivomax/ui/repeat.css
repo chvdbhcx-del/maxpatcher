@@ -3,7 +3,7 @@
 body:not(.only-rp) #rpmod, body:not(.only-rp) #rpTabs { display: none; }
 body.only-rp #rpTabs { display: flex; }
 body.only-rp .page > :not(#rpmod) { display: none; }
-@media (max-width: 640px) { body.only-rp .head { gap: 0.5rem; } body.only-rp .head h1 { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } }
+@media (max-width: 640px) { body.only-rp .head { gap: 0.5rem; padding: 0 0.5rem 0 1rem; } body.only-rp .head h1 { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } }
 @media (max-width: 520px) { body.only-rp .head h1 { display: none; } body.only-rp .head .ai-tabs { margin-right: auto; } }
 #rpOwnBox { padding-left: 4.25rem; }
 #rpOwnBox[hidden] { display: none; }
@@ -43,7 +43,7 @@ body.only-ai #tpl, body.only-bc #tpl, body.only-ai #sort, body.only-bc #sort, bo
 .sort-row { display: flex; align-items: center; gap: 0.25rem; padding-right: 1rem; }
 .sort-n { flex: none; width: 2.75rem; text-align: right; font-size: 0.8125rem; font-weight: 600; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 .sort-row .sort-sw { flex: 1; min-width: 0; padding-left: 0.75rem; }
-.sort-row .ai-pp { font-size: 0.6875rem; color: var(--color-text-secondary); }
+.sort-row .ai-pp { color: var(--color-text-secondary); }
 .sort-row .ai-pp:disabled { opacity: .3; cursor: default; }
 #sortRules.off { opacity: .5; }
 
