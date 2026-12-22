@@ -135,12 +135,27 @@ body.only-ai .page > :not(#aimod) { display: none; }
 /* the open model list lies over the cards below */
 .card:has(.ai-combo) { position: relative; z-index: 3; }
 
-/* Автоответ в нерабочее время (night.js): a card of the settings */
-body.only-ai #night { display: none; }
+/* «Обычные | ИИ» on top of the module, «По времени | Круглосуточно» in its «Когда отвечать» */
+.ar-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.1875rem; padding: 0.1875rem; border-radius: 0.875rem; background: var(--color-background-secondary); }
+#arMode { margin: 0.5rem 1.5rem 0; }
+.ar-mode { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 0; min-height: 2.5rem; padding: 0 0.75rem; border-radius: 0.6875rem; font-size: 0.9375rem; font-weight: 600;
+  color: var(--color-text-secondary); transition: background var(--duration-state), color var(--duration-state), box-shadow var(--duration-state); }
+.ar-mode:hover { color: var(--color-text); }
+.ar-mode[aria-checked="true"] { color: var(--color-text); background: var(--color-background); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.ar-mode:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.ar-mode > span { display: flex; }
+.ar-mode .icon { width: 1.25rem; height: 1.25rem; }
+.ar-mode i { font-style: normal; font-size: 0.75rem; line-height: 1.25rem; padding: 0 0.4375rem; border-radius: 0.625rem; color: var(--color-primary-text); background: var(--color-primary-tint); }
+.ar-note { margin-top: 0.625rem; }
+@media (prefers-color-scheme: dark) { .ar-mode[aria-checked="true"] { background: #2a2b31; box-shadow: none; } }
+
+/* The plain auto-reply (night.js) */
 .n-hours { display: grid; grid-template-columns: 7rem 7rem 1fr; gap: 0.625rem; }
 @media (max-width: 560px) { .n-hours { grid-template-columns: 1fr 1fr; } .n-hours > :last-child { grid-column: 1 / -1; } }
 .n-time { font: inherit; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
 .n-help { font-size: 0.8125rem; color: var(--color-text-secondary); line-height: 1.4; }
+.n-help.bad { color: #9a5b00; }
+@media (prefers-color-scheme: dark) { .n-help.bad { color: #f0b45a; } }
 .n-help b { color: var(--color-text); font-weight: 600; }
 .n-bubble { align-self: flex-end; max-width: min(26rem, 90%); padding: 0.5rem 0.75rem; border-radius: 1rem 1rem 0.25rem 1rem; font-size: 0.875rem; line-height: 1.4;
   color: var(--color-text); background: var(--color-bubble); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -152,5 +167,5 @@ body.only-ai #night { display: none; }
 .n-own-text textarea { box-sizing: border-box; width: 100%; font: inherit; font-size: 0.875rem; line-height: 1.45; color: var(--color-text); background: var(--color-background);
   border: 1px solid var(--color-borders); border-radius: 0.75rem; padding: 0.5rem 0.625rem; resize: vertical; }
 .n-own-text textarea:focus { outline: none; border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--color-primary-tint); }
-.n-warn { border-top: 1px solid var(--color-borders); padding-top: 0.75rem; }
+#nLogBox:not([hidden]) + .n-warn { border-top: 1px solid var(--color-borders); padding-top: 0.75rem; }
 .n-warn b { color: var(--color-text); }

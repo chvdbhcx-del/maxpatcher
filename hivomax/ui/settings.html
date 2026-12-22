@@ -98,7 +98,7 @@
       <label class="row sw rail-row" for="s-rail_inbox"><span class="ic rail-ic" data-icon="list" data-fam="inbox"></span><span><b>Входящие</b><small>Новые сообщения всех аккаунтов</small></span><button type="button" class="btn ghost ripple rail-open" data-open="inbox_open">Открыть</button><input type="checkbox" id="s-rail_inbox" data-k="rail_inbox"><i></i></label>
       <label class="row sw rail-row" for="s-rail_chats"><span class="ic rail-ic" data-icon="list" data-fam="chats"></span><span><b>Все чаты</b><small>Чаты всех аккаунтов одним списком</small></span><button type="button" class="btn ghost ripple rail-open" data-open="chats_open">Открыть</button><input type="checkbox" id="s-rail_chats" data-k="rail_chats"><i></i></label>
       <label class="row sw rail-row" for="s-rail_bcast"><span class="ic rail-ic" data-icon="list" data-fam="broadcast"></span><span><b>Рассылка</b><small>Рассылка по базе</small></span><button type="button" class="btn ghost ripple rail-open" data-open="broadcast_open">Открыть</button><input type="checkbox" id="s-rail_bcast" data-k="rail_bcast"><i></i></label>
-      <label class="row sw rail-row" for="s-rail_ai"><span class="ic rail-ic" data-icon="list" data-fam="autoreply"></span><span><b>Автоответы</b><small>В нерабочее время и ответы ИИ</small></span><button type="button" class="btn ghost ripple rail-open" data-open="ai_open">Открыть</button><input type="checkbox" id="s-rail_ai" data-k="rail_ai"><i></i></label>
+      <label class="row sw rail-row" for="s-rail_ai"><span class="ic rail-ic" data-icon="list" data-fam="autoreply"></span><span><b>Автоответы</b><small>Готовый текст или ответы ИИ</small></span><button type="button" class="btn ghost ripple rail-open" data-open="ai_open">Открыть</button><input type="checkbox" id="s-rail_ai" data-k="rail_ai"><i></i></label>
       <label class="row sw rail-row" for="s-rail_repeat"><span class="ic rail-ic" data-icon="list" data-fam="repeat"></span><span><b>Автоповтор</b><small>Повтор рассылки тем, кто не ответил</small></span><button type="button" class="btn ghost ripple rail-open" data-open="repeat_open">Открыть</button><input type="checkbox" id="s-rail_repeat" data-k="rail_repeat"><i></i></label>
     </section>
 
@@ -127,34 +127,6 @@
         <div class="net-line"><button class="btn ripple" id="tplSave">Сохранить</button><button class="btn ghost ripple" id="tplCancel">Отмена</button></div>
       </div>
       <button class="row link ripple" id="tplAdd" data-m="fade"><span class="ic" data-icon="plus"></span>Добавить шаблон</button>
-    </section>
-
-    <section class="card" style="--i:4" id="night">
-      <h2 data-icon="moon" data-fam="clock">Автоответ в нерабочее время</h2>
-      <p class="hint">Если клиент пишет в личный чат в нерабочие часы, а вас нет в Hivo Max, ему один раз за ночь уходит ваш готовый текст. Без ИИ и без ключа. Группы и каналы не трогает, первым никому не пишет.</p>
-      <label class="row sw"><span><b>Включить автоответ</b><small id="nNote">Выключен.</small></span><input type="checkbox" id="nOn"><i></i></label>
-      <div class="ai-dep" id="nDep">
-        <div class="ai-pad">
-          <div class="n-hours">
-            <label class="ai-field"><span>С</span><input type="text" class="net-field n-time" id="nFrom" inputmode="numeric" maxlength="5" placeholder="19:00" autocomplete="off"></label>
-            <label class="ai-field"><span>До</span><input type="text" class="net-field n-time" id="nTo" inputmode="numeric" maxlength="5" placeholder="09:00" autocomplete="off"></label>
-            <label class="ai-field"><span>Часовой пояс</span><select id="nZone"><option value="kyiv">Киев</option><option value="moscow">Москва</option></select></label>
-          </div>
-          <label class="ai-field"><span>Текст автоответа</span><textarea id="nText" rows="3" maxlength="1000"></textarea></label>
-          <small class="n-help"><b>{до}</b> и <b>{с}</b> заменяются временем из настроек. Пример, как увидит клиент:</small>
-          <div class="n-bubble" id="nPreview" aria-live="polite"></div>
-        </div>
-        <label class="row sel"><span><b>«Менеджер не в сети», если</b><small id="nAwayNote">Hivo Max свёрнут, открыта другая программа или никто не трогает мышь и клавиатуру.</small></span><select id="nAway">
-          <option value="0">всегда в эти часы</option><option value="5">5 мин нет в Hivo Max</option><option value="10">10 мин нет в Hivo Max</option><option value="15">15 мин нет в Hivo Max</option><option value="30">30 мин нет в Hivo Max</option><option value="60">1 ч нет в Hivo Max</option></select></label>
-        <h3 class="net-sub">Аккаунты</h3>
-        <div id="nAccounts"></div>
-        <p class="hint" id="nAccHint"></p>
-        <div id="nLogBox" data-m="drop" hidden>
-          <h3 class="net-sub">Кому ответил</h3>
-          <div id="nLog" role="list" aria-label="Последние автоответы"></div>
-        </div>
-      </div>
-      <p class="hint n-warn"><b>Важно:</b> автоответ работает, только пока Hivo Max запущен на этом компьютере (окно можно свернуть). Если компьютер выключен или спит, ответов не будет. Max помечает открытые чаты прочитанными — список «Кому ответил» показывает, кому ответить утром.</p>
     </section>
 
     <section class="card" style="--i:5" id="aiLink">
@@ -348,57 +320,109 @@
 
     <div class="aim" id="aimod">
       <div class="ai-pane" id="aiPaneSettings" data-m="slide" role="tabpanel" aria-labelledby="aiTabSettings">
-        <section class="card" style="--i:0">
-          <p class="hint ai-lead">Отвечает людям, которые сами написали вам в личный чат Max, — по вашей базе знаний, через выбранный сервис ИИ. Группы и каналы не трогает, первым никому не пишет. На вопрос «вы бот?» честно отвечает, что он ИИ-ассистент. Если не знает ответа или человек просит живого специалиста — один раз пишет текст передачи и замолкает в этом чате.</p>
-          <label class="row sw"><span><b>Включить автоответы</b><small id="aiMainNote">Выключены: никто не получает ответов от ИИ.</small></span><input type="checkbox" id="aiOn"><i></i></label>
-          <div class="ai-dep" id="aiDep">
-            <h3 class="net-sub">Аккаунты</h3>
-            <div id="aiAccounts"></div>
-            <p class="hint" id="aiAccHint"></p>
+        <section class="card" style="--i:0" id="arModeCard">
+          <div class="ar-seg" id="arMode" role="radiogroup" aria-label="Чем отвечать">
+            <button class="ar-mode" type="button" role="radio" data-mode="plain" aria-checked="true"><span data-icon="doc" data-fam="templates"></span>Обычные<i hidden>вкл</i></button>
+            <button class="ar-mode" type="button" role="radio" data-mode="ai" aria-checked="false" tabindex="-1"><span data-icon="bot" data-fam="autoreply"></span>ИИ<i hidden>вкл</i></button>
           </div>
+          <p class="hint ar-note" id="arNote"></p>
         </section>
 
-        <section class="card" style="--i:1">
-          <h2 data-icon="power">Сервис ИИ</h2>
-          <div class="ai-pad">
-            <div class="ai-two" id="aiKinds">
-              <div class="ai-field"><label for="aiKey">Ключ API</label><input type="password" class="net-field ai-plain" id="aiKey" spellcheck="false" autocomplete="off" aria-describedby="aiDet">
-                <small class="ai-det" id="aiDet" aria-live="polite"></small></div>
-              <div class="ai-field"><label for="aiProv">Сервис</label><select id="aiProv"></select></div>
+        <div id="arPanePlain">
+          <section class="card" style="--i:1" id="night">
+            <label class="row sw"><span><b>Включить автоответ</b><small id="nNote">Выключен.</small></span><input type="checkbox" id="nOn"><i></i></label>
+            <div class="ai-pad">
+              <label class="ai-field"><span>Что ответить клиенту</span><textarea id="nText" rows="3" maxlength="1000"></textarea></label>
+              <small class="n-help" id="nHelp"></small>
+              <div class="n-bubble" id="nPreview" aria-live="polite"></div>
             </div>
-            <label class="ai-field" id="aiBaseRow" data-m="drop"><span>Адрес сервера</span><input type="text" class="net-field" id="aiBase" spellcheck="false" autocomplete="off"></label>
-            <div class="ai-field">
-              <label for="aiModel" id="aiModelLbl">Модель</label>
-              <div class="ai-combo">
-                <input type="text" class="net-field" id="aiModel" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="aiModels" spellcheck="false" autocomplete="off" aria-describedby="aiModelsNote">
-                <button class="ai-combo-btn" id="aiModelBtn" type="button" tabindex="-1" aria-label="Список моделей"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-                <div class="ai-menu" id="aiModels" data-m="pop" role="listbox" aria-labelledby="aiModelLbl" hidden></div>
+          </section>
+
+          <section class="card" style="--i:2">
+            <h2 data-icon="moon" data-fam="clock">Когда отвечать</h2>
+            <div class="ai-pad">
+              <div class="ar-seg" id="nWhen" role="radiogroup" aria-label="Когда отвечать">
+                <button class="ar-mode" type="button" role="radio" data-when="hours" aria-checked="true">По времени</button>
+                <button class="ar-mode" type="button" role="radio" data-when="always" aria-checked="false" tabindex="-1">Круглосуточно</button>
               </div>
-              <div class="ai-mline"><span class="ai-mnote" id="aiModelsNote" aria-live="polite"></span><button class="ai-link" id="aiReload" type="button">Обновить список</button></div>
+              <div class="n-hours" id="nHours" data-m="drop">
+                <label class="ai-field"><span>С</span><input type="text" class="net-field n-time" id="nFrom" inputmode="numeric" maxlength="5" placeholder="19:00" autocomplete="off"></label>
+                <label class="ai-field"><span>До</span><input type="text" class="net-field n-time" id="nTo" inputmode="numeric" maxlength="5" placeholder="09:00" autocomplete="off"></label>
+                <label class="ai-field"><span>Часовой пояс</span><select id="nZone"><option value="kyiv">Киев</option><option value="moscow">Москва</option></select></label>
+              </div>
             </div>
-            <div class="net-line">
-              <button class="btn ghost ripple" id="aiTest">Проверить</button>
-              <span class="net-hint ai-test" id="aiTestOut" aria-live="polite"></span>
+            <label class="row sel"><span><b>Отвечать, если меня нет</b><small id="nAwayNote">Hivo Max свёрнут, открыта другая программа или никто не трогает мышь и клавиатуру.</small></span><select id="nAway">
+              <option value="0">отвечать всегда</option><option value="5">5 мин</option><option value="10">10 мин</option><option value="15">15 мин</option><option value="30">30 мин</option><option value="60">1 ч</option></select></label>
+          </section>
+
+          <section class="card" style="--i:3">
+            <h2 data-icon="user" data-fam="user">В каких аккаунтах</h2>
+            <div id="nAccounts"></div>
+            <p class="hint" id="nAccHint"></p>
+          </section>
+
+          <section class="card" style="--i:4">
+            <div id="nLogBox" data-m="drop" hidden>
+              <h2 data-icon="send">Кому ответил</h2>
+              <div id="nLog" role="list" aria-label="Последние автоответы"></div>
             </div>
-          </div>
-        </section>
+            <p class="hint n-warn"><b>Важно:</b> автоответ работает, только пока Hivo Max запущен на этом компьютере (окно можно свернуть). Если компьютер выключен или спит, ответов не будет. Max помечает открытые чаты прочитанными — список «Кому ответил» показывает, кому ещё ответить.</p>
+          </section>
+        </div>
 
-        <section class="card" style="--i:2">
-          <h2 data-icon="doc">Что и как отвечать</h2>
-          <div class="ai-pad">
-            <label class="ai-field"><span>Персона и инструкции</span><textarea id="aiPersona" rows="3" placeholder="Ты Анна, помощник магазина «Сад и дом». Отвечай дружелюбно, на «вы». Предлагай оформить заказ на сайте."></textarea></label>
-            <label class="ai-field"><span>База знаний</span><textarea id="aiKnow" rows="6" placeholder="Часы работы: пн–сб 9:00–20:00.&#10;Доставка по городу — 300 ₽, бесплатно от 5000 ₽.&#10;Адрес: ул. Садовая, 12."></textarea></label>
-            <label class="ai-field"><span>Текст при передаче человеку</span><input type="text" class="net-field ai-plain" id="aiHandoff" maxlength="500"></label>
-          </div>
-        </section>
+        <div id="arPaneAi" hidden>
+          <section class="card" style="--i:1">
+            <p class="hint ai-lead">Отвечает людям, которые сами написали вам в личный чат Max, — по вашей базе знаний, через выбранный сервис ИИ. Группы и каналы не трогает, первым никому не пишет. На вопрос «вы бот?» честно отвечает, что он ИИ-ассистент. Если не знает ответа или человек просит живого специалиста — один раз пишет текст передачи и замолкает в этом чате.</p>
+            <label class="row sw"><span><b>Включить ответы ИИ</b><small id="aiMainNote">Выключены: никто не получает ответов от ИИ.</small></span><input type="checkbox" id="aiOn"><i></i></label>
+            <div class="ai-dep" id="aiDep">
+              <h3 class="net-sub">Аккаунты</h3>
+              <div id="aiAccounts"></div>
+              <p class="hint" id="aiAccHint"></p>
+            </div>
+          </section>
 
-        <section class="card" style="--i:3">
-          <h2 data-icon="shield">Пауза и лимит</h2>
-          <label class="row sel"><span><b>Пауза перед ответом</b><small>Ждёт, не допишет ли человек ещё сообщение.</small></span><select id="aiPause">
-            <option value="0">сразу</option><option value="1">1 с</option><option value="2">2 с</option><option value="4">4 с</option><option value="8">8 с</option></select></label>
-          <label class="row sel"><span><b>Ответов в сутки на аккаунт</b><small>Дальше бот молчит до следующих суток.</small></span><input type="number" class="ai-num" id="aiLimit" min="1" max="1000"></label>
-          <p class="hint" id="aiRules"></p>
-        </section>
+          <section class="card" style="--i:2">
+            <h2 data-icon="power">Сервис ИИ</h2>
+            <div class="ai-pad">
+              <div class="ai-two" id="aiKinds">
+                <div class="ai-field"><label for="aiKey">Ключ API</label><input type="password" class="net-field ai-plain" id="aiKey" spellcheck="false" autocomplete="off" aria-describedby="aiDet">
+                  <small class="ai-det" id="aiDet" aria-live="polite"></small></div>
+                <div class="ai-field"><label for="aiProv">Сервис</label><select id="aiProv"></select></div>
+              </div>
+              <label class="ai-field" id="aiBaseRow" data-m="drop"><span>Адрес сервера</span><input type="text" class="net-field" id="aiBase" spellcheck="false" autocomplete="off"></label>
+              <div class="ai-field">
+                <label for="aiModel" id="aiModelLbl">Модель</label>
+                <div class="ai-combo">
+                  <input type="text" class="net-field" id="aiModel" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="aiModels" spellcheck="false" autocomplete="off" aria-describedby="aiModelsNote">
+                  <button class="ai-combo-btn" id="aiModelBtn" type="button" tabindex="-1" aria-label="Список моделей"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+                  <div class="ai-menu" id="aiModels" data-m="pop" role="listbox" aria-labelledby="aiModelLbl" hidden></div>
+                </div>
+                <div class="ai-mline"><span class="ai-mnote" id="aiModelsNote" aria-live="polite"></span><button class="ai-link" id="aiReload" type="button">Обновить список</button></div>
+              </div>
+              <div class="net-line">
+                <button class="btn ghost ripple" id="aiTest">Проверить</button>
+                <span class="net-hint ai-test" id="aiTestOut" aria-live="polite"></span>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" style="--i:3">
+            <h2 data-icon="doc">Что и как отвечать</h2>
+            <div class="ai-pad">
+              <label class="ai-field"><span>Персона и инструкции</span><textarea id="aiPersona" rows="3" placeholder="Ты Анна, помощник магазина «Сад и дом». Отвечай дружелюбно, на «вы». Предлагай оформить заказ на сайте."></textarea></label>
+              <label class="ai-field"><span>База знаний</span><textarea id="aiKnow" rows="6" placeholder="Часы работы: пн–сб 9:00–20:00.&#10;Доставка по городу — 300 ₽, бесплатно от 5000 ₽.&#10;Адрес: ул. Садовая, 12."></textarea></label>
+              <label class="ai-field"><span>Текст при передаче человеку</span><input type="text" class="net-field ai-plain" id="aiHandoff" maxlength="500"></label>
+            </div>
+          </section>
+
+          <section class="card" style="--i:4">
+            <h2 data-icon="shield">Пауза и лимит</h2>
+            <label class="row sel"><span><b>Пауза перед ответом</b><small>Ждёт, не допишет ли человек ещё сообщение.</small></span><select id="aiPause">
+              <option value="0">сразу</option><option value="1">1 с</option><option value="2">2 с</option><option value="4">4 с</option><option value="8">8 с</option></select></label>
+            <label class="row sel"><span><b>Ответов в сутки на аккаунт</b><small>Дальше бот молчит до следующих суток.</small></span><input type="number" class="ai-num" id="aiLimit" min="1" max="1000"></label>
+            <p class="hint" id="aiRules"></p>
+          </section>
+        </div>
       </div>
 
       <div class="ai-pane" id="aiPaneChats" data-m="slide" role="tabpanel" aria-labelledby="aiTabChats" hidden>

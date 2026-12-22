@@ -1,5 +1,6 @@
 // The «Автоответы» module (the rail button → this panel page in AI mode): tabs «Настройки», «Чаты»,
-// «Журнал» (src/autoreply.rs, src/ai.rs), and the one-line link to it in the settings.
+// «Журнал» (src/autoreply.rs, src/ai.rs), and the one-line link to it in the settings. «Настройки» starts with
+// the choice «Обычные | ИИ»: the plain reply is night.js, the AI one is this file.
 // The page never gets the API key back: only whether one is saved.
 (() => {
   let v = null;      // autoreply::View
@@ -9,7 +10,7 @@
   const RESULT = {
     sent: ['ответил', 'ok'], handoff: ['передал человеку', 'hand'], operator: ['вы ответили сами', 'hand'],
     error: ['ошибка, пауза', 'bad'], limit: ['лимит', 'bad'], skip: ['не отправлено', 'mute'],
-    paused: ['пауза', 'mute'], resumed: ['продолжил', 'mute'], night: ['автоответ в нерабочее время', 'ok'],
+    paused: ['пауза', 'mute'], resumed: ['продолжил', 'mute'], night: ['автоответ', 'ok'],
   };
 
   const acc = (id) => (snapA && snapA.accounts.find((a) => a.id === id)) || null;
@@ -56,7 +57,7 @@
       await invoke('ai_account', { id: snapA.accounts[0].id, on: true });
     }
     await save();
-    if (on) toast(v.has_key || keyless(v.config.provider) ? 'Автоответы включены' : 'Автоответы включены, но нет ключа API — бот пока молчит');
+    if (on) toast(v.has_key || keyless(v.config.provider) ? 'Ответы ИИ включены' : 'Ответы ИИ включены, но нет ключа API — бот пока молчит');
   });
   for (const id of ['#aiPersona', '#aiKnow', '#aiHandoff', '#aiPause', '#aiLimit', '#aiOpPause', '#aiSkipMuted']) if (opt(id)) opt(id).addEventListener('change', () => save());
 
@@ -304,11 +305,30 @@
       showTab(TABS[(i + d + TABS.length) % TABS.length], true);
     });
   });
+  // ---------- «Обычные | ИИ»: what the page shows; each has its own switch, both may be on ----------
+  let mode = ''; // '' = not picked since the module was opened: the one that is on, else the plain one
+  const modeNow = () => mode || (v && v.config.enabled && !(v.night && v.night.enabled) ? 'ai' : 'plain');
+  function paintMode() {
+    const m = modeNow();
+    const on = { plain: !!(v.night && v.night.enabled), ai: v.config.enabled };
+    document.querySelectorAll('#arMode [data-mode]').forEach((b) => {
+      const cur = b.dataset.mode === m;
+      b.setAttribute('aria-checked', String(cur));
+      b.tabIndex = cur ? 0 : -1;
+      b.querySelector('i').hidden = !on[b.dataset.mode];
+    });
+    $('#arPanePlain').hidden = m !== 'plain';
+    $('#arPaneAi').hidden = m !== 'ai';
+    $('#arNote').textContent = on.plain && on.ai ? 'Включены оба: там, где включён ИИ, отвечает он, в остальных аккаунтах уходит готовый текст.'
+      : m === 'plain' ? 'Клиенту, который написал вам в личный чат, уходит ваш готовый текст, один раз за ночь или за сутки. Без ИИ и без ключа.'
+        : 'ИИ сам отвечает на вопросы клиентов по вашей базе знаний. Нужен ключ сервиса ИИ.';
+  }
+  hvRadios($('#arMode'), (b) => { mode = b.dataset.mode; paintMode(); });
   // every time the module is opened from the rail it starts on «Настройки»
   let wasAi = false;
   listen('state', (e) => {
     const ai = !!(e.payload.panel_open && e.payload.panel_ai);
-    if (ai && !wasAi) showTab('Settings');
+    if (ai && !wasAi) { mode = ''; showTab('Settings'); }
     wasAi = ai;
   });
   $('#aiGo').addEventListener('click', () => invoke('ai_open').catch((e) => toast(String(e), { error: true })));
@@ -411,10 +431,14 @@
     document.querySelectorAll('.ai-dep').forEach((el) => el.classList.toggle('off', !c.enabled));
     const n = v.accounts.filter((a) => a.on).length;
     $('#aiMainNote').textContent = !c.enabled ? 'Выключены: никто не получает ответов от ИИ.'
-      : !v.has_key && !keyless(c.provider) ? 'Включены, но нет ключа API: бот молчит.'
+      : !v.has_key && !keyless(c.provider) ? 'Включены, но нет ключа API: бот молчит. Ключ добавляется ниже, в «Сервис ИИ».'
         : n ? `Включены в аккаунтах: ${n}.` : 'Включены, но ни один аккаунт не выбран.';
     const paused = v.accounts.filter((a) => a.on && a.paused).length;
-    $('#aiGoNote').textContent = $('#aiMainNote').textContent.replace(/[.:]$/, '') + (c.enabled && paused ? ` · на паузе: ${paused}` : '');
+    const plain = v.night;
+    $('#aiGoNote').textContent = [
+      plain && plain.enabled ? (plain.from === plain.to ? 'Обычные: круглосуточно' : `Обычные: с ${plain.from} до ${plain.to}`) : 'Обычные: выключены',
+      !c.enabled ? 'ИИ: выключен' : !v.has_key && !keyless(c.provider) ? 'ИИ: нет ключа' : `ИИ: аккаунтов ${n}`,
+    ].join(' · ') + (c.enabled && paused ? ` · на паузе: ${paused}` : '');
     $('#aiRules').textContent = `Всегда: отвечает только на новые входящие в личных чатах; если вы сами написали в чат — молчит там ${v.operator_pause_min} мин; ответ ИИ ждёт не дольше 45 с; при ошибке ИИ или предупреждении Max об ограничении ничего не отправляет и ставит аккаунт на паузу. Ключ хранится только на этом ${DEVICE}.`;
   }
 
@@ -475,6 +499,7 @@
 
   function paint() {
     if (!v || !snapA) return;
+    paintMode();
     paintForm();
     paintAccounts();
     paintChats();

@@ -449,7 +449,7 @@
     items.push(["settings", { icon: I.gear, label: "Настройки", on: true }]);
     $("tabs").innerHTML = items.map(function (it) {
       var x = it[1];
-      return '<button data-act="' + it[0] + '" class="' + (cur === it[0] || (it[0] === "settings" && /^(settings|tpl|night|sort|lock|groups)$/.test(cur)) || (it[0] === "features" && /^(features|inbox|bcast|ai|repeat)$/.test(cur)) ? "on" : "") + '"><span class="ti' + (x.on ? "" : " off") + '">' + x.icon +
+      return '<button data-act="' + it[0] + '" class="' + (cur === it[0] || (it[0] === "settings" && /^(settings|tpl|sort|lock|groups)$/.test(cur)) || (it[0] === "features" && /^(features|inbox|bcast|ai|repeat)$/.test(cur)) ? "on" : "") + '"><span class="ti' + (x.on ? "" : " off") + '">' + x.icon +
         (x.badge ? '<span class="badge' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : x.on && x.dot !== false && it[0] !== "settings" && it[0] !== "inbox" ? '<span class="dot' + (x.warn ? " warn" : "") + '"></span>' : "") +
         "</span>" + x.label + "</button>";
     }).join("");
@@ -685,7 +685,7 @@
         return '<div class="row" data-menu="' + a.id + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" +
           (live[a.id] && live[a.id].frame ? "загружен" : "спит") + (a.pinned ? " · не усыплять" : "") + '</small></div>' + GO + "</div>";
       }).join("") || '<p class="note">Аккаунтов пока нет.</p>') + "</div>" +
-        '<div class="sec">Чаты и ответы</div><div class="card">' + ["groups", "tpl", "sort", "night", "lock"].map(function (k) {
+        '<div class="sec">Чаты и ответы</div><div class="card">' + ["ai", "groups", "tpl", "sort", "lock"].map(function (k) {
           var x = EXT[k] && EXT[k].row && EXT[k].row();
           return x ? '<div class="row" data-open="' + k + '"><span class="ic">' + x.icon + "</span><div><b>" + x.title + "</b><small>" + x.sub + '</small></div>' + GO + "</div>" : "";
         }).join("") + "</div>" +

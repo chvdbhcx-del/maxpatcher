@@ -98,10 +98,12 @@ const ALL = {
   'calls-light': { s: 'settings-calls', scheme: 'light', calls: true }, 'calls-dark': { s: 'settings-calls', scheme: 'dark', calls: true },
   'calls-small': { s: 'settings-calls', scheme: 'light', w: 600, h: 440, calls: true },
   'calls-mictest': { s: 'settings-calls', scheme: 'light', calls: true, click: 'pane:#micTest', wait: 1200 },
-  // «Автоответ в нерабочее время»
-  'night-light': { s: 'settings-night', scheme: 'light', el: '#night', h: 1250 }, 'night-dark': { s: 'settings-night', scheme: 'dark', el: '#night', h: 1250 },
-  'night-now-light': { s: 'settings-nightnow', scheme: 'light', el: '#night', h: 1400 }, 'night-now-dark': { s: 'settings-nightnow', scheme: 'dark', el: '#night', h: 1400 }, 'night-off-light': { s: 'settings', scheme: 'light', el: '#night' },
-  'night-small': { s: 'settings-night', scheme: 'light', el: '#night', w: 600, h: 440 },
+  // «Автоответы» → «Обычные»: off, on by the clock, at night with its log, round the clock, both modes on
+  'night-off-light': { s: 'aipage-aioff', scheme: 'light', h: 1250, dpr: 2 }, 'night-light': { s: 'aipage-aioff-night', scheme: 'light', h: 1250, dpr: 2 },
+  'night-dark': { s: 'aipage-aioff-night', scheme: 'dark', h: 1250, dpr: 2 }, 'night-now-light': { s: 'aipage-aioff-nightnow', scheme: 'light', h: 1500, dpr: 2 },
+  'night-always-light': { s: 'aipage-aioff', scheme: 'light', h: 1250, click: 'pane:#nWhen [data-when=always]', click2: 'pane:#nOn + i', dpr: 2 },
+  'night-both-light': { s: 'aipage-night', scheme: 'light', dpr: 2 }, 'night-small': { s: 'aipage-aioff-night', scheme: 'light', w: 600, h: 440 },
+  'night-to-ai-light': { s: 'aipage-aioff', scheme: 'light', click: 'pane:#arMode [data-mode=ai]', dpr: 2 },
   'net-light': { s: 'settings-net', scheme: 'light', el: '#net' }, 'net-dark': { s: 'settings-net', scheme: 'dark', el: '#net' },
   'net-app-proxy-light': { s: 'settings-net', scheme: 'light', el: '#net', click: 'pane:.net-acc[data-lane=app] .net-change', then: 'pane:.net-acc[data-lane=app] .net-kind >> nth=1', type: ['pane:.net-acc[data-lane=app] .net-field', 'socks5://login:pass@45.10.22.7:1080'] },
   'net-acc-wg-dark': { s: 'settings-net', scheme: 'dark', el: '#net', click: 'pane:.net-acc[data-lane=a3] .net-change', then: 'pane:.net-acc[data-lane=a3] .net-kind >> nth=3' },
