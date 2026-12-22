@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/labels.js (HEAD, c607f15) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/labels.js (HEAD, b8386b7) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Метки, статусы и заметки in a Max page (web.max.ru), as in Hivo WA and Hivogram.
 // A strip under the open chat's header: the dialog's status (Новый / В работе / Ждёт клиента /
 // Готово), its labels and a private note. The chat list shows the status and labels next to each
@@ -171,9 +171,46 @@
     const n = e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : i < 0 ? (back ? list.length - 1 : 0) : (i + (back ? -1 : 1) + list.length) % list.length;
     list[n].focus();
   }, true);
+  // the strip of a narrow chat scrolls sideways: a mouse does it with its wheel or by pulling the row, a finger
+  // and a touchpad by themselves. The strip may be redrawn meanwhile, so the row is looked up each time.
+  const laneOf = () => document.querySelector('#hv-lb [data-lane]');
+  const laneEdge = (lane) => {
+    const l = lane.scrollLeft > 1; const r = lane.scrollLeft < lane.scrollWidth - lane.clientWidth - 1;
+    const m = l || r ? `linear-gradient(90deg,${l ? 'transparent,#000 24px' : '#000'},${r ? '#000 calc(100% - 24px),transparent' : '#000'})` : '';
+    lane.style.webkitMaskImage = m; lane.style.maskImage = m;
+  };
+  const pull = (e, act) => {
+    const x0 = e.clientX; let from = null;
+    const move = (m) => {
+      if (!(m.buttons & 1)) { end(); return; }
+      const lane = laneOf(); if (!lane) return;
+      if (from === null) { if (Math.abs(m.clientX - x0) < 5) return; from = lane.scrollLeft; }
+      m.preventDefault();
+      lane.scrollLeft = from - (m.clientX - x0);
+    };
+    const up = () => { const still = from === null; end(); if (still && act) act(); };
+    const end = () => { removeEventListener('mousemove', move, true); removeEventListener('mouseup', up, true); };
+    addEventListener('mousemove', move, true); addEventListener('mouseup', up, true);
+  };
+  const sideScroll = (lane) => {
+    lane.dataset.lane = '';
+    lane.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || lane.scrollWidth <= lane.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      lane.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? lane.clientWidth : 1);
+      e.preventDefault(); e.stopPropagation();
+    }, { passive: false });
+    lane.addEventListener('mousedown', (e) => { if (!e.button && lane.scrollWidth > lane.clientWidth) { e.preventDefault(); pull(e, null); } });
+    lane.addEventListener('scroll', () => laneEdge(lane), { passive: true });
+  };
   // a button of ours: the mouse acts on press (the message field keeps its focus), the keyboard on Enter or Space
   const press = (b, act, menu) => {
-    b.addEventListener('mousedown', (e) => { if (e.button) return; e.preventDefault(); e.stopPropagation(); act(); });
+    b.addEventListener('mousedown', (e) => {
+      if (e.button) return;
+      e.preventDefault(); e.stopPropagation();
+      // in a row that scrolls the press may be the start of a pull: there the button acts on release
+      const lane = b.closest('[data-lane]');
+      if (lane && lane.scrollWidth > lane.clientWidth) pull(e, act); else act();
+    });
     b.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault(); e.stopPropagation(); act();
@@ -194,7 +231,7 @@
   }, true);
   const item = (p, text, dot, on, click) => {
     const r = el('div', 'display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;cursor:pointer');
-    if (dot) r.append(el('span', `width:10px;height:10px;border-radius:50%;flex:none;background:${dot}`));
+    if (dot) r.append(el('span', `width:10px;height:10px;border-radius:50%;flex:none;background:${dot};transform:translateY(-.9px)`));
     r.append(el('span', 'flex:1', text));
     if (on) { const ok = el('span', 'display:flex;color:#007aff'); ok.append(icon('check', 18)); r.append(ok); }
     r.onmouseenter = () => { r.style.background = p.hov; }; r.onmouseleave = () => { r.style.background = ''; };
@@ -303,8 +340,11 @@
     if (bar && bar.dataset.sig === sig && bar.previousElementSibling === head) return;
     if (!bar) { bar = el('div'); bar.id = 'hv-lb'; }
     if (bar.previousElementSibling !== head) head.after(bar);
-    bar.dataset.sig = sig;
-    bar.setAttribute('style', `flex:none;display:flex;flex-direction:column;gap:6px;padding:6px 16px;background:${p.bar};border-bottom:1px solid ${p.line};font:13px/1.35 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif;color:${p.fg};position:relative;z-index:2`);
+    // a redraw of the same chat leaves the row where it was scrolled
+    const was = laneOf(); const left = was && bar.dataset.chat === c.key ? was.scrollLeft : 0;
+    bar.dataset.sig = sig; bar.dataset.chat = c.key;
+    // width 0, at least 100 %: as wide as the chat, never making the chat wider by its own chips
+    bar.setAttribute('style', `flex:none;width:0;min-width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:6px 16px;background:${p.bar};border-bottom:1px solid ${p.line};font:13px/1.35 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif;color:${p.fg};position:relative;z-index:2`);
     bar.textContent = '';
     const row = el('div', `display:flex;align-items:center;gap:6px;${slim ? 'overflow-x:auto;scrollbar-width:none' : 'flex-wrap:wrap'}`);
     const st = STATUSES.find((s) => s.id === r.status);
@@ -332,7 +372,9 @@
       press(ph, () => window.__hvPhotos.exportChat());
       row.append(ph);
     }
+    if (slim) { sideScroll(row); Array.from(row.children).forEach((x) => { x.style.flex = 'none'; }); }
     bar.append(row);
+    if (slim) { row.scrollLeft = left; laneEdge(row); }
     if (r.note) {
       const n = el('div', `display:flex;gap:8px;align-items:flex-start;padding:6px 10px;border-radius:8px;background:${p.note};color:${p.noteFg};cursor:pointer`);
       // whole lines only: three at most, one in a very narrow chat

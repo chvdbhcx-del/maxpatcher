@@ -50,6 +50,28 @@ check('the menu stays open and in place for the next one', await f.evaluate(() =
 // «Входящие» show the time from the row, not a made-up one
 const t = await f.evaluate(() => { const r = window.__hvInboxScan().find((x) => x.name === 'Поддержка'); return new Date(r.t * 1000).toDateString() === new Date(Date.now() - 864e5).toDateString(); });
 check('«вчера» in the list is yesterday in «Входящие»', t);
+// a very narrow chat: the strip is one row that a mouse scrolls with its wheel and by pulling; a pull opens nothing
+await page.keyboard.press('Escape');
+await page.setViewportSize({ width: 600, height: 560 });
+await f.waitForSelector('#hv-lb [data-lane]', { timeout: 8000 });
+const seen = [];
+for (let i = 0; i < 5; i++) { await page.waitForTimeout(800); seen.push(await f.evaluate(() => { const l = document.querySelector('#hv-lb'); return `${!!l.querySelector('[data-lane]')} ${l.offsetWidth} ${l.previousElementSibling.offsetWidth}`; })); }
+check('a narrow window: one steady row', new Set(seen).size === 1 && seen[0].startsWith('true'), seen);
+const lane = f.locator('#hv-lb [data-lane]');
+const laneLeft = () => lane.evaluate((e) => Math.round(e.scrollLeft));
+const popped = () => f.evaluate(() => !!document.querySelector('body > [role=menu], body > [role=dialog]'));
+const lb = await lane.boundingBox(); const ly = lb.y + lb.height / 2;
+await page.mouse.move(lb.x + 30, ly); await page.mouse.wheel(0, 60); await page.waitForTimeout(200);
+check('the wheel scrolls the strip', (await laneLeft()) === 60, await laneLeft());
+await page.mouse.move(lb.x + 70, ly); await page.mouse.down(); await page.mouse.move(lb.x + 30, ly, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(300);
+check('a pull scrolls the strip', Math.abs((await laneLeft()) - 100) <= 1, await laneLeft());
+check('a pull opens no menu', !(await popped()), true);
+await page.waitForTimeout(1700);
+check('a redraw leaves the strip where it was', Math.abs((await laneLeft()) - 100) <= 1, await laneLeft());
+await lane.evaluate((e) => { e.scrollLeft = 0; });
+await page.mouse.click(lb.x + 40, ly); await page.waitForTimeout(300);
+check('a click on the status still opens its menu', await popped(), false);
+await page.keyboard.press('Escape');
 check('no errors on the page', !errs.length, errs);
 
 await browser.close(); srv.close();

@@ -15,7 +15,7 @@ body.only-rp .page > :not(#rpmod) { display: none; }
 .rp-top { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
 .rp-top .nm { font-size: 0.9375rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-acc { flex: none; display: inline-flex; align-items: center; gap: 0.3125rem; font-size: 0.75rem; color: var(--color-text-secondary); }
-.rp-acc::before { content: ''; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--c); }
+.rp-acc::before { content: ''; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--c); transform: translateY(-0.2px); }
 .rp-msg { font-size: 0.8125rem; line-height: 1.4; color: var(--color-text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rp-msg b { font-weight: 500; color: var(--color-text); }
 .rp-when { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0.125rem; min-width: 6.5rem; padding-top: 0.125rem; font-variant-numeric: tabular-nums; }
