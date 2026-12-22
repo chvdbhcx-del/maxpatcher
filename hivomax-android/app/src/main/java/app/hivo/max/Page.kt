@@ -162,6 +162,7 @@ class Page(private val hub: Hub, val account: Account) {
             "media-ok" -> hub.mediaOk(account, o.optString("d"))
             "files-off" -> hub.toast("Файлы отключены в настройках Hivo Max")
             "dl-start", "dl-chunk", "dl-end", "dl-fail" -> hub.downloads.onPageMessage(o)
+            "ph-start", "ph-piece", "ph-end", "ph-finish" -> hub.downloads.onPhotoMessage(this, o)
         }
     }
 

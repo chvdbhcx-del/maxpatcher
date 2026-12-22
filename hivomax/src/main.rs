@@ -36,6 +36,7 @@ mod inbox;
 mod media;
 mod net;
 mod night;
+mod photos;
 mod pool;
 mod remind;
 mod repeat;
@@ -139,6 +140,8 @@ const TEMPLATES_SCRIPT: &str = include_str!("templates.js");
 /// Max page helpers (src/maxdom.js) that labels.js, templates.js, personal.js and repeat.js use.
 const MAXDOM_SCRIPT: &str = include_str!("maxdom.js");
 const LABELS_SCRIPT: &str = include_str!("labels.js");
+/// Фото обычными файлами: Max's «Скачать» and «Выгрузить фото» (src/photos.js, photos.rs).
+const PHOTOS_SCRIPT: &str = include_str!("photos.js");
 /// «Только личные сообщения» of one account.
 const PERSONAL_SCRIPT: &str = include_str!("personal.js");
 /// Most templates kept, and the longest text.
@@ -740,6 +743,9 @@ struct Live {
 #[derive(Default)]
 struct State {
     store: Mutex<Store>,
+    /// Pictures the pages are handing over (photos.rs).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    photos: Mutex<photos::Photos>,
     unread: Mutex<HashMap<String, u32>>,
     live: Mutex<HashMap<String, Live>>,
     update: Mutex<Option<update::Update>>,
@@ -1748,6 +1754,7 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
         .initialization_script(MOTION_SCRIPT)
         // «/» templates in the message field (src/templates.js); top frame only.
         .initialization_script(MAXDOM_SCRIPT)
+        .initialization_script(PHOTOS_SCRIPT)
         .initialization_script(templates_script(app))
         .initialization_script(labels_script(app, id))
         .initialization_script(PERSONAL_SCRIPT.replace(
@@ -1761,7 +1768,12 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
         .initialization_script_for_all_frames(if proxied { NO_WEBTRANSPORT } else { "" })
         .on_permission_request(|webview, kind| permission(&webview, kind))
         .on_download(|webview, event| match event {
-            DownloadEvent::Requested { destination, .. } => {
+            DownloadEvent::Requested { url, destination } => {
+                let name = destination.file_name().unwrap_or_default();
+                if photos::wants_normal(&url, &name.to_string_lossy()) {
+                    save_photo(&webview, &url);
+                    return false;
+                }
                 match download_target(webview.app_handle(), destination) {
                     Some(path) => {
                         *destination = path;
@@ -1906,7 +1918,10 @@ fn hook_media<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, id: &str) {
                     });
                 }
             },
-            move |source, text| media_error(&a2, &id2, &source, &text),
+            move |source, text| match text.strip_prefix("hivomax:photo:") {
+                Some(json) => photo_message(&a2, &id2, &source, json),
+                None => media_error(&a2, &id2, &source, &text),
+            },
         );
     });
 }
@@ -2649,17 +2664,70 @@ fn download_target<R: Runtime>(app: &AppHandle<R>, suggested: &std::path::Path) 
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "file".into());
+    // some Windows registries call image/jpeg «.jfif», which few programs open
     let ext = path
         .extension()
-        .map(|e| format!(".{}", e.to_string_lossy()))
+        .map(|e| match e.to_string_lossy() {
+            e if e.eq_ignore_ascii_case("jfif") => ".jpg".into(),
+            e => format!(".{e}"),
+        })
         .unwrap_or_default();
-    let mut candidate = dir.join(&name);
+    let mut candidate = dir.join(format!("{stem}{ext}"));
     let mut i = 1;
     while candidate.exists() && i < 1000 {
         candidate = dir.join(format!("{stem} ({i}){ext}"));
         i += 1;
     }
     Some(candidate)
+}
+
+/// «Сохранить изображение как…» of a webp photo: photos.js fetches it again and saves it as jpg.
+fn save_photo<R: Runtime>(webview: &Webview<R>, url: &Url) {
+    let webview = webview.clone();
+    let arg = serde_json::Value::from(url.as_str()).to_string();
+    // not inside WebView2's own download callback
+    std::thread::spawn(move || {
+        let _ = webview.eval(format!(
+            "window.__hvPhotos && window.__hvPhotos.save({arg})"
+        ));
+    });
+}
+
+/// A picture (or a piece of one) that photos.js hands over; written away from the UI thread.
+#[cfg(windows)]
+fn photo_message<R: Runtime>(app: &AppHandle<R>, id: &str, source: &str, json: &str) {
+    let from_max = Url::parse(source)
+        .ok()
+        .is_some_and(|u| MAX_ORIGINS.contains(&u.origin().ascii_serialization().as_str()));
+    if !from_max {
+        return;
+    }
+    let step = app.state::<State>().photos.lk().on_message(id, json);
+    match step {
+        photos::Step::Nothing => {}
+        photos::Step::Write(photo, file) => {
+            let app = app.clone();
+            let label = label_of(id);
+            std::thread::spawn(move || {
+                let ok = file
+                    .zip(downloads_dir(&app))
+                    .is_some_and(|(f, base)| photos::write(&base, &f).is_some());
+                if let Some(w) = app.get_webview(&label) {
+                    let _ = w.eval(format!(
+                        "window.__hvPhotos && window.__hvPhotos.done('{photo}', {ok})"
+                    ));
+                }
+            });
+        }
+        photos::Step::Open(dir) => {
+            if let Some(base) = downloads_dir(app) {
+                let dir = photos::folder(&base, &dir);
+                if dir.is_dir() {
+                    open_folder(&dir);
+                }
+            }
+        }
+    }
 }
 
 /// Re-creates every account webview, so a changed init script takes effect.

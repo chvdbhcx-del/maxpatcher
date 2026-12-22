@@ -33,6 +33,9 @@ class Downloads(private val hub: Hub) {
     fun start(page: Page, url: String, name: String, mime: String?) {
         val fileName = Rules.safeFileName(name)
         when {
+            // a photo about to be saved as webp or as an error page: photos.js saves it as jpg instead
+            PhotoFiles.wantsNormal(url, mime) ->
+                page.web?.evaluateJavascript("window.__hvPhotos && window.__hvPhotos.save(${JSONObject.quote(url)})", null)
             url.startsWith("blob:") -> readBlob(page, url, fileName)
             url.startsWith("https://") -> viaManager(page, url, fileName, mime)
             else -> hub.toast("Этот файл нельзя скачать")
@@ -134,18 +137,61 @@ class Downloads(private val hub: Hub) {
         p.file?.delete()
     }
 
-    private fun open(name: String, mime: String): Pending? = try {
+    // ---------- photos.js: jpg / png / gif in pieces, the same messages as on Windows (hivomax/src/photos.rs) ----------
+
+    private val photos = PhotoFiles()
+
+    fun onPhotoMessage(page: Page, o: JSONObject) {
+        val id = o.optString("id")
+        when (o.optString("t")) {
+            "ph-start" -> if (!photos.start(page.account.id, id, o.optString("name"), o.optString("dir"), o.optInt("size"))) answer(page, id, false)
+            "ph-piece" -> if (!photos.piece(page.account.id, id, o.optString("data"))) answer(page, id, false)
+            "ph-end" -> {
+                val f = photos.end(page.account.id, id) ?: return answer(page, id, false)
+                Thread {
+                    val ok = savePhoto(f)
+                    page.web?.post { answer(page, id, ok) }
+                }.start()
+            }
+            "ph-finish" -> {
+                val where = if (Build.VERSION.SDK_INT >= 29) "Загрузки/$FOLDER" else "папку приложения"
+                hub.toast("Фото сохранены в $where/${Rules.safeFileName(o.optString("dir"))}")
+            }
+        }
+    }
+
+    private fun answer(page: Page, id: String, ok: Boolean) {
+        if (PhotoFiles.goodId(id)) page.web?.evaluateJavascript("window.__hvPhotos && window.__hvPhotos.done('$id', $ok)", null)
+    }
+
+    private fun savePhoto(f: PhotoFiles.Done): Boolean {
+        val p = open(f.name, f.mime, f.dir) ?: return false
+        return try {
+            p.out.use { it.write(f.bytes) }
+            if (p.uri != null && Build.VERSION.SDK_INT >= 29) {
+                hub.app.contentResolver.update(p.uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            }
+            true
+        } catch (_: Exception) {
+            if (p.uri != null) runCatching { hub.app.contentResolver.delete(p.uri, null, null) }
+            p.file?.delete()
+            false
+        }
+    }
+
+    /** [sub]: a folder inside «Загрузки/Hivo Max» (a chat's photos), or empty. */
+    private fun open(name: String, mime: String, sub: String = ""): Pending? = try {
         if (Build.VERSION.SDK_INT >= 29) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, name)
                 put(MediaStore.Downloads.MIME_TYPE, mime)
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER")
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER" + if (sub.isEmpty()) "" else "/$sub")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val uri = hub.app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
             Pending(name, mime, uri, null, hub.app.contentResolver.openOutputStream(uri)!!)
         } else {
-            val dir = hub.app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)!!.also { it.mkdirs() }
+            val dir = hub.app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)!!.let { if (sub.isEmpty()) it else File(it, sub) }.also { it.mkdirs() }
             var f = File(dir, name)
             var i = 1
             while (f.exists()) {
