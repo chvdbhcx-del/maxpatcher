@@ -36,6 +36,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::ai::{self, ChatMsg, Provider};
+use crate::aihelp;
 use crate::night;
 use crate::{label_of, now_secs, Lk, State, PANEL_LABEL};
 
@@ -208,6 +209,8 @@ pub struct Engine {
     book: Mutex<Book>,
     results: Mutex<HashMap<String, String>>,
     workers: Mutex<HashSet<String>>,
+    /// Accounts whose page waits for an answer of the AI (on_help).
+    helping: Mutex<HashSet<String>>,
     /// Account → what its worker does now.
     status: Mutex<HashMap<String, String>>,
     /// Account → when its page was woken for the auto-reply.
@@ -470,6 +473,52 @@ pub fn on_title<R: Runtime>(app: &AppHandle<R>, title: &str) -> bool {
             .insert(nonce.to_string(), json.to_string());
     }
     true
+}
+
+/// «ИИ» in a chat (labels.js): the page asks, the answer returns into the page. One at a time per account.
+pub fn on_help<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) -> bool {
+    let Some(rest) = title.strip_prefix(aihelp::TITLE_TAG) else {
+        return false;
+    };
+    let Some((nonce, job)) = aihelp::parse_report(rest) else {
+        return true;
+    };
+    let (app, id, nonce) = (app.clone(), id.to_string(), nonce.to_string());
+    std::thread::spawn(move || {
+        let r = if engine(&app).helping.lk().insert(id.clone()) {
+            let r = job.and_then(|job| help(&app, &id, &job));
+            engine(&app).helping.lk().remove(&id);
+            r
+        } else {
+            Err("ИИ ещё отвечает на прошлый вопрос. Подождите немного".into())
+        };
+        let (ok, text) = match r {
+            Ok(text) => (true, text),
+            Err(e) => (false, e),
+        };
+        if let Some(w) = app.get_webview(&label_of(&id)) {
+            let _ = w.eval(format!(
+                "window.__hvAiDone && window.__hvAiDone('{nonce}', {ok}, {})",
+                Value::String(text)
+            ));
+        }
+    });
+    true
+}
+
+fn help<R: Runtime>(app: &AppHandle<R>, id: &str, job: &aihelp::Job) -> Result<String, String> {
+    let (cfg, key) = {
+        let book = engine(app).book.lk();
+        (book.config.clone(), book.key.clone().unwrap_or_default())
+    };
+    let t = ai::Target {
+        provider: cfg.provider,
+        base_url: &cfg.base_url,
+        model: &cfg.model,
+        key: &key,
+    };
+    let port = socks_for(app, Some(id))?;
+    aihelp::run(&t, &cfg.persona, &cfg.knowledge, job, port).map_err(ai::explain)
 }
 
 /// The account should stay loaded for the bot.

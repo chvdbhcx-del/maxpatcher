@@ -213,6 +213,80 @@
     return parseLoose(a.text);
   }
 
+  // ---------- «ИИ» в чате (shared/labels.js, как hivomax/src/aihelp.rs): черновик, кратко, перевод, голосовое ----------
+  // Ответ возвращается на страницу чата, в чат ничего не отправляется.
+  var HELP = {
+    draft: "Ты помогаешь пользователю (его строки подписаны «Я») ответить в чате Max. Напиши одно сообщение, которое он мог бы отправить следующим: на языке и в тоне переписки, коротко, без markdown. Не выдумывай факты, цены и обещания. Верни только текст сообщения: без кавычек, пояснений и имени.",
+    summary: "Кратко перескажи пользователю (его строки подписаны «Я») этот чат Max на русском: о чём он, о чём договорились или что спросили, что осталось открытым. Не больше пяти коротких предложений или пунктов, простым текстом, без markdown.",
+    translate: "Переведи сообщения этого чата Max на русский. Сохрани порядок и имена: каждое сообщение с новой строки в виде «Имя: перевод». Сообщения, которые уже на русском, оставь как есть. Верни только перевод, без пояснений и markdown.",
+    voice: "Запиши словами, что сказано в этом голосовом сообщении, на языке говорящего, со знаками препинания. Верни только текст, без пояснений. Если речи нет, ответь: «Речи не слышно».",
+  };
+  function helpPrompt(kind, c) {
+    var s = HELP[kind];
+    if (kind === "draft") [["persona", c.persona], ["knowledge", c.knowledge]].forEach(function (x) {
+      var t = String(x[1] || "").trim();
+      if (t) s += "\n\n<" + x[0] + ">\n" + t + "\n</" + x[0] + ">";
+    });
+    return s;
+  }
+  function transcript(msgs) {
+    return (msgs || []).slice(-30).map(function (m) {
+      var t = String(m.text || "").trim().slice(0, 1200);
+      return t && (m.out ? "Я" : String(m.who || "").trim() || "Собеседник") + ": " + t;
+    }).filter(Boolean).join("\n");
+  }
+  function voiceRequest(c, key, job) {
+    if (c.provider !== "gemini") throw new Error("Голосовые расшифровывает только Gemini: выберите его в «Автоответах» и добавьте ключ");
+    if (!job.audio || job.audio.length > 14e6) throw new Error("Голосовое пустое или слишком длинное");
+    var model = String(c.model || "").trim().replace(/^models\//, "");
+    if (!/^[\w.-]+$/.test(model)) throw new Error("Не указана модель ИИ");
+    return {
+      url: "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
+      headers: { "x-goog-api-key": String(key).trim() },
+      body: {
+        systemInstruction: { parts: [{ text: HELP.voice }] },
+        contents: [{ role: "user", parts: [{ inlineData: { mimeType: /^audio\//.test(job.mime) ? job.mime : "audio/ogg", data: job.audio } }] }],
+        generationConfig: { temperature: 0.1 },
+      },
+    };
+  }
+  function voiceText(v) {
+    var c = (v.candidates || [])[0] || {};
+    if (c.finishReason === "MAX_TOKENS") throw new Error("ответ ИИ обрезан по длине");
+    var t = ((c.content && c.content.parts) || []).filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ""; }).join("").trim();
+    if (!t) throw new Error("ИИ вернул пустой ответ");
+    return t;
+  }
+  async function helpRun(c, key, job) {
+    if (!job || !HELP[job.kind]) throw new Error("Не удалось прочитать сообщения чата");
+    if (!hasKey()) throw new Error("Сначала добавьте ключ ИИ: раздел «Автоответы»");
+    var reqs;
+    if (job.kind === "voice") reqs = [voiceRequest(c, key, job)];
+    else {
+      var chat = transcript(job.messages);
+      if (!chat) throw new Error("В этом чате не нашлось сообщений с текстом");
+      reqs = prepare(c, key, helpPrompt(job.kind, c), [{ role: "user", content: chat }]);
+      delete reqs[0].body.response_format; // это JSON автоответов, здесь нужен простой текст
+    }
+    var r = await relay(reqs[0]);
+    if (r.status === 400 && reqs[1]) r = await relay(reqs[1]);
+    if (r.status < 200 || r.status >= 300) throw new Error(errorText(r.status, r.body, key));
+    var v;
+    try { v = JSON.parse(r.body); } catch (e) { throw new Error("неожиданный ответ сервиса ИИ"); }
+    if (job.kind === "voice") return voiceText(v);
+    var a = parseAnswer(c.provider, v);
+    if (a.refusal) throw new Error("ИИ отказался отвечать по этому чату");
+    return a.text;
+  }
+  var helping = {};
+  async function help(id, job) {
+    if (helping[id]) throw new Error("ИИ ещё отвечает на прошлый вопрос. Подождите немного");
+    helping[id] = true;
+    try { return await helpRun(A.cfg, A.key, job); }
+    catch (e) { throw new Error(explain(String((e && e.message) || e))); }
+    finally { delete helping[id]; }
+  }
+
   // ---------- список моделей ----------
   var NOT_CHAT = ["embed", "tts", "image", "audio", "whisper", "transcri", "speech", "moderation", "guard", "realtime", "live", "native-audio", "veo", "imagen", "lyria", "aqa", "robotics", "computer-use", "omni", "-exp-", "learnlm", "dall-e", "sora", "ocr", "rerank", "babbage", "davinci", "nano-banana", "playai", "flux", "stable-diffusion"];
   function isChat(p, id) {
@@ -699,6 +773,8 @@
     row: function () { return { icon: IC.tpl, title: "Шаблоны", sub: tpl.length ? tpl.length + " · через «/» в сообщении" : "через «/» в сообщении" }; },
   };
   // Сортировки чатов в Hivo Max нет: Max держит в странице только видимые чаты (как в Windows-версии).
+
+  H.ext.help = help;
 
   // для проверок (tools/shoot.cjs)
   window.__hvAi = { detect: detect, parseLoose: parseLoose, toMessages: toMessages, prepare: prepare, nightKey: nightKey, state: function () { return A; }, tick: tick };

@@ -17,6 +17,13 @@
   lock(window, '__hvGuard', true);
   lock(window, '__hvMedia', (m) => { if (m && typeof m === 'object') MEDIA = m; });
   const post = (m) => { try { if (window.hivoMax) window.hivoMax.postMessage(JSON.stringify(m)); } catch (_) {} };
+  // A report of labels.js that does not fit into the page title (the browser tells only its first 4096 characters):
+  // it goes to the app as a message, as on Windows (guard.rs). False = put it into the title. The modules' own
+  // scripts always use the title: the app reads it whole, straight from the page (AiEngine.eval and the others).
+  lock(window, '__hvSay', (text) => {
+    if (!window.hivoMax || !/^\u2063HV[MQ]:/.test(text) || String(text).length < 3500) return false;
+    try { window.hivoMax.postMessage(JSON.stringify({ t: 'say', text: String(text) })); return true; } catch (_) { return false; }
+  });
 
   // Max asks navigator.permissions before a call or a voice message and shows «Разрешите доступ к
   // микрофону в настройках браузера» unless the answer is «granted». Android WebView does not answer

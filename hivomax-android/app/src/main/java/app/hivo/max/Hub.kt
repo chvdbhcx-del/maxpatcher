@@ -855,9 +855,19 @@ class Hub(val app: HivoApp) {
 
     // ---- unread and notifications ------------------------------------------------------------------------
 
+    /** What labels.js says through the page's title or, when it is long, as a message. True = it was a report. */
+    fun onReport(p: Page, text: String): Boolean {
+        when {
+            text.startsWith("\u2063HVM:") -> onMetaTitle(p, text.substring(5))
+            text.startsWith(AiHelp.TITLE_TAG) -> ai.help(p.account.id, text.substring(AiHelp.TITLE_TAG.length))
+            else -> return false
+        }
+        return true
+    }
+
     fun onTitle(p: Page, title: String?) {
         if (title.isNullOrBlank() || title.startsWith("about:") || title.startsWith("http")) return
-        if (title.startsWith("\u2063HVM:")) return onMetaTitle(p, title.substring(5))
+        if (onReport(p, title)) return
         // a report of a module's page script (or Ctrl+K of the desktop), not Max's title
         if (title.startsWith(AiEngine.TITLE_MARK)) return
         val a = p.account

@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/labels.js (HEAD, 8b57856) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/labels.js (HEAD, cedc332) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Метки, статусы и заметки in a Max page (web.max.ru), as in Hivo WA and Hivogram.
 // A strip under the open chat's header: the dialog's status (Новый / В работе / Ждёт клиента /
 // Готово, or the user's own), its labels and a private note. The chat list shows the status and labels next to each
@@ -405,6 +405,84 @@
     b.onmouseenter = () => { b.style.background = p.hov; }; b.onmouseleave = () => { b.style.background = ''; };
     return b;
   };
+  // what the screen shows of the open chat (maxdom.js); in a group the sender's name stands in the text itself
+  const aiMsgs = () => D.messages().slice(-30).map((m) => ({ out: m.out, who: '', text: ((m.media ? '[' + m.media + '] ' : '') + m.text).trim().slice(0, 1200) })).filter((m) => m.text);
+  // false = the field has the user's own text (only with `ifEmpty`) or is not there
+  const aiPut = (text, ifEmpty) => {
+    const f = D.composer();
+    if (!f || (ifEmpty && norm(f.innerText || f.value))) return false;
+    D.put(f, text);
+    return true;
+  };
+  // ---- «ИИ»: a draft of an answer, the chat in short, a translation (Max turns voice messages into text itself). The page only reads
+  // the messages; the request goes from Hivo Max with the key and the model of «Автоответы» (aihelp.rs),
+  // and nothing is sent to the chat: a draft waits in the message field.
+  const aiWait = new Map();
+  window.__hvAiDone = (nonce, ok, text) => { const f = aiWait.get(nonce); if (f) { aiWait.delete(nonce); f(!!ok, String(text || '')); } };
+  const aiAsk = (job) => new Promise((yes, no) => {
+    let host = null; try { host = window.parent !== window && window.parent.__hvHost; } catch (e) { host = null; }
+    if (host && host.ai) { host.ai(window.__hvAccount, job).then(yes, no); return; } // iPhone: the shell around the page
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const stop = setTimeout(() => window.__hvAiDone(nonce, false, 'ИИ не ответил. Попробуйте ещё раз.'), 100000);
+    aiWait.set(nonce, (ok, text) => { clearTimeout(stop); if (ok) yes(text); else no(new Error(text)); });
+    const text = '\u2063HVQ:' + nonce + ':' + JSON.stringify(job);
+    if (window.__hvSay && window.__hvSay(text)) return; // too long for a title (guard.rs)
+    const say = (n) => {
+      const t = document.title;
+      if (t.startsWith('\u2063') && n) { setTimeout(() => say(n - 1), 60); return; } // another module reports now
+      document.title = text;
+      setTimeout(() => { if (document.title === text) document.title = t; }, 30);
+    };
+    say(20);
+  });
+  const AI_LABEL = 'Помощь ИИ';
+  const aiButton = (p, text, main) => el('button', `border:0;border-radius:8px;padding:7px 14px;font:inherit;font-weight:500;cursor:pointer;${main ? 'background:#0068d9;color:#fff' : `background:${p.hov};color:${p.fg}`}`, text);
+  // the answer, or what went wrong, in the same box
+  const aiShow = (a, title, text, put) => popup(a, (box, p) => {
+    box.style.width = '340px';
+    box.append(el('div', `padding:4px 6px 6px;font-size:12px;color:${p.mut}`, title));
+    const t = el('div', 'padding:2px 6px 8px;max-height:46vh;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;cursor:text', text);
+    t.setAttribute('role', 'status'); t.tabIndex = -1;
+    const row = el('div', 'display:flex;justify-content:flex-end;gap:6px;padding:2px 2px 2px');
+    if (put) { const b = aiButton(p, 'Вставить', true); press(b, () => { closePop(); aiPut(text); }); row.append(b); }
+    const copy = aiButton(p, 'Скопировать', !put);
+    press(copy, () => {
+      const done = () => { copy.textContent = 'Скопировано'; };
+      const old = () => { const r = document.createRange(); r.selectNodeContents(t); const s = getSelection(); s.removeAllRanges(); s.addRange(r); if (document.execCommand('copy')) done(); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, old); else old();
+    });
+    row.append(copy); box.append(t, row);
+  }, AI_LABEL);
+  const aiFail = (a, text) => popup(a, (box, p) => {
+    box.style.width = '320px';
+    const t = el('div', 'padding:8px 8px 10px;overflow-wrap:anywhere', text); t.setAttribute('role', 'alert');
+    const row = el('div', 'display:flex;justify-content:flex-end;padding:0 2px 2px');
+    const ok = aiButton(p, 'Понятно', true); press(ok, closePop);
+    row.append(ok); box.append(t, row);
+  }, AI_LABEL);
+  // closing the box while the AI thinks drops its answer
+  const aiRun = (a, c, title, wait, job, use) => {
+    popup(a, (box, p) => {
+      box.style.width = '320px';
+      const t = el('div', `padding:10px 10px;color:${p.mut}`, wait); t.setAttribute('role', 'status');
+      box.append(t);
+    }, AI_LABEL);
+    const box = pop;
+    const here = () => pop === box && box.isConnected;
+    const same = () => { const n = current(); return !!n && n.key === c.key; };
+    Promise.resolve().then(job).then(aiAsk).then((text) => { if (here()) use(text, same()); }, (e) => { if (here()) aiFail(a, String((e && e.message) || e)); });
+  };
+  const aiChat = () => { const messages = aiMsgs(); if (!messages.length) throw new Error('В этом чате не нашлось сообщений с текстом.'); return messages; };
+  const aiMenu = (a, c) => popup(a, (box, p) => {
+    box.style.width = '';
+    box.append(item(p, 'Черновик ответа', '', null, () => aiRun(a, c, '', 'Пишу черновик…', () => ({ kind: 'draft', messages: aiChat() }), (text, same) => {
+      // never over what the user has typed, never into another chat
+      if (same && aiPut(text, true)) closePop(); else aiShow(a, same ? 'Черновик ответа' : 'Черновик для чата «' + c.name + '»', text, same);
+    })));
+    box.append(item(p, 'Кратко о чате', '', null, () => aiRun(a, c, '', 'Читаю последние сообщения…', () => ({ kind: 'summary', messages: aiChat() }), (text) => aiShow(a, 'Кратко о чате «' + c.name + '»', text))));
+    box.append(item(p, 'Перевести на русский', '', null, () => aiRun(a, c, '', 'Перевожу последние сообщения…', () => ({ kind: 'translate', messages: aiChat().slice(-12) }), (text) => aiShow(a, 'Перевод последних сообщений', text))));
+    box.append(el('div', `padding:6px 10px 4px;font-size:12px;color:${p.mut}`, 'Модель и ключ из «Автоответов». Сообщения уйдут в выбранный сервис ИИ.'));
+  }, AI_LABEL);
   const drawStrip = () => {
     const head = D && D.header().el;
     let bar = document.getElementById('hv-lb');
@@ -445,6 +523,9 @@
       row.append(rc);
     } else { const rb = btn(p, '+ Напомнить'); press(rb, () => remindEdit(rb, c), true); row.append(rb); }
     if (!r.note) { const nb = btn(p, '+ Заметка'); press(nb, () => noteEdit(nb, c), true); row.append(nb); }
+    const ab = btn(p, 'ИИ'); ab.title = 'Черновик ответа, кратко о чате, перевод'; ab.append(icon('down', 14));
+    press(ab, () => aiMenu(ab, c), true);
+    row.append(ab);
     // photos.js: every photo of this chat as a file (not on iPhone, where it is not loaded)
     if (window.__hvPhotos) {
       const ph = btn(p, 'Выгрузить фото'); ph.title = 'Сохранить все фото чата файлами в Загрузки/Hivo Max';
