@@ -25,6 +25,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.window.OnBackInvokedDispatcher
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.toColorInt
 
@@ -46,10 +47,10 @@ class LockScreen(
     private var waitUntil = 0L
 
     private val dialog = object : Dialog(activity, R.style.Theme_HivoMax_Lock) {
+        // up to Android 12; later ones call the callback set in init
+        @android.annotation.SuppressLint("GestureBackNavigation")
         @Deprecated("Deprecated in Java")
-        override fun onBackPressed() {
-            activity.moveTaskToBack(true) // the lock has nothing behind it to go back to
-        }
+        override fun onBackPressed() = goBack()
     }
     private val input = EditText(activity)
     private val note = text("", 14f, fg2)
@@ -149,12 +150,20 @@ class LockScreen(
             }
         }
         dialog.setContentView(scroll)
-        dialog.setCanceledOnTouchOutside(false)
+        dialog.setCancelable(false)
+        if (Build.VERSION.SDK_INT >= 33) {
+            dialog.onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY) { goBack() }
+        }
         dialog.window?.apply {
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             @Suppress("DEPRECATION")
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         }
+    }
+
+    /** The lock has nothing behind it to go back to: the app goes out of sight. */
+    private fun goBack() {
+        activity.moveTaskToBack(true)
     }
 
     val isShowing get() = dialog.isShowing
