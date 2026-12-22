@@ -59,8 +59,8 @@
   /** Выполняет шаг name (window.__hvSteps) раз в STEP_MS, пока он не ответит в заголовке страницы. */
   function runStep(name, job, timeoutMs) {
     var tag = TAGS[name];
-    var nonce = "i" + Date.now().toString(36) + (++seq);
-    job = Object.assign({ nonce: nonce }, job);
+    var nonce = job.nonce || "i" + Date.now().toString(36) + (++seq);
+    job = Object.assign({}, job, { nonce: nonce });
     var started = Date.now();
     return new Promise(function (resolve) {
       function tick() {
@@ -167,7 +167,7 @@
     });
   }
   function reason(r) {
-    var why = { draft_present: "в поле чата черновик", no_composer: "нет поля ввода", insert_failed: "текст не вставился", send_failed: "Max не отправил", no_button: "нет кнопки отправки", logged_out: "аккаунт вышел из Max", interrupted: "чат закрыли во время отправки", timeout: "Max не ответил вовремя", unclear: "не видно, ушло ли сообщение, проверьте чат", no_chat: "чата нет в списке", not_opened: "чат не открылся", old: "переписка началась до включения автоповтора", no_search: "нет поиска по номеру", recipient_blocked: "собеседник ограничил сообщения" };
+    var why = { draft_present: "в поле чата черновик", no_composer: "нет поля ввода", insert_failed: "текст не вставился", send_failed: "Max не отправил", no_button: "нет кнопки отправки", logged_out: "аккаунт вышел из Max", interrupted: "чат закрыли во время отправки", timeout: "Max не ответил вовремя", unclear: "не видно, ушло ли сообщение, проверьте чат", no_chat: "чата нет в списке", not_opened: "чат не открылся", old: "переписка началась до включения автоповтора", no_search: "нет поиска по номеру", recipient_blocked: "собеседник ограничил сообщения", attach_missing: "файлы не дошли до страницы", attach_failed: "Max не принял файлы" + (r.text ? ": " + r.text : ""), upload_timeout: "файлы не загрузились вовремя" };
     return why[r.r] || r.note || r.r;
   }
   function botSend(chatId, text) {
@@ -208,17 +208,35 @@
     return { text: out, marks: marks };
   }
   /** Рассылка по номеру: поиск Max «Найти по номеру», как в Windows-версии. */
-  function botSendTo(phone, text) {
+  function base64(buf) {
+    return new Promise(function (yes, no) {
+      var r = new FileReader();
+      r.onload = function () { yes(String(r.result).split(",")[1] || ""); };
+      r.onerror = function () { no(r.error); };
+      r.readAsDataURL(new Blob([buf]));
+    });
+  }
+  function botSendTo(phone, text, files) {
     return exclusive(async function () {
       var digits = String(phone).replace(/\D/g, "");
       if (digits.length < 8) return { r: "not_found", note: "неверный номер" };
       if (!handsOff()) return { r: "busy", note: "аккаунт сейчас на экране" };
       var m = marksOf(text);
-      var b = await runStep("broadcast", { phone: "+" + digits, text: m.text, marks: m.marks, files: [], uploadMs: 60000 }, 90000);
+      files = files || [];
+      // файлы шаг берёт из __hvbParts, как в Windows-версии (broadcast.js)
+      var nonce = "i" + Date.now().toString(36) + "f" + (++seq), parts = {};
+      for (var i = 0; i < files.length; i++) parts[i + ":0"] = await base64(files[i].data);
+      window.__hvbParts = {};
+      window.__hvbParts[nonce] = parts;
+      var b;
+      try {
+        b = await runStep("broadcast", { nonce: nonce, phone: "+" + digits, text: m.text, marks: m.marks, uploadMs: files.length ? 240000 : 60000,
+          files: files.map(function (f) { return { name: f.name, type: f.mime, parts: 1 }; }) }, files.length ? 300000 : 90000);
+      } finally { delete window.__hvbParts; }
       await toList();
       if (b.r === "ok") return { r: "sent" };
       if (b.r === "not_found") return { r: "not_found", note: "номера нет в Max" };
-      if (b.r === "recipient_blocked" || b.r === "logged_out" || b.r === "no_search") return { r: "failed", note: reason(b) };
+      if (b.r === "recipient_blocked" || b.r === "logged_out" || b.r === "no_search" || b.r === "attach_failed" || b.r === "attach_missing") return { r: "failed", note: reason(b) };
       return { r: "unknown", note: reason(b) };
     });
   }
