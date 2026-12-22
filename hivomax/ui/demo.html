@@ -10,6 +10,7 @@
   body { margin:0; height:100vh; display:flex; font:14px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:var(--bg); color:var(--fg); }
   aside { width:330px; flex:none; background:var(--side); border-right:1px solid var(--line); display:flex; flex-direction:column; }
   .search { margin:12px; padding:9px 14px; border-radius:20px; background:var(--sel); color:var(--mut); }
+  #list { flex:1; min-height:0; overflow-y:auto; scrollbar-width:none; }
   .chat { display:flex; gap:12px; padding:9px 12px; margin:0 6px; border-radius:12px; cursor:default; }
   .chat.on { background:var(--sel); }
   .av { flex:none; width:46px; height:46px; border-radius:50%; display:grid; place-items:center; color:#fff; font-weight:600; }
@@ -71,6 +72,10 @@
 <script src="motion.js"></script>
 <script src="demo.js"></script>
 <script src="/src/maxdom.js"></script>
+<script>
+  // every demo chat has this page's one address, Max gives each chat its own: here chats are known by name
+  { const D = window.__hvDom; const own = D.openKey; D.openKey = () => { const o = own(); return o && { ...o, key: 'n:' + o.name }; }; }
+</script>
 <script src="/src/templates.js"></script>
 <script>
   // demo: a few chats already marked (src/labels.js keeps this in the account page's storage)

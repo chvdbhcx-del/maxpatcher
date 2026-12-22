@@ -62,7 +62,7 @@
   // ---- the chat list (left column) ----
   const rowOk = (el) => {
     const r = el.getBoundingClientRect();
-    return r.left < W() * 0.5 && r.width > 140 && r.height >= 36 && r.height <= 120 && !el.closest('dialog, [role=menu], [role=dialog]');
+    return r.left < W() * 0.5 && r.width > 140 && r.height >= 36 && r.height <= 120 && !el.closest('dialog, [role=menu], [role=dialog], #hv-lb, #hv-tpl, #hv-lb-list, #hv-lb-own, #hv-tabs');
   };
   const ROWS = 'a[href], [role=listitem], [role=row], [role=option], [role=link], [role=button], button, [class*=chatListItem], [class*=ChatListItem], [class*=cell]';
   // the biggest ancestor that is still row-sized (the list itself is taller)
