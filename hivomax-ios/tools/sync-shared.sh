@@ -16,7 +16,7 @@ for f in maxdom templates labels personal; do
     git show "$REF:hivomax/src/$f.js" \
       | sed 's/if (window\.top !== window || /if (/' \
       | sed 's/__PERSONAL__/(function () { try { return !!window.parent.__hvHost.personal(window.__hvAccount); } catch (e) { return false; } })()/' \
-      | sed 's/__META__/null/' \
+      | sed 's/__META__/(function () { try { return window.parent.__hvHost.meta(); } catch (e) { return null; } })()/' \
       | sed 's/__TPL__/(function () { try { return window.parent.__hvHost.templates(); } catch (e) { return []; } })()/'
   } > "$OUT/$f.js"
   node --check "$OUT/$f.js"

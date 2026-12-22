@@ -72,6 +72,30 @@ await lane.evaluate((e) => { e.scrollLeft = 0; });
 await page.mouse.click(lb.x + 40, ly); await page.waitForTimeout(300);
 check('a click on the status still opens its menu', await popped(), false);
 await page.keyboard.press('Escape');
+
+// «Изменить статусы»: rename, add, delete, save; the chats and «Входящие» follow; an older list changes nothing
+await page.setViewportSize({ width: 1280, height: 820 }); await page.waitForTimeout(600);
+const openEditor = async () => {
+  await f.locator('#hv-lb [role=button], #hv-lb button').first().focus(); await page.keyboard.press('Enter');
+  await f.locator('body > [role=menu] >> text=Изменить статусы…').click();
+  await f.waitForSelector('body > [role=dialog][aria-label=Статусы]');
+};
+const names = () => f.evaluate(() => (window.__hvMeta().statuses || []).map((x) => x.name));
+await openEditor();
+await f.locator('[aria-label=Статусы] input').nth(0).fill('Лид');
+await f.locator('[aria-label=Статусы] button', { hasText: '+ Статус' }).click(); await page.waitForTimeout(200);
+await page.keyboard.type('Думает');
+await f.locator('[aria-label=Статусы] button[title=Удалить]').nth(1).click();
+if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+await f.locator('[aria-label=Статусы] button', { hasText: 'Сохранить' }).click(); await page.waitForTimeout(500);
+check('statuses: renamed, deleted, a new one before «Готово»', (await names()).join() === 'Лид,Ждёт клиента,Думает,Готово', await names());
+const lead = await f.evaluate(() => window.__hvInboxScan().find((r) => r.status === 'wait'));
+check('statuses: «Входящие» get the name, colour and place', !!lead && lead.sn === 'Ждёт клиента' && lead.sc === '#8e24aa' && lead.si === 1, lead);
+check('statuses: a chat with a deleted one has none', await f.evaluate(() => window.__hvInboxScan().every((r) => r.status !== 'work')));
+await f.evaluate(() => { window.__hvStatusesSet([{ id: 'new', name: 'Старое', color: '#1e88e5' }], 1); });
+check('statuses: an older list from another account is ignored', (await names())[0] === 'Лид', await names());
+await f.evaluate(() => { window.__hvStatusesSet([{ id: 'new', name: 'Свежее', color: '#1e88e5' }, { id: '<b>', name: 'x', color: 'red' }], Date.now() + 1000); });
+check('statuses: a newer one is taken, cleaned', (await names()).join() === 'Свежее', await names());
 check('no errors on the page', !errs.length, errs);
 
 await browser.close(); srv.close();

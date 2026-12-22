@@ -436,17 +436,15 @@
     }
   });
   // «Из своих чатов»: people of the personal chats with a label or a status (Метки, статусы и заметки)
-  const STATUS_NAMES = { new: 'Новый', work: 'В работе', wait: 'Ждёт клиента', done: 'Готово' };
   async function fillChats() {
     let list = [];
     try { list = await invoke('bc_chat_filters'); } catch (e) { return; }
     const sel = q('#bcChats');
     sel.textContent = '';
     const head = document.createElement('option'); head.value = ''; head.textContent = list.length ? 'Из своих чатов…' : 'Из своих чатов: нет чатов с метками'; sel.append(head);
-    for (const [f, n] of list || []) {
-      const i = f.indexOf(':'); const k = f.slice(0, i); const v = f.slice(i + 1);
+    for (const [f, n, name] of list || []) {
       const o = document.createElement('option'); o.value = f;
-      o.textContent = (k === 'status' ? 'Статус «' + (STATUS_NAMES[v] || v) + '»' : 'Метка «' + v + '»') + ` (${n})`;
+      o.textContent = (f.startsWith('status:') ? 'Статус' : 'Метка') + ' «' + name + '»' + ` (${n})`;
       sel.append(o);
     }
   }
@@ -480,7 +478,7 @@
     if (!picked.length) { toast('Никто не отмечен', { error: true }); return null; }
     return picked.join('\n');
   }
-  if (q('#bcChats')) { // only on Windows: Android has no labels of its own chats to pick from
+  if (q('#bcChats')) {
     q('#bcChats').addEventListener('focus', fillChats);
     q('#bcChats').addEventListener('change', async () => {
       const f = q('#bcChats').value;

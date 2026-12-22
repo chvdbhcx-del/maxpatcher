@@ -118,7 +118,7 @@
     }
     return rs[0].parentElement;
   };
-  const searchField = () => all('input[type=search], input[type=text], input:not([type])').find((f) => f.getBoundingClientRect().left < W() * 0.5 && f.getBoundingClientRect().top < 160) || null;
+  const searchField = () => all('input[type=search], input[type=text], input:not([type])').find((f) => !f.closest('[data-label]') && f.getBoundingClientRect().left < W() * 0.5 && f.getBoundingClientRect().top < 160) || null;
 
   // ---- the open chat (right side)
   const right = (el) => el.getBoundingClientRect().right > W() * 0.4;

@@ -51,6 +51,13 @@ pub struct Row {
     pub t: u64,
     #[serde(default)]
     pub status: String,
+    /// the status's name, colour and place in the order
+    #[serde(default)]
+    pub sn: String,
+    #[serde(default)]
+    pub sc: String,
+    #[serde(default)]
+    pub si: u8,
     #[serde(default)]
     pub labels: Vec<Label>,
     #[serde(default)]
@@ -84,7 +91,17 @@ fn engine<R: Runtime>(app: &AppHandle<R>) -> &Engine {
 
 // ---------- pure rules (tested below) ----------
 
-const STATUSES: &[&str] = &["", "new", "work", "wait", "done"];
+/// The user names the statuses, so an id is any short word that comes with a name; a page from before
+/// that sends only these four ids (labels.js).
+const FIRST_STATUSES: &[&str] = &["new", "work", "wait", "done"];
+fn status_ok(id: &str, name: &str) -> bool {
+    FIRST_STATUSES.contains(&id)
+        || (!name.is_empty()
+            && id.len() <= 16
+            && id
+                .chars()
+                .all(|x| x.is_ascii_lowercase() || x.is_ascii_digit()))
+}
 const COLOR_OK: fn(&str) -> bool =
     |c| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit());
 
@@ -101,11 +118,14 @@ pub fn parse(json: &str) -> Option<Vec<Row>> {
                 unread: r.unread.min(9999),
                 last: r.last.chars().take(120).collect(),
                 t: r.t,
-                status: if STATUSES.contains(&r.status.as_str()) {
+                status: if status_ok(&r.status, &r.sn) {
                     r.status
                 } else {
                     String::new()
                 },
+                sn: r.sn.chars().take(24).collect(),
+                sc: if COLOR_OK(&r.sc) { r.sc } else { String::new() },
+                si: r.si,
                 labels: r
                     .labels
                     .into_iter()
@@ -344,6 +364,18 @@ mod tests {
         let rows = parse(json).unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].status, "work");
+        // the user's own status: a short id, its name and colour cleaned
+        let own = parse(r##"[{"key":"1","name":"x","unread":0,"last":"","t":1,"status":"sab12","sn":"Думает","sc":"#112233","si":2,"labels":[],"note":false},{"key":"2","name":"y","unread":0,"last":"","t":1,"status":"<b>","sc":"red","labels":[],"note":false}]"##).unwrap();
+        assert_eq!(
+            (
+                own[0].status.as_str(),
+                own[0].sn.as_str(),
+                own[0].sc.as_str(),
+                own[0].si
+            ),
+            ("sab12", "Думает", "#112233", 2)
+        );
+        assert_eq!((own[1].status.as_str(), own[1].sc.as_str()), ("", ""));
         assert_eq!(rows[0].labels[1].color, "#546e7a");
         assert_eq!(rows[1].status, "");
         assert_eq!(rows[1].unread, 9999);

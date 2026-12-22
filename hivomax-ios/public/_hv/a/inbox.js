@@ -9,7 +9,9 @@
   var H = window.__hvShell;
   if (!H) return;
   var S = H.S, esc = H.esc;
-  var STATUS = { new: ["Новый", "#1e88e5"], work: ["В работе", "#f57c00"], wait: ["Ждёт клиента", "#8e24aa"], done: ["Готово", "#007aff"] };
+  // нынешние статусы приходят вместе с чатами; эти имена для страницы, загруженной до них
+  var FIRST = { new: ["Новый", "#1e88e5"], work: ["В работе", "#f57c00"], wait: ["Ждёт клиента", "#8e24aa"], done: ["Готово", "#007aff"] };
+  function statusOf(r) { return r.sn ? [r.sn, r.sc || "#546e7a", r.si] : FIRST[r.status]; }
   var ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>';
   var filter = "all", rows = [], all = false; // all: «Все чаты» (every chat), else «Входящие» (only waiting ones)
   var CHATS = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z"/></svg>';
@@ -47,10 +49,12 @@
   }
   function render() {
     collect();
-    var labels = [];
+    var labels = [], states = [];
+    rows.forEach(function (r) { var st = statusOf(r); if (st && !states.some(function (x) { return x[0] === r.status; })) states.push([r.status].concat(st)); });
+    states.sort(function (x, y) { return (x[3] || 0) - (y[3] || 0); });
     rows.forEach(function (r) { (r.labels || []).forEach(function (l) { if (!labels.some(function (x) { return x.name === l.name; })) labels.push(l); }); });
     var opts = [["all", "Все"], ["unread", "Непрочитанные"]].concat(
-      (all || filter === "done" ? ["new", "work", "wait", "done"] : ["new", "work", "wait"]).map(function (k) { return [k, STATUS[k][0], STATUS[k][1]]; }),
+      states.filter(function (s) { return s[0] !== "done" || all || filter === "done"; }),
       labels.map(function (l) { return ["#" + l.name, "# " + l.name, l.color]; }));
     if (!opts.some(function (o) { return o[0] === filter; })) filter = "all";
     var h = H.head(all ? "Все чаты" : "Входящие") + '<div class="chips">' + opts.map(function (o) {
@@ -61,8 +65,8 @@
     var list = rows.filter(function (r) { return match(r, filter); });
     if (list.length) {
       h += '<div class="card">' + list.map(function (r) {
-        var a = H.acc(r.acc) || { name: "", color: "#888" }, st = STATUS[r.status];
-        var tags = (st ? '<span class="tag solid" style="--c:' + st[1] + '">' + st[0] + "</span>" : "") + (r.labels || []).map(function (l) { return '<span class="tag" style="--c:' + esc(l.color) + '">' + esc(l.name) + "</span>"; }).join("");
+        var a = H.acc(r.acc) || { name: "", color: "#888" }, st = statusOf(r);
+        var tags = (st ? '<span class="tag solid" style="--c:' + esc(st[1]) + '">' + esc(st[0]) + "</span>" : "") + (r.labels || []).map(function (l) { return '<span class="tag" style="--c:' + esc(l.color) + '">' + esc(l.name) + "</span>"; }).join("");
         return '<button class="in-row" data-in-acc="' + r.acc + '" data-in-key="' + esc(r.key) + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(H.initials(r.name)) + "</span>" +
           '<span class="in-mid"><span class="in-top"><b>' + esc(r.name) + "</b>" + (r.rem ? '<small class="in-rem' + (r.rem <= Date.now() ? " due" : "") + '">' + IC_BELL + esc(remindShort(r.rem)) + "</small>" : "") + "<small" + (r.unread ? ' class="un"' : "") + ">" + when(r.t) + "</small></span>" +
           '<span class="in-last"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(r.last || "") + "</span>" + (r.unread ? '<span class="cnt">' + (r.unread > 99 ? "99+" : r.unread) + "</span>" : "") + "</span>" +
