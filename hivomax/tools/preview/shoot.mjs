@@ -98,7 +98,7 @@ const ALL = {
   'calls-light': { s: 'settings-calls', scheme: 'light', calls: true }, 'calls-dark': { s: 'settings-calls', scheme: 'dark', calls: true },
   'calls-small': { s: 'settings-calls', scheme: 'light', w: 600, h: 440, calls: true },
   'calls-mictest': { s: 'settings-calls', scheme: 'light', calls: true, click: 'pane:#micTest', wait: 1200 },
-  // «Автоответы» → «Обычный»: off, on by the clock, at night with its log, round the clock, both modes on
+  // «Автоответы» → «Обычные»: off, on by the clock, at night with its log, round the clock, both modes on
   'night-off-light': { s: 'aipage-aioff', scheme: 'light', h: 1250, dpr: 2 }, 'night-light': { s: 'aipage-aioff-night', scheme: 'light', h: 1250, dpr: 2 },
   'night-dark': { s: 'aipage-aioff-night', scheme: 'dark', h: 1250, dpr: 2 }, 'night-now-light': { s: 'aipage-aioff-nightnow', scheme: 'light', h: 1500, dpr: 2 },
   'night-always-light': { s: 'aipage-aioff', scheme: 'light', h: 1250, click: 'pane:#nWhen [data-when=always]', click2: 'pane:#nOn + i', dpr: 2 },

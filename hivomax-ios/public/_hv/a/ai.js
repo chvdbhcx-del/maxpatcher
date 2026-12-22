@@ -1,4 +1,4 @@
-// Hivo Max для iPhone: «Автоответы» (режимы «Обычный» и «ИИ») и «Шаблоны» — те же модули,
+// Hivo Max для iPhone: «Автоответы» (режимы «Обычные» и «ИИ») и «Шаблоны» — те же модули,
 // что в Windows-версии (hivomax/src/autoreply.rs, ai.rs, night.rs, templates), перенесённые в оболочку.
 //
 // Как работает: раз в несколько секунд оболочка спрашивает у каждого загруженного аккаунта
@@ -547,7 +547,7 @@
     if (!hasKey()) return '<span class="bad-t">нет ключа API</span>';
     return '<span class="on-dot"></span>отвечает · сегодня ' + sentToday(id, Date.now()) + " из " + A.cfg.limit;
   }
-  // «Обычный» или «ИИ»: что показывает лист. У каждого свой выключатель, можно включить оба
+  // «Обычные» или «ИИ»: что показывает лист. У каждого свой выключатель, можно включить оба
   var mode = "";
   function modeNow() { return mode || (A.cfg.enabled && !A.night.enabled ? "ai" : "plain"); }
   function always() { return A.night.from === A.night.to; }
@@ -559,7 +559,7 @@
   }
   function modeCard() {
     var m = modeNow(), both = A.cfg.enabled && A.night.enabled, on = ' <i class="seg-on">вкл</i>';
-    return '<div class="card">' + seg("data-ai-mode", [["plain", "Обычный" + (A.night.enabled ? on : "")], ["ai", "ИИ" + (A.cfg.enabled ? on : "")]], m) + '<p class="note">' +
+    return '<div class="card">' + seg("data-ai-mode", [["plain", "Обычные" + (A.night.enabled ? on : "")], ["ai", "ИИ" + (A.cfg.enabled ? on : "")]], m) + '<p class="note">' +
       (both ? "Включены оба: там, где включён ИИ, отвечает он, в остальных аккаунтах уходит готовый текст." :
         m === "plain" ? "Клиенту, который написал вам в личный чат, уходит ваш готовый текст, один раз за ночь или за сутки. Без ИИ и без ключа." :
           "ИИ сам отвечает на вопросы клиентов по вашей базе знаний. Нужен ключ сервиса ИИ.") + "</p></div>";
@@ -793,7 +793,7 @@
     render: renderAi, click: aiClick, change: aiChange, input: aiInput,
     open: function () { testNote = null; keyDraft = null; mode = ""; tab = "settings"; },
     row: function () {
-      return { icon: IC.ai, title: "Автоответы", sub: "обычный: " + (A.night.enabled ? nightWhen() : "выключен") + " · ИИ: " + (A.cfg.enabled ? "включён" : "выключен") };
+      return { icon: IC.ai, title: "Автоответы", sub: "обычные: " + (A.night.enabled ? nightWhen() : "выключены") + " · ИИ: " + (A.cfg.enabled ? "включён" : "выключен") };
     },
     tile: function () {
       var on = S.accounts.some(function (a) { return aiOn(a.id) || nightOn(a.id); });

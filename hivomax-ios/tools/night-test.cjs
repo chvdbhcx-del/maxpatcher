@@ -1,4 +1,4 @@
-// «Автоответы» → «Обычный» на макете: node tools/night-test.cjs
+// «Автоответы» → «Обычные» на макете: node tools/night-test.cjs
 const { chromium } = require("playwright");
 const { spawn } = require("child_process");
 const path = require("path");
@@ -22,7 +22,7 @@ const PORT = 8794;
     await p.evaluate(() => document.querySelector("#tabs [data-act=settings]").click()); // на макете открыт чат, капсула спрятана
     await p.waitForTimeout(400);
     await p.click("[data-open=ai]");
-    check("opens on «Обычный»", await p.isVisible("[data-n-text=text]"));
+    check("opens on «Обычные»", await p.isVisible("[data-n-text=text]"));
     await p.click("[data-n=enabled]");
     let n = await night();
     check("switched on: every account is in", n.enabled && n.accounts.a1 && n.accounts.a2, n);

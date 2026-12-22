@@ -1,4 +1,4 @@
-// «Автоответы» → «Обычный»: the user's ready text, by the clock (after hours) or round the clock, without AI
+// «Автоответы» → «Обычные»: the user's ready text, by the clock (after hours) or round the clock, without AI
 // (src/night.rs, worker in src/autoreply.rs). Round the clock = «с» and «до» are the same time.
 // Reads the auto-reply's view (the 'autoreply' event, ai_get) and saves the whole setting with
 // night_set; pausing an account is the same as for the AI bot (ai_pause).

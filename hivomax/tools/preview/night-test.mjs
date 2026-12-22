@@ -1,4 +1,4 @@
-// «Автоответы» → «Обычный» (ui/night.js, the mode choice in ui/autoreply.js), clicked as a user does.
+// «Автоответы» → «Обычные» (ui/night.js, the mode choice in ui/autoreply.js), clicked as a user does.
 // Usage: NODE_PATH=$(npm root -g) node tools/preview/night-test.mjs
 import { createRequire } from 'node:module'; const { chromium } = createRequire(import.meta.url)('playwright'); import { serve } from './serve.mjs';
 const srv = await serve(); const browser = await chromium.launch(); let bad = 0;
@@ -12,7 +12,7 @@ const open = async (s) => {
 };
 {
   const { page, f, night, on } = await open('aipage-aioff');
-  check('opens on «Обычный»', await on('#arMode [data-mode=plain]') && await f.locator('#arPanePlain').isVisible() && !await f.locator('#arPaneAi').isVisible());
+  check('opens on «Обычные»', await on('#arMode [data-mode=plain]') && await f.locator('#arPanePlain').isVisible() && !await f.locator('#arPaneAi').isVisible());
   await f.locator('#nOn + i').click(); await page.waitForTimeout(200);
   let n = await night();
   check('switched on: every account is in', n.enabled && n.accounts.length === 5, n);

@@ -1,6 +1,6 @@
 // The «Автоответы» module (the rail button → this panel page in AI mode): tabs «Настройки», «Чаты»,
 // «Журнал» (src/autoreply.rs, src/ai.rs), and the one-line link to it in the settings. «Настройки» starts with
-// the choice «Обычный | ИИ»: the plain reply is night.js, the AI one is this file.
+// the choice «Обычные | ИИ»: the plain reply is night.js, the AI one is this file.
 // The page never gets the API key back: only whether one is saved.
 (() => {
   let v = null;      // autoreply::View
@@ -305,7 +305,7 @@
       showTab(TABS[(i + d + TABS.length) % TABS.length], true);
     });
   });
-  // ---------- «Обычный | ИИ»: what the page shows; each has its own switch, both may be on ----------
+  // ---------- «Обычные | ИИ»: what the page shows; each has its own switch, both may be on ----------
   let mode = ''; // '' = not picked since the module was opened: the one that is on, else the plain one
   const modeNow = () => mode || (v && v.config.enabled && !(v.night && v.night.enabled) ? 'ai' : 'plain');
   function paintMode() {
@@ -436,7 +436,7 @@
     const paused = v.accounts.filter((a) => a.on && a.paused).length;
     const plain = v.night;
     $('#aiGoNote').textContent = [
-      plain && plain.enabled ? (plain.from === plain.to ? 'Обычный: круглосуточно' : `Обычный: с ${plain.from} до ${plain.to}`) : 'Обычный: выключен',
+      plain && plain.enabled ? (plain.from === plain.to ? 'Обычные: круглосуточно' : `Обычные: с ${plain.from} до ${plain.to}`) : 'Обычные: выключены',
       !c.enabled ? 'ИИ: выключен' : !v.has_key && !keyless(c.provider) ? 'ИИ: нет ключа' : `ИИ: аккаунтов ${n}`,
     ].join(' · ') + (c.enabled && paused ? ` · на паузе: ${paused}` : '');
     $('#aiRules').textContent = `Всегда: отвечает только на новые входящие в личных чатах; если вы сами написали в чат — молчит там ${v.operator_pause_min} мин; ответ ИИ ждёт не дольше 45 с; при ошибке ИИ или предупреждении Max об ограничении ничего не отправляет и ставит аккаунт на паузу. Ключ хранится только на этом ${DEVICE}.`;

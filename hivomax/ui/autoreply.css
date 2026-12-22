@@ -135,7 +135,7 @@ body.only-ai .page > :not(#aimod) { display: none; }
 /* the open model list lies over the cards below */
 .card:has(.ai-combo) { position: relative; z-index: 3; }
 
-/* «Обычный | ИИ» on top of the module, «По времени | Круглосуточно» in its «Когда отвечать» */
+/* «Обычные | ИИ» on top of the module, «По времени | Круглосуточно» in its «Когда отвечать» */
 .ar-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.1875rem; padding: 0.1875rem; border-radius: 0.875rem; background: var(--color-background-secondary); }
 #arMode { margin: 0.5rem 1.5rem 0; }
 .ar-mode { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 0; min-height: 2.5rem; padding: 0 0.75rem; border-radius: 0.6875rem; font-size: 0.9375rem; font-weight: 600;
