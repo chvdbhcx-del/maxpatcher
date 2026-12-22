@@ -102,6 +102,23 @@ function serve() {
     await page.evaluate(() => document.querySelector("iframe").classList.remove("on"));
     ok("человек работает в аккаунте: рассылка ждёт");
 
+    // фото и файлы рассылки: шаг из Windows-версии получает их по частям в __hvbParts (сам шаг — photos-test.mjs)
+    const files = await frame.evaluate(async () => {
+      const real = window.__hvSteps.broadcast;
+      let got = null;
+      window.__hvSteps.broadcast = (job) => {
+        window.__hvb = window.__hvb || { oldTitle: document.title };
+        got = { text: job.text, files: job.files, parts: window.__hvbParts[job.nonce] };
+        document.title = "\u2063HVB:" + job.nonce + ":" + JSON.stringify({ r: "ok" });
+      };
+      try {
+        const r = await window.__hvBot.sendTo("+7 900 000-00-00", "Привет", [{ name: "фото.png", mime: "image/png", media: true, data: new Uint8Array([1, 2, 3]).buffer }]);
+        return { r, got, left: window.__hvbParts === undefined };
+      } finally { window.__hvSteps.broadcast = real; delete window.__hvb; }
+    });
+    assert.deepStrictEqual(files, { r: { r: "sent" }, got: { text: "Привет", files: [{ name: "фото.png", type: "image/png", parts: 1 }], parts: { "0:0": "AQID" } }, left: true });
+    ok("рассылка с файлами: шаг получает их содержимое, после отправки оно убрано");
+
     const rep = await frame.evaluate(() => window.__hvRepeat.scan({ dry: true }));
     assert.strictEqual(rep, true);
     const reports = await page.evaluate(() => window.__reports.length);

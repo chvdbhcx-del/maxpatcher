@@ -8,8 +8,7 @@
 // фильтры, добавления людей в контакты. Варианты текста пишете вы сами.
 //
 // iPhone: отправка идёт, пока Hivo Max открыт. Сообщение отправляется через данные Max
-// (window.__hvBot.sendTo в app.js), чат на экране не открывается. Фото и файлы — пока только в
-// Windows-версии.
+// (window.__hvBot.sendTo в app.js), чат на экране не открывается. Фото и файлы лежат в базе этого iPhone (hv-bcast).
 (function () {
   "use strict";
   var H = window.__hvShell;
@@ -18,7 +17,7 @@
   var KEY = "hv.bcast";
   var MAX = 5000, NOT_FOUND_STOP = 5, COOLDOWN = 24 * 3600000;
   var ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z"/></svg>';
-  var DEF_LIMITS = { pmin: 35, pmax: 60, hour: 2, day: 20, trial: 3, errs: 3 }; // минуты; ~3–4 новых чата за 2–3 часа с аккаунта
+  var DEF_LIMITS = { pmin: 35, pmax: 60, hour: 2, day: 20, trial: 3, errs: 3, photos: 1 }; // минуты; ~3–4 новых чата за 2–3 часа с аккаунта
   var STATUS = { pending: ["в очереди", "mute"], sent: ["отправлено", "ok"], not_found: ["нет в Max", "bad"], failed: ["не отправлено", "bad"], unknown: ["проверить вручную", "hand"] };
   var PHASE = {
     draft: "Не запущена. Сначала — пробная партия.",
@@ -48,6 +47,8 @@
     s.out = s.out || {};
     s.nf = s.nf || 0;
     s.lastVar = s.lastVar == null ? -1 : s.lastVar;
+    s.files = Array.isArray(s.files) ? s.files : []; // { id, name, mime, size, variants: [] = с любым текстом }
+    s.lastFiles = s.lastFiles || [];
     return s;
   }
   var B = load();
@@ -70,6 +71,118 @@
   }
   function toWa(t) { return t; } // в Max форматы ставит app.js (__hvBot.marks), разметка остаётся как есть
   function marked(t) { return esc(t).replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, "<b>$1</b>").replace(/__(?=\S)([^\n]*?\S)__/g, "<i>$1</i>").replace(/~~(?=\S)([^\n]*?\S)~~/g, "<s>$1</s>").replace(/\n/g, "<br>"); }
+
+  // ---------- фото и файлы (правила как photo_pool / docs_for / pick_files в broadcast.rs) ----------
+  var MAX_ATT = 60, MAX_FILE = 30 * 1024 * 1024, MAX_ALL = 400 * 1024 * 1024, PER_MSG = 10;
+  function isMedia(f) { return (/^image\//.test(f.mime) && !/svg|icon/.test(f.mime)) || /^video\//.test(f.mime); }
+  function mb(n) { return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " КБ" : (n / 1048576).toFixed(1).replace(".", ",") + " МБ"; }
+  function plural(n, one, few, many) { var a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; }
+  /** Сами файлы — в IndexedDB этого iPhone; в localStorage только список. */
+  var dbP = null;
+  function db() {
+    dbP = dbP || new Promise(function (yes, no) {
+      var r = indexedDB.open("hv-bcast", 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore("files"); };
+      r.onsuccess = function () { yes(r.result); };
+      r.onerror = function () { dbP = null; no(r.error); };
+    });
+    return dbP;
+  }
+  function store(mode, fn) {
+    return db().then(function (d) {
+      return new Promise(function (yes, no) {
+        var t = d.transaction("files", mode), q = fn(t.objectStore("files"));
+        t.oncomplete = function () { yes(q && q.result); };
+        t.onerror = t.onabort = function () { no(t.error); };
+      });
+    });
+  }
+  var thumbs = {};
+  function thumb(f) {
+    if (!/^image\//.test(f.mime) || thumbs[f.id] !== undefined) return thumbs[f.id] || "";
+    thumbs[f.id] = "";
+    store("readonly", function (o) { return o.get(f.id); }).then(function (v) {
+      if (!v) return;
+      thumbs[f.id] = URL.createObjectURL(new Blob([v], { type: f.mime }));
+      if (tab === "setup") refresh();
+    }).catch(function () {});
+    return "";
+  }
+  async function addFiles(list) {
+    var said = "";
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i], all = B.files.reduce(function (n, x) { return n + x.size; }, 0);
+      if (B.files.length >= MAX_ATT) { said = "Не больше " + MAX_ATT + " вложений."; break; }
+      if (!f.size) { said = "Файл «" + f.name + "» пустой."; continue; }
+      if (f.size > MAX_FILE) { said = "Файл «" + f.name + "» больше 30 МБ."; continue; }
+      if (all + f.size > MAX_ALL) { said = "Все вложения вместе — не больше 400 МБ."; break; }
+      var id = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      try {
+        var buf = await f.arrayBuffer();
+        await store("readwrite", function (o) { return o.put(buf, id); });
+        B.files.push({ id: id, name: String(f.name || "файл").slice(0, 120), mime: f.type || "application/octet-stream", size: f.size, variants: [] });
+      } catch (e) { said = "На iPhone не хватило места для файла «" + f.name + "»."; break; }
+    }
+    save();
+    H.renderSheet();
+    if (said) H.alert(said);
+  }
+  function dropFile(id) {
+    B.files = B.files.filter(function (f) { return f.id !== id; });
+    if (thumbs[id]) URL.revokeObjectURL(thumbs[id]);
+    delete thumbs[id];
+    store("readwrite", function (o) { return o.delete(id); }).catch(function () {});
+  }
+  function pickFromPhone() {
+    var inp = document.createElement("input");
+    inp.type = "file";
+    inp.multiple = true;
+    inp.onchange = function () { addFiles(Array.prototype.slice.call(inp.files || [])); };
+    inp.click();
+  }
+  /** Фото текста v: свой набор, а если его нет, общие. */
+  function photoPool(v) {
+    var own = B.files.filter(function (f) { return isMedia(f) && f.variants.indexOf(v) >= 0; });
+    return own.length ? own : B.files.filter(function (f) { return isMedia(f) && !f.variants.length; });
+  }
+  function perMsg(n) { return Math.min(B.limits.photos ? Math.min(B.limits.photos, n) : n, PER_MSG); }
+  /** Файлы одного сообщения: случайные фото (сначала те, что не ушли с прошлым), потом документы. */
+  function pickFiles(v) {
+    var pool = photoPool(v), n = perMsg(pool.length), out = [];
+    [false, true].forEach(function (used) {
+      var bag = pool.filter(function (f) { return (B.lastFiles.indexOf(f.id) >= 0) === used; });
+      while (out.length < n && bag.length) out.push(bag.splice(Math.floor(Math.random() * bag.length), 1)[0]);
+    });
+    var docs = B.files.filter(function (f) { return !isMedia(f) && (!f.variants.length || f.variants.indexOf(v) >= 0); });
+    return out.concat(docs.slice(0, PER_MSG - out.length));
+  }
+  /** Содержимое файлов: { name, mime, media, data: ArrayBuffer }; нет хотя бы одного — ошибка. */
+  function filesData(list) {
+    return Promise.all(list.map(function (f) {
+      return store("readonly", function (o) { return o.get(f.id); }).then(function (v) {
+        if (!v) throw new Error("нет файла «" + f.name + "»");
+        return { name: f.name, mime: f.mime, media: isMedia(f), data: v };
+      });
+    }));
+  }
+  function filesCard(vs) {
+    var h = '<div class="sec">Фото и файлы</div><div class="card">' + B.files.map(function (f) {
+      var t = thumb(f), goes = "";
+      if (vs.length > 1 || f.variants.length) {
+        goes = '<div class="bc-goes" role="group" aria-label="С какими текстами">' + ["all"].concat(vs.map(function (x, i) { return i; }), f.variants.filter(function (v) { return v >= vs.length; })).map(function (v) {
+          var on = v === "all" ? !f.variants.length : f.variants.indexOf(v) >= 0;
+          return '<button class="chip' + (on ? " on" : "") + '" data-bc="goes" data-id="' + f.id + '" data-v="' + v + '" aria-pressed="' + on + '">' + (v === "all" ? "С любым" : "Текст " + (v + 1)) + "</button>";
+        }).join("") + "</div>";
+      }
+      return '<div class="row bc-file"><span class="bc-th"' + (t ? ' style="background-image:url(' + t + ')"' : "") + ">" + (t ? "" : esc((/\.([^.]{1,4})$/.exec(f.name) || [0, isMedia(f) ? "фото" : "файл"])[1])) + "</span><div><b>" + esc(f.name) + "</b><small>" + (isMedia(f) ? "фото или видео" : "документ") + " · " + mb(f.size) + "</small>" + goes + "</div>" +
+        '<button class="pill mute" data-bc="unfile" data-id="' + f.id + '" aria-label="Убрать «' + esc(f.name) + '»">Убрать</button></div>';
+    }).join("") + '<div class="pad"><div class="btns"><button class="pill" data-bc="file">Добавить фото или файл</button></div><p class="note">Текст уйдёт подписью. До ' + PER_MSG + " в сообщении, файл до 30 МБ. Лежат только на этом iPhone.</p></div>";
+    if (B.files.some(isMedia)) {
+      var n = photoPool(0).length, k = perMsg(n);
+      h += '<label class="row"><div><b>Фото в сообщении</b><small>' + (n ? (k >= n ? "Уйдут все (" + n + ")" : k + " " + plural(k, "случайное", "случайных", "случайных") + " из " + n) + (vs.length > 1 ? ", текст 1" : "") : "0 — все сразу") + '</small></div><input type="number" min="0" max="10" data-bc-lim="photos" value="' + B.limits.photos + '"></label>';
+    }
+    return h + "</div>";
+  }
 
   // ---------- список ----------
   function phoneOf(raw) {
@@ -139,9 +252,11 @@
     var vs = variants(), vi = vs.length > 1 ? Math.floor(Math.random() * vs.length) : 0;
     if (vs.length > 1 && vi === B.lastVar) vi = (vi + 1) % vs.length; // не один и тот же вариант подряд
     var text = render(vs[vi], next.name); // **…** __…__ ~~…~~ app.js превращает в форматы Max
+    var picked = pickFiles(vi), files;
+    try { files = await filesData(picked); } catch (e) { sending = false; return stop("Не удалось прочитать вложения: " + ((e && e.message) || "нет файла") + ". Добавьте их заново."); }
     B.done[next.phone] = 1; // ещё до отправки: второй раз этому номеру не пишем никогда
     var res;
-    try { res = await w.__hvBot.sendTo(next.phone, text); } catch (e) { res = { r: "unknown", note: String((e && e.message) || e) }; }
+    try { res = await w.__hvBot.sendTo(next.phone, text, files); } catch (e) { res = { r: "unknown", note: String((e && e.message) || e) }; }
     // аккаунт сейчас на экране и человек в нём работает: этот номер ждёт следующего прохода
     if (res.r === "busy") { delete B.done[next.phone]; sending = false; return; }
     now = Date.now();
@@ -149,6 +264,7 @@
     next.acc = id; next.at = now; next.variant = vi; next.note = res.note || "";
     if (next.status === "failed" || next.status === "not_found") delete B.done[next.phone]; // точно не ушло
     B.lastVar = vi;
+    B.lastFiles = picked.map(function (f) { return f.id; });
     (B.log[id] = (B.log[id] || []).filter(function (t) { return t + 86400000 > now; })).push(now);
     var p = B.limits;
     B.next[id] = now + (p.pmin + Math.random() * Math.max(0, p.pmax - p.pmin)) * 60000;
@@ -197,7 +313,7 @@
       }).join("") : '<p class="note">Сначала добавьте аккаунт.</p>') + "</div>";
       var recent = B.list.filter(function (x) { return x.at; }).sort(function (a, b) { return b.at - a.at; }).slice(0, 15);
       if (recent.length) h += '<div class="sec">Последние</div><div class="card">' + recent.map(item).join("") + "</div>";
-      h += '<div class="sec">На iPhone</div><div class="card"><p class="note">Отправка идёт, пока Hivo Max открыт. Пишите только тем, кто сам к вам обращался и согласился получать сообщения: на жалобы Max ограничивает номер. Фото и файлы в рассылке пока есть только в Windows-версии.</p></div>';
+      h += '<div class="sec">На iPhone</div><div class="card"><p class="note">Отправка идёт, пока Hivo Max открыт. Пишите только тем, кто сам к вам обращался и согласился получать сообщения: на жалобы Max ограничивает номер.</p></div>';
     } else if (tab === "list") {
       h += '<div class="card pad"><div class="lbl">Добавить номера</div><textarea id="bcImport" rows="5" placeholder="По одному в строке: номер, имя&#10;+7 900 123-45-67, Анна&#10;77011234567 Ерлан"></textarea>' +
         '<div class="btns"><button class="pill" data-bc="import">Добавить</button>' + (B.list.length && !live() ? '<button class="pill mute" data-bc="clear">Очистить очередь</button>' : "") + "</div>" + (importNote ? '<p class="note">' + importNote + "</p>" : "") +
@@ -208,6 +324,7 @@
       h += '<div class="card pad"><div class="lbl">Текст</div><textarea data-bc-text rows="7" placeholder="Здравствуйте, {имя|друзья}! …">' + esc(B.text) + "</textarea>" +
         '<p class="note" style="margin-top:-4px">{имя} — имя из списка, {имя|запасное слово} — если имени нет. **жирный**, __курсив__, ~~зачёркнутый~~. Несколько вариантов — через строку «---», каждому человеку достанется один случайный.</p></div>';
       if (vs.length) h += '<div class="sec">Так увидит Анна' + (vs.length > 1 ? " · вариантов: " + vs.length : "") + '</div><div class="card pad"><p class="note" style="color:var(--t1);font-size:15px">' + marked(render(vs[0], "Анна")) + "</p></div>";
+      h += filesCard(vs);
       var L = B.limits;
       var num = function (k, min, max, label, sub) { return '<label class="row"><div><b>' + label + "</b>" + (sub ? "<small>" + sub + "</small>" : "") + '</div><input type="number" min="' + min + '" max="' + max + '" data-bc-lim="' + k + '" value="' + L[k] + '"></label>'; };
       h += '<div class="sec">Лимиты на аккаунт</div><div class="card">' + num("pmin", 1, 60, "Пауза от, мин") + num("pmax", 2, 180, "Пауза до, мин") + num("hour", 1, 30, "В час, не больше") + num("day", 1, 100, "В сутки, не больше") +
@@ -234,6 +351,15 @@
       B.stop = ""; B.nf = 0;
       B.accounts.forEach(function (id) { if (!H.awake(id)) H.wake(id); });
     } else if (a === "stop") stop("Остановлена вами.");
+    else if (/^(file|unfile|goes)$/.test(a)) {
+      if (live()) { H.shake(t); H.alert("Сначала остановите рассылку."); return true; }
+      if (a === "file") { pickFromPhone(); return true; }
+      if (a === "unfile") dropFile(t.dataset.id);
+      else {
+        var f = B.files.find(function (x) { return x.id === t.dataset.id; }), v = Number(t.dataset.v);
+        if (f) f.variants = t.dataset.v === "all" ? [] : f.variants.indexOf(v) >= 0 ? f.variants.filter(function (x) { return x !== v; }) : f.variants.concat(v).sort();
+      }
+    }
     else if (a === "reset") {
       H.confirm("Начать новую рассылку? Очередь и статусы очистятся. Номера, которым уже писали, останутся в списке «не писать повторно».", { ok: "Начать", danger: true }).then(function (ok) {
         if (!ok) return;
@@ -263,8 +389,8 @@
       if (t.checked) B.accounts.push(id);
     } else if (t.hasAttribute("data-bc-text")) { B.text = t.value.slice(0, 4000 * 10); save(); H.renderSheet(); return; }
     else if (t.dataset.bcLim) {
-      var L = B.limits, k = t.dataset.bcLim, v = Number(t.value) || L[k];
-      var lim = { pmin: [1, 60], pmax: [2, 180], hour: [1, 30], day: [1, 100], trial: [1, 20], errs: [1, 10] }[k];
+      var L = B.limits, k = t.dataset.bcLim, v = k === "photos" ? Number(t.value) || 0 : Number(t.value) || L[k];
+      var lim = { pmin: [1, 60], pmax: [2, 180], hour: [1, 30], day: [1, 100], trial: [1, 20], errs: [1, 10], photos: [0, 10] }[k];
       L[k] = Math.max(lim[0], Math.min(lim[1], Math.round(v)));
       if (L.pmax <= L.pmin) L.pmax = L.pmin + 1;
     } else return;
@@ -280,5 +406,5 @@
     patrol: function (id) { setTimeout(function () { H.patrolDone(id, "bcast"); }, 60000); },
     forget: function (id) { B.accounts = B.accounts.filter(function (x) { return x !== id; }); delete B.out[id]; save(); },
   };
-  window.__hvBc = { render: render, toWa: toWa, importText: importText, phoneOf: phoneOf, state: function () { return B; }, tick: tick };
+  window.__hvBc = { render: render, toWa: toWa, importText: importText, phoneOf: phoneOf, state: function () { return B; }, tick: tick, addFiles: addFiles, pickFiles: pickFiles };
 })();
