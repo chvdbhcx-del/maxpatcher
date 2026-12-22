@@ -70,6 +70,11 @@
     <section class="card" style="--i:2">
       <h2 data-icon="settings" data-fam="tune">Общие</h2>
       <label class="row sw"><span><b>Уведомления о новых сообщениях</b><small id="notifState">Когда в аккаунте прибавляются непрочитанные.</small></span><input type="checkbox" data-k="notifications"><i></i></label>
+      <label class="row sw"><span><b>Тихие часы</b><small>В это время нет уведомлений о новых сообщениях. Счётчики и «Входящие» работают, напоминания приходят.</small></span><input type="checkbox" data-k="quiet"><i></i></label>
+      <div class="dep n-hours quiet-h" data-dep="quiet">
+        <label class="ai-field"><span>С</span><input type="text" class="net-field n-time" data-k="quiet_from" inputmode="numeric" maxlength="5" placeholder="22:00" autocomplete="off"></label>
+        <label class="ai-field"><span>До</span><input type="text" class="net-field n-time" data-k="quiet_to" inputmode="numeric" maxlength="5" placeholder="08:00" autocomplete="off"></label>
+      </div>
       <label class="row sw"><span><b>Работать в фоне</b><small>Аккаунты остаются на связи, когда приложение закрыто. В шторке будет тихое уведомление «Hivo Max на связи».</small></span><input type="checkbox" data-k="background"><i></i></label>
       <label class="row sw"><span><b>Прятать полосу аккаунтов при наборе</b><small>Больше места для текста, пока открыта клавиатура.</small></span><input type="checkbox" data-k="hide_bar_on_keyboard"><i></i></label>
       <label class="row sel"><span><b>Размер текста в Max</b></span><select data-k="zoom" data-num>

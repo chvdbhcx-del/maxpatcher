@@ -73,6 +73,10 @@ class Settings(
     var checkEveryMin: Int = 15,
     var files: FilesMode = FilesMode.PICKER,
     var notifications: Boolean = true,
+    /** «Тихие часы»: no notifications of new messages from [quietFrom] till [quietTo] by the phone's clock. */
+    var quiet: Boolean = false,
+    var quietFrom: String = "22:00",
+    var quietTo: String = "08:00",
     var background: Boolean = true,
     var textZoom: Int = 100,
     var hideBarOnKeyboard: Boolean = true,
@@ -80,6 +84,7 @@ class Settings(
     fun toJson() = JSONObject()
         .put("sleep", sleep).put("keep_recent", keepRecent).put("sleep_after_min", sleepAfterMin)
         .put("check_every_min", checkEveryMin).put("files", files.key).put("notifications", notifications)
+        .put("quiet", quiet).put("quiet_from", quietFrom).put("quiet_to", quietTo)
         .put("background", background).put("zoom", textZoom).put("hide_bar_on_keyboard", hideBarOnKeyboard)
 
     /** Applies the known keys of [o]; unknown keys and values outside the offered choices are ignored. */
@@ -90,10 +95,18 @@ class Settings(
         if (o.has("check_every_min")) checkEveryMin = o.optInt("check_every_min").takeIf { it in CHECK_EVERY } ?: checkEveryMin
         if (o.has("files")) files = FilesMode.of(o.optString("files"))
         if (o.has("notifications")) notifications = o.optBoolean("notifications", notifications)
+        if (o.has("quiet")) quiet = o.optBoolean("quiet", quiet)
+        // a value that is no time leaves the old one
+        if (o.has("quiet_from")) quietFrom = Night.cleanTime(o.optString("quiet_from")) ?: quietFrom
+        if (o.has("quiet_to")) quietTo = Night.cleanTime(o.optString("quiet_to")) ?: quietTo
         if (o.has("background")) background = o.optBoolean("background", background)
         if (o.has("zoom")) textZoom = o.optInt("zoom").takeIf { it in ZOOM } ?: textZoom
         if (o.has("hide_bar_on_keyboard")) hideBarOnKeyboard = o.optBoolean("hide_bar_on_keyboard", hideBarOnKeyboard)
     }
+
+    /** «Тихие часы» are on at [min] (minutes since midnight). */
+    fun quietAt(min: Long): Boolean =
+        quiet && Night.windowKey(AutoReply.parseHm(quietFrom) ?: return false, AutoReply.parseHm(quietTo) ?: return false, min) != null
 
     companion object {
         val KEEP_RECENT = listOf(0, 1, 2, 3, 5)

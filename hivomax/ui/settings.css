@@ -204,3 +204,6 @@ details:is(.help, .pool-more, .bc-limits) > :not(summary) { animation: slide-up 
 .rail-row { gap: 0.875rem; }
 .rail-row .rail-ic .icon, .rail-row .rail-ic svg { width: 1.375rem; height: 1.375rem; fill: currentColor; color: var(--color-text-secondary); }
 .rail-row .rail-open[hidden] { display: none; }
+/* «Тихие часы»: the two times under their switch */
+.n-hours.quiet-h { grid-template-columns: 7rem 7rem; padding: 0.125rem 1.5rem 0.875rem; }
+.n-hours.quiet-h > :last-child { grid-column: auto; }

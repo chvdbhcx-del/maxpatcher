@@ -837,11 +837,14 @@ class Hub(val app: HivoApp) {
         a.unread = n
         p.checkedAt = SystemClock.elapsedRealtime()
         val seen = visible && !panelOpen && store.active == a.id
-        if (n > prev && !seen && store.settings.notifications && !demo) notify(a, n)
+        if (n > prev && !seen && store.settings.notifications && !store.settings.quietAt(clockMin()) && !demo) notify(a, n)
         if (n == 0) cancelNotification(a.id)
         save()
         changed()
     }
+
+    /** Minutes since midnight on the phone's clock. */
+    private fun clockMin(): Long = java.time.LocalTime.now().let { it.hour * 60L + it.minute }
 
     private fun createChannels() {
         val nm = app.getSystemService(NotificationManager::class.java)

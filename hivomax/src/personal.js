@@ -60,8 +60,14 @@
       if (r) { const i = d.rowInfo(r); if (i.group) groups.add(t); return i.group; }
       return groups.has(t);
     };
+    // «Тихие часы»: [from, to] in minutes since midnight by the computer's clock, or nothing (main.rs)
+    const quiet = () => {
+      const q = window.__hvQuiet; if (!Array.isArray(q)) return false;
+      const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), [a, b] = q;
+      return a === b || (a < b ? m >= a && m < b : m >= a || m < b);
+    };
     const Wrapped = function (title, opts) {
-      if (window.__hvPersonalOn && isGroupTitle(title)) {
+      if (quiet() || (window.__hvPersonalOn && isGroupTitle(title))) {
         // a silent stand-in: the page gets an object to work with, no notification is shown
         const fake = new EventTarget(); fake.close = () => {}; fake.title = title; fake.body = (opts && opts.body) || '';
         return fake;

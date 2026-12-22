@@ -93,6 +93,9 @@ object Night {
         return if (inside) Math.floorDiv(local - from, 1440L) else null
     }
 
+    /** «9:5» → «09:05», or null when it is no time. */
+    fun cleanTime(s: String): String? = AutoReply.parseHm(s)?.let { hm(it) }
+
     private fun hm(m: Int) = "%02d:%02d".format(m / 60, m % 60)
 
     class Config(

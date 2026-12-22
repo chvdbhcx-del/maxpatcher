@@ -85,7 +85,7 @@ var AI_MODELS = {
         app_net: appNet, calls_direct_now: false, pool,
         update: /update/.test(scen) ? { version: '0.1.4', build: 42 } : null,
         version: '0.1.3', build: 17,
-        settings: { sleep: !/nosleep/.test(scen), keep_recent: 2, sleep_after_min: 10, check_every_min: 15, files: 'picker', notifications: true, zoom: 100, autostart: false, rail_inbox: true, rail_chats: true, rail_bcast: !/railhide/.test(scen), rail_ai: true, rail_repeat: !/railhide/.test(scen) },
+        settings: { sleep: !/nosleep/.test(scen), keep_recent: 2, sleep_after_min: 10, check_every_min: 15, files: 'picker', notifications: true, quiet: /quiet/.test(scen), quiet_from: '22:00', quiet_to: '08:00', zoom: 100, autostart: false, close_to_tray: false, rail_inbox: true, rail_chats: true, rail_bcast: !/railhide/.test(scen), rail_ai: true, rail_repeat: !/railhide/.test(scen) },
       },
       log: [],
       asks: /ask-mic/.test(scen) ? [{ id: 1, account: 'a1', name: 'Работа', color: '#e5574d', device: 'mic', blocked: false }, { id: 2, account: 'a1', name: 'Работа', color: '#e5574d', device: 'camera', blocked: false }]
