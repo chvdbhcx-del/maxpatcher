@@ -365,7 +365,7 @@ struct SortRule {
     on: bool,
 }
 
-/// pinned: Max's pinned chats first; unread: chats with unread messages; status: Новый → В
+/// pinned: Max's pinned chats first; unread: chats with unread messages; status: Срочно → Открыт → В
 /// работе → Ждёт клиента → none; labels: chats with a label; done: «Готово» to the end.
 const SORT_RULES: &[(&str, bool)] = &[
     ("pinned", true),

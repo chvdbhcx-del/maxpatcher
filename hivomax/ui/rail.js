@@ -204,7 +204,7 @@ function render() {
   bcastBtn.classList.toggle('active', inBcast);
   bcastBtn.setAttribute('aria-pressed', String(inBcast));
   bcastBtn.classList.toggle('live', !!snap.broadcasting);
-  bcastBtn.title = snap.broadcasting ? 'Рассылка по базе — идёт отправка' : 'Рассылка по базе';
+  bcastBtn.title = snap.broadcasting ? 'Рассылка — идёт отправка' : 'Рассылка';
   bcastBtn.setAttribute('aria-label', bcastBtn.title);
   // «Автоответы»: a small dot — green while the bot answers somewhere, grey when all its accounts are paused
   aiBtn.classList.toggle('active', inAi);

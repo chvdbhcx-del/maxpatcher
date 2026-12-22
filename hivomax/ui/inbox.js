@@ -13,7 +13,7 @@
   const $ = (s) => document.querySelector(s);
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // the statuses the user has now come with the rows; these names are for a page loaded before that
-  const FIRST = { new: ['Новый', '#1e88e5'], work: ['В работе', '#f57c00'], wait: ['Ждёт клиента', '#8e24aa'], done: ['Готово', '#22b07d'] };
+  const FIRST = { urgent: ['Срочно', '#e53935'], new: ['Открыт', '#1e88e5'], work: ['В работе', '#f57c00'], wait: ['Ждёт клиента', '#8e24aa'], done: ['Готово', '#22b07d'] };
   const statusOf = (r) => (r.sn ? [r.sn, r.sc || '#546e7a', r.si] : FIRST[r.status]);
   const ini = (n) => window.hvInitials(n);
   const when = (sec) => {

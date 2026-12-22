@@ -1122,7 +1122,7 @@ class Hub(val app: HivoApp) {
     }
 
     companion object {
-        /** pinned: Max's pinned first; unread; status: Новый → В работе → Ждёт клиента; labels; done to the end. */
+        /** pinned: Max's pinned first; unread; status: Срочно → Открыт → В работе → Ждёт клиента; labels; done to the end. */
         val SORT_RULES = listOf("pinned" to true, "unread" to true, "status" to true, "labels" to false, "done" to true)
 
         /** Known rules only, each once, in the user's order; a rule they never saw goes at the end with its default. */

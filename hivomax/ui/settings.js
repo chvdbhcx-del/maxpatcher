@@ -19,7 +19,7 @@ hvAutoMotion(); // data-m elements in settings.html animate when they are shown 
 
 // The rail's «Рассылка» and «Автоответы» open this page with only that module (broadcast.js,
 // autoreply.js); the gear — the settings without them.
-const MODES = { '': 'Настройки', bc: 'Рассылка по базе', ai: 'Автоответы', rp: 'Автоповтор', in: 'Входящие', all: 'Все чаты' };
+const MODES = { '': 'Настройки', bc: 'Рассылка', ai: 'Автоответы', rp: 'Автоповтор', in: 'Входящие', all: 'Все чаты' };
 let panelMode = null;
 function applyMode(st) {
   const m = st && st.panel_open ? (st.panel_broadcast ? 'bc' : st.panel_ai ? 'ai' : st.panel_repeat ? 'rp' : st.panel_inbox ? (st.panel_all ? 'all' : 'in') : '') : panelMode ?? '';
