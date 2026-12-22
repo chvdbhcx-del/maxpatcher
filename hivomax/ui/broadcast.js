@@ -282,7 +282,7 @@
     const done = rs.filter((r) => r.status !== 'pending').sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
     const next = rs.filter((r) => r.status === 'pending').slice(0, 10);
     q('#bcDropPending').hidden = !next.length;
-    if (!rs.length) { q('#bcTable').innerHTML = '<p class="empty">Пока пусто: добавьте базу номеров в очередь.</p>'; return; }
+    if (!rs.length) { q('#bcTable').innerHTML = '<p class="empty">Пока пусто: добавьте людей в очередь.</p>'; return; }
     const today = new Date().toDateString();
     const short = (sec) => { if (!sec) return ''; const d = new Date(sec * 1000); return d.toDateString() === today ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : time(sec); };
     const row = (r) => {
@@ -333,7 +333,7 @@
     q('#bcRun').hidden = live() || c.phase === 'draft';
     q('#bcStop').hidden = !live();
     document.querySelectorAll('.bc-tools button').forEach((b) => { b.disabled = live(); });
-    for (const id of ['#bcList', '#bcText', '#bcAdd', '#bcFile', '#bcChats', '#bcAttFile', '#bcNew', '#bcDropPending', '#bcPmin', '#bcPmax', '#bcHour', '#bcDay', '#bcTrialN', '#bcErr', '#bcPhotos']) { const el = q(id); if (el) el.disabled = live(); } // #bcChats is only on Windows
+    for (const id of ['#bcList', '#bcText', '#bcAdd', '#bcFile', '#bcAttFile', '#bcNew', '#bcDropPending', '#bcPmin', '#bcPmax', '#bcHour', '#bcDay', '#bcTrialN', '#bcErr', '#bcPhotos']) { const el = q(id); el.disabled = live(); }
     q('.bc-file').setAttribute('aria-disabled', String(live()));
     if (!editing && document.activeElement !== q('#bcText')) q('#bcText').value = c.variants.join('\n---\n');
     const L = c.limits;
@@ -345,6 +345,7 @@
     renderTable();
     renderAtts();
     renderPreview();
+    renderPeople();
   }
 
   async function addList(text) {
@@ -435,67 +436,107 @@
       t.dispatchEvent(new Event('input'));
     }
   });
-  // «Из своих чатов»: people of the personal chats with a label or a status (Метки, статусы и заметки)
-  async function fillChats() {
-    let list = [];
-    try { list = await invoke('bc_chat_filters'); } catch (e) { return; }
-    const sel = q('#bcChats');
-    sel.textContent = '';
-    const head = document.createElement('option'); head.value = ''; head.textContent = list.length ? 'Из своих чатов…' : 'Из своих чатов: нет чатов с метками'; sel.append(head);
-    for (const [f, n, name] of list || []) {
-      const o = document.createElement('option'); o.value = f;
-      o.textContent = (f.startsWith('status:') ? 'Статус' : 'Метка') + ' «' + name + '»' + ` (${n})`;
-      sel.append(o);
-    }
+  // «По статусу» (only where chats have phone numbers): the people of the own chats with a status or a label.
+  // A chip shows one status or label; people are ticked one by one or all at once and go into the same queue.
+  const ppl = q('#bcPeople') && { data: null, f: 'all', q: '', picked: new Set(), chosen: false };
+  const ROWS = 300; // drawn at once; «Отметить всех» takes everyone found
+  function setSource(src) {
+    for (const t of document.querySelectorAll('#bcSrc [role=tab]')) { const on = t.dataset.src === src; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; }
+    q('#bcNums').hidden = src !== 'nums';
+    q('#bcPeople').hidden = src !== 'people';
+    q(src === 'nums' ? '#bcNums .bc-line' : '#bcPeople .bc-line').append(q('#bcNew'));
   }
-  // the people of a label or status, to tick one by one or all at once before they go into the list
-  async function pickChats(f, title) {
-    let lines = [];
-    try { lines = String(await invoke('bc_chats_list', { filter: f })).split('\n').filter(Boolean); } catch (e) { fail(e); return null; }
-    if (!lines.length) { toast('В чатах с такой меткой или статусом нет номеров', { error: true }); return null; }
-    const box = document.createElement('div');
-    box.innerHTML = '<div class="hv-pick-bar"><span></span><button type="button" class="hv-link"></button></div><div class="hv-pick" role="group"></div>';
-    const list = box.querySelector('.hv-pick');
-    lines.forEach((l) => {
-      const i = l.indexOf(';'); const phone = i < 0 ? l : l.slice(0, i); const name = i < 0 ? '' : l.slice(i + 1);
-      const row = document.createElement('label'); row.className = 'hv-pick-row';
-      row.innerHTML = '<input type="checkbox"><b></b><small></small>';
-      row.querySelector('input').value = l; row.querySelector('b').textContent = name || phone; row.querySelector('small').textContent = name ? phone : '';
-      list.append(row);
-    });
-    const boxes = [...list.querySelectorAll('input')];
-    const bar = box.querySelector('.hv-pick-bar span'); const allBtn = box.querySelector('.hv-link');
-    const paint = () => {
-      const n = boxes.filter((x) => x.checked).length;
-      bar.textContent = `${lines.length} ${lines.length === 1 ? 'человек' : 'человек'}${n ? `, отмечено ${n}` : ''}`;
-      allBtn.textContent = n === boxes.length ? 'Снять отметки' : `Отметить всех (${boxes.length})`;
-    };
-    list.addEventListener('change', paint);
-    allBtn.addEventListener('click', () => { const on = boxes.some((x) => !x.checked); boxes.forEach((x) => { x.checked = on; }); paint(); });
-    paint();
-    if (!(await hvDialog({ title, text: 'Отметьте, кому отправить. Можно всех сразу.', ok: 'Добавить в очередь', body: box }))) return null;
-    const picked = boxes.filter((x) => x.checked).map((x) => x.value);
-    if (!picked.length) { toast('Никто не отмечен', { error: true }); return null; }
-    return picked.join('\n');
+  const inFilter = (p, f) => f === 'all' || (f.startsWith('s:') ? p.status === f.slice(2) : p.labels.includes(f.slice(2)));
+  // why this person cannot be added, if so
+  const taken = (p) => {
+    const r = bc?.campaign.recipients.find((x) => x.phone === p.phone);
+    return r ? (r.status === 'pending' ? 'уже в очереди' : STATUS[r.status]) : p.sent ? 'уже писали' : '';
+  };
+  const foundPeople = () => {
+    const text = ppl.q.trim().toLowerCase(), digits = text.replace(/\D/g, '');
+    return ppl.data.people.filter((p) => inFilter(p, ppl.f) && (!text || p.name.toLowerCase().includes(text) || (digits && p.phone.includes(digits))));
+  };
+  const freePhones = (list) => [...new Set(list.filter((p) => !taken(p)).map((p) => p.phone))];
+  function renderPeople() {
+    if (!ppl?.data) return;
+    const { statuses, labels, people, no_number: lost } = ppl.data;
+    const free = new Set(freePhones(people));
+    ppl.picked.forEach((p) => { if (!free.has(p)) ppl.picked.delete(p); });
+    const none = !people.length;
+    q('#bcPplNone').hidden = !none;
+    q('#bcPplBox').hidden = none;
+    q('#bcPplLost').hidden = !lost;
+    q('#bcPplLost span:last-child').textContent = `Без номера телефона: ${lost}. Откройте ${lost === 1 ? 'этот чат' : 'эти чаты'} в аккаунте, и номер появится здесь.`;
+    // every status of the user has its chip, also an empty one: the set is the one they know from the chats
+    const chips = [['all', 'Все', '']].concat(statuses.map((x) => ['s:' + x.id, x.name, x.color]),
+      [...new Set(people.flatMap((p) => p.labels))].sort().map((l) => ['l:' + l, '# ' + l, labels[l] || '#546e7a']));
+    if (!chips.some((c) => c[0] === ppl.f)) ppl.f = 'all';
+    const focus = document.activeElement?.closest?.('#bcPplChips')?.contains(document.activeElement) ? document.activeElement.dataset.f : null;
+    q('#bcPplChips').innerHTML = chips.map(([f, name, color]) => {
+      const n = people.filter((p) => inFilter(p, f)).length;
+      return `<button type="button" class="bc-fchip${n ? '' : ' zero'}" data-f="${esc(f)}" aria-pressed="${f === ppl.f}"${color ? ` style="--c:${esc(color)}"` : ''}>${f.startsWith('s:') ? '<i></i>' : ''}${esc(name)} <b>${n}</b></button>`;
+    }).join('');
+    if (focus) [...q('#bcPplChips').children].find((c) => c.dataset.f === focus)?.focus();
+    const list = foundPeople();
+    const st = new Map(statuses.map((x) => [x.id, x]));
+    const off = live() ? ' disabled' : '';
+    q('#bcPplList').innerHTML = list.slice(0, ROWS).map((p) => {
+      const why = taken(p), s = st.get(p.status);
+      const tags = (s ? `<em class="st" style="--c:${esc(s.color)}">${esc(s.name)}</em>` : '') + p.labels.slice(0, 1).map((l) => `<em style="--c:${esc(labels[l] || '#546e7a')}">${esc(l)}</em>`).join('') + (p.labels.length > 1 ? `<em>+${p.labels.length - 1}</em>` : '');
+      return `<label class="bc-person${why ? ' off' : ''}"><input type="checkbox" value="${esc(p.phone)}"${ppl.picked.has(p.phone) ? ' checked' : ''}${why ? ' disabled' : off}><span><b>${esc(p.name || p.phone)}</b><small>${[why, p.name ? p.phone : '', accName(p.account)].filter(Boolean).map(esc).join(' · ')}</small></span><span class="bc-tags">${tags}</span></label>`;
+    }).join('') + (list.length > ROWS ? `<p class="empty">И ещё ${list.length - ROWS}. Найдите по имени или отметьте всех.</p>` : '')
+      || `<p class="empty">${ppl.q.trim() ? 'Никого не нашлось' : 'С этим статусом чатов пока нет'}</p>`;
+    countPeople();
   }
-  if (q('#bcChats')) {
-    q('#bcChats').addEventListener('focus', fillChats);
-    q('#bcChats').addEventListener('change', async () => {
-      const f = q('#bcChats').value;
-      if (!f) return;
-      const title = q('#bcChats').selectedOptions[0]?.textContent.replace(/\s*\(\d+\)$/, '') || 'Из своих чатов';
-      q('#bcChats').value = '';
-      const text = await pickChats(f, title);
-      if (!text) return;
-      try {
-        const r = await invoke('bc_import', { text });
-        let msg = `Добавлено из чатов: ${r.added}.`;
-        if (r.duplicates) msg += ` Уже в списке: ${r.duplicates}.`;
-        if (r.already_sent) msg += ` Им уже писали раньше, пропущены: ${r.already_sent}.`;
-        toast(msg, { error: !r.added });
-      } catch (e) { fail(e); }
+  function countPeople() {
+    const free = freePhones(foundPeople()), n = ppl.picked.size, on = free.filter((p) => ppl.picked.has(p)).length;
+    q('#bcPplN').textContent = n ? `Выбрано ${n}` : 'Отметьте, кому написать';
+    const all = q('#bcPplAll');
+    all.hidden = !free.length;
+    all.disabled = live();
+    all.dataset.off = on === free.length ? '1' : '';
+    all.textContent = on === free.length ? 'Снять отметки' : `Отметить всех (${free.length})`;
+    q('#bcPplAdd').disabled = !n || live();
+    q('#bcPplAdd .t').textContent = n ? `В очередь (${n})` : 'В очередь';
+  }
+  function loadPeople() {
+    if (!ppl) return Promise.resolve();
+    return invoke('bc_chat_people').then((v) => {
+      ppl.data = v;
+      // someone has a status: the page opens with them, until the user picks a side
+      if (!ppl.chosen && v.people.length) setSource('people');
+      ppl.chosen = true;
+      renderPeople();
+    }).catch(() => {});
+  }
+  if (ppl) {
+    const tabs = [...document.querySelectorAll('#bcSrc [role=tab]')];
+    tabs.forEach((t) => {
+      t.addEventListener('click', () => { ppl.chosen = true; setSource(t.dataset.src); if (t.dataset.src === 'people') loadPeople(); });
+      t.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const o = tabs.find((x) => x !== t); o.click(); o.focus(); } });
     });
-    fillChats();
+    q('#bcPplChips').addEventListener('click', (e) => { const c = e.target.closest('[data-f]'); if (c) { ppl.f = c.dataset.f; renderPeople(); q('#bcPplList').scrollTop = 0; } });
+    q('#bcPplQ').addEventListener('input', (e) => { ppl.q = e.target.value; renderPeople(); });
+    q('#bcPplList').addEventListener('change', (e) => {
+      const { value, checked } = e.target;
+      if (checked) ppl.picked.add(value); else ppl.picked.delete(value);
+      // the same person in two accounts is one tick
+      q('#bcPplList').querySelectorAll('input').forEach((i) => { if (i.value === value) i.checked = checked; });
+      countPeople();
+    });
+    q('#bcPplAll').addEventListener('click', (e) => {
+      const off = !!e.currentTarget.dataset.off;
+      freePhones(foundPeople()).forEach((p) => { if (off) ppl.picked.delete(p); else ppl.picked.add(p); });
+      renderPeople();
+    });
+    q('#bcPplAdd').addEventListener('click', () => {
+      const names = new Map(ppl.data.people.map((p) => [p.phone, p.name]));
+      addList([...ppl.picked].map((p) => `${p};${names.get(p) || ''}`).join('\n')).then(loadPeople);
+    });
+    // statuses are set in the accounts' chats, in the same window
+    addEventListener('focus', loadPeople);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) loadPeople(); });
+    loadPeople();
   }
   // «Шаблон»: a saved template (Настройки → Шаблоны, the same as the quick replies in chats) goes into the
   // text; the text in the field can be kept as a new template
