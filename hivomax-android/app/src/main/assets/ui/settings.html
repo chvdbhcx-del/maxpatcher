@@ -132,9 +132,9 @@
 
     <section class="card" style="--i:6" id="proxy">
       <h2 data-icon="tunnel" data-fam="shield">Прокси</h2>
-      <p class="hint">На Android прокси один на всё приложение: через него идут все аккаунты (отдельный прокси для каждого аккаунта Android не позволяет). HTTP — можно с логином, SOCKS5 — только без логина.</p>
+      <p class="hint">На Android прокси один на всё приложение: через него идут все аккаунты (отдельный прокси для каждого аккаунта Android не позволяет). HTTP и SOCKS5, с логином и без.</p>
       <div class="ai-pad">
-        <label class="ai-field"><span>Адрес прокси</span><input type="text" class="net-field ai-plain" id="pxText" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="http://логин:пароль@1.2.3.4:3128 или socks5://1.2.3.4:1080"></label>
+        <label class="ai-field"><span>Адрес прокси</span><input type="text" class="net-field ai-plain" id="pxText" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="socks5://логин:пароль@1.2.3.4:1080"></label>
         <small class="n-help" id="pxNote">Напрямую, без прокси.</small>
         <div class="net-line"><button class="btn ripple" id="pxSave">Сохранить</button><button class="btn ghost ripple" id="pxOff" data-m="fade" hidden>Выключить прокси</button></div>
       </div>
