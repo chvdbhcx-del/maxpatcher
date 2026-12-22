@@ -306,3 +306,22 @@ body.locked #pages iframe.on{visibility:hidden}
 #lock .lk-note.bad,.lk-note.bad,.row b.bad{color:var(--bad)}
 .lk-form{padding-bottom:12px}
 .lk-form .btn{margin-top:8px}
+
+/* «Группы аккаунтов» (groups.js): кнопка в начале полосы и карточки в настройках */
+#strip .grp{position:relative}
+#strip .grp .ico{background:none;color:var(--t2)}
+#strip .grp .ico svg{width:28px;height:28px}
+#strip .grp .ico .dot{box-shadow:0 0 0 2px var(--strip)}
+#strip .grp.picked .n{color:var(--t1);font-weight:600}
+.gr-head{display:flex;align-items:center;gap:10px;padding:8px 0 2px}
+.gr-dot{position:relative;flex:none;width:22px;height:22px;border-radius:50%;overflow:hidden}
+.gr-dot input{position:absolute;inset:-8px;width:40px;height:40px;opacity:0}
+input[type=text].gr-name{flex:1;min-width:0;margin:0;padding:8px 0;border:0;border-bottom:1px solid transparent;border-radius:0;background:none;font-size:17px;font-weight:600;outline:none}
+input[type=text].gr-name:focus{border-bottom-color:var(--acc)}
+.gr-head .x{color:var(--t2)}
+.gr-acc{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0 12px}
+.gr-acc .chip{max-width:100%;background:var(--bg);padding:8px 13px}
+.gr-acc .chip.on{background:var(--accf)}
+.gr-acc .chip.on i{box-shadow:0 0 0 1.5px #fff}
+.gr-acc .chip.else{opacity:.55}
+.gr-acc .note{margin:0;padding:0}

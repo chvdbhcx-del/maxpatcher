@@ -13,6 +13,7 @@ const rpBtn = document.getElementById('rpBtn');
 const lockBtn = document.getElementById('lock');
 const inBtn = document.getElementById('inBtn');
 const chBtn = document.getElementById('chBtn');
+const grpBtn = document.getElementById('grpBtn');
 let snap = { accounts: [], active: null, panel_open: false };
 let dragId = null;
 let pendingReveal = null; // id of a tile moved with Alt+↑/↓: scroll it into view on the next render
@@ -26,6 +27,7 @@ rpBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('repeat');
 lockBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('lock');
 inBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('inbox');
 chBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('chats');
+grpBtn.querySelector('.f-icon').innerHTML = hvFamilyIcon('folder');
 document.querySelectorAll('.ripple').forEach(hvRipple);
 
 function fmtTime(sec) {
@@ -82,7 +84,7 @@ function clearOver() { list.querySelectorAll('.over, .over-after').forEach((x) =
 
 const unreadWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'непрочитанное' : 'непрочитанных');
 
-function update(b, a, i) {
+function update(b, a, i, n) {
   b.classList.toggle('active', a.id === snap.active && !snap.panel_open);
   b.classList.toggle('asleep', a.asleep && !a.checking);
   b.classList.toggle('checking', a.checking);
@@ -95,7 +97,7 @@ function update(b, a, i) {
   b.title = [a.name, a.unread ? `${a.unread} ${unreadWord(a.unread)}` : '', state, a.ai ? `Автоответы: ${a.ai.note}` : a.keep_awake && snap.settings?.sleep ? 'Не усыплять' : '', a.personal_only ? 'Только личные сообщения: счётчик и уведомления без групп' : '', a.net_now && a.net_now.kind === 'proxy' ? `Прокси: ${a.net_now.label}` : a.net_now && a.net_now.kind === 'wg' ? `WireGuard: ${a.net_now.label}` : '', 'Правый клик — меню · порядок: перетаскивание или Alt+↑/↓'].filter(Boolean).join('\n');
   b.setAttribute('aria-selected', String(b.classList.contains('active')));
   b.setAttribute('aria-posinset', String(i + 1));
-  b.setAttribute('aria-setsize', String(snap.accounts.length));
+  b.setAttribute('aria-setsize', String(n));
   b.setAttribute('aria-label', [a.name, a.unread ? `${a.unread} ${unreadWord(a.unread)}` : '', a.checking ? 'проверяется' : a.asleep ? 'спит' : '', a.ai ? (a.ai.paused ? 'автоответы на паузе' : 'автоответы включены') : a.keep_awake && snap.settings?.sleep ? 'не усыплять' : ''].filter(Boolean).join(', '));
   const icon = b.querySelector('.f-icon');
   let badge = icon.querySelector('.badge:not(.leaving)');
@@ -140,20 +142,43 @@ function renderRailButtons() {
   document.querySelector('.divider.top').hidden = railButtons.every(([b]) => b.hidden); // no line over nothing
 }
 
+// «Группы»: the picked group leaves only its accounts on the rail; the tile says which and opens the menu (main.rs)
+const group = () => (snap.groups && snap.groups.list.find((g) => g.id === snap.groups.current)) || null;
+function shown() {
+  const g = group();
+  return g ? snap.accounts.filter((a) => g.accounts.includes(a.id)) : snap.accounts;
+}
+grpBtn.addEventListener('click', () => invoke('groups_menu'));
+grpBtn.addEventListener('contextmenu', (e) => { e.preventDefault(); invoke('groups_menu'); });
+function renderGroup() {
+  const g = group();
+  grpBtn.hidden = !(snap.groups && snap.groups.list.length);
+  grpBtn.classList.toggle('on', !!g);
+  grpBtn.style.setProperty('--c', g ? g.color : '');
+  grpBtn.querySelector('.f-title').textContent = g ? g.name : 'Группы';
+  // what waits unread in the accounts the group leaves out
+  const rest = g ? snap.accounts.filter((a) => !g.accounts.includes(a.id)).reduce((n, a) => n + a.unread, 0) : 0;
+  grpBtn.classList.toggle('rest', rest > 0);
+  grpBtn.title = g ? `Группа ${hvQ(g.name)}: показаны только её аккаунты${rest ? `\nВ остальных: ${rest} ${unreadWord(rest)}` : ''}` : 'Группы аккаунтов: что показывать на полосе';
+  grpBtn.setAttribute('aria-label', grpBtn.title.replace('\n', '. '));
+}
+
 function render() {
   renderRailButtons();
+  renderGroup();
+  const accounts = shown();
   // keep existing tiles (no re-animation), add new, drop removed, reorder
   const focused = document.activeElement;
   const tilesNow = () => [...list.querySelectorAll('.acct:not(.leaving)')];
   const slide = hvFlip(tilesNow); // reordered tiles glide to their new places
   const have = new Map(tilesNow().map((el) => [el.dataset.id, el]));
   let prev = pill;
-  for (const [i, a] of snap.accounts.entries()) {
+  for (const [i, a] of accounts.entries()) {
     let b = have.get(a.id);
     if (!b) b = tile(a);
     have.delete(a.id);
     if (prev.nextSibling !== b) prev.after(b);
-    update(b, a, i);
+    update(b, a, i, accounts.length);
     prev = b;
   }
   // a removed account's tile shrinks away, then the tiles below move up
@@ -296,9 +321,9 @@ list.addEventListener('keydown', (e) => {
   if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
     e.preventDefault();
     const id = tiles[i].dataset.id;
-    const ids = snap.accounts.map((x) => x.id);
-    const k = ids.indexOf(id) + (e.key === 'ArrowUp' ? -1 : 1);
-    if (k >= 0 && k < ids.length) { pendingReveal = id; invoke('account_move', { id, to: k }); }
+    // to the place of the next tile on the rail: a group may hide the accounts between them
+    const near = tiles[i + (e.key === 'ArrowUp' ? -1 : 1)];
+    if (near) { pendingReveal = id; invoke('account_move', { id, to: snap.accounts.findIndex((x) => x.id === near.dataset.id) }); }
     return;
   }
   let j;

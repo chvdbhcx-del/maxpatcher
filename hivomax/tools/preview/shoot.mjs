@@ -3,6 +3,10 @@
 import { createRequire } from 'node:module'; const { chromium } = createRequire(import.meta.url)('playwright'); import { serve } from './serve.mjs'; import fs from 'node:fs';
 const out = process.argv[2] || 'shots'; fs.mkdirSync(out, { recursive: true });
 const ALL = {
+  // «Группы аккаунтов»
+  'groups-1-light': { s: 'settings-group', scheme: 'light', el: '#groupsCard', dpr: 2 }, 'groups-2-dark': { s: 'settings-group', scheme: 'dark', el: '#groupsCard', dpr: 2 },
+  'groups-3-empty-light': { s: 'settings', scheme: 'light', el: '#groupsCard', dpr: 2 }, 'groups-4-rail-light': { s: 'main-group', scheme: 'light', dpr: 2 },
+  'groups-5-picked-dark': { s: 'main-grouppick', scheme: 'dark', dpr: 2 }, 'groups-6-add-light': { s: 'settings-group', scheme: 'light', el: '#groupsCard', click: 'pane:#grAdd', dpr: 2 },
   // «Блокировка»
   'lock-1-off-light': { s: 'settings', scheme: 'light', el: '#lockCard', dpr: 2 }, 'lock-2-on-dark': { s: 'settings-lock', scheme: 'dark', el: '#lockCard', dpr: 2 },
   'lock-3-dialog-light': { s: 'settings-lock', scheme: 'light', click: 'pane:#lockChange', dpr: 2 }, 'lock-4-rail-light': { s: 'main-lock', scheme: 'light', dpr: 2 },

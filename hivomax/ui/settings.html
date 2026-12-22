@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="autoreply.css">
 <link rel="stylesheet" href="repeat.css">
 <link rel="stylesheet" href="inbox.css">
+<link rel="stylesheet" href="groups.css">
 <link rel="stylesheet" href="motion.css">
 </head>
 <body>
@@ -54,6 +55,14 @@
       <button class="row link ripple" id="add"><span class="ic" data-icon="plus"></span>Добавить аккаунт</button>
       <div class="add-form" id="addForm" hidden></div>
       <p class="hint">У каждого аккаунта свой постоянный профиль (куки, хранилище, база), вход сохраняется после перезагрузки.<span id="orderHint" data-m="fade"> Порядок меняется перетаскиванием в левой полосе или клавишами Alt+↑/↓ на выбранном аккаунте.</span></p>
+    </section>
+
+    <section class="card" id="groupsCard" style="--i:1">
+      <h2 data-icon="folder" data-fam="folder">Группы аккаунтов</h2>
+      <p class="hint">Например «Работа» и «Личное». На полосе появится кнопка «Группы»: выбранная группа оставляет на полосе, во «Входящих» и во «Всех чатах» только свои аккаунты. Остальные продолжают работать.</p>
+      <div id="grList" role="list" aria-label="Группы аккаунтов"></div>
+      <p class="empty" id="grNone" data-m="fade">Групп пока нет.</p>
+      <button class="row link ripple" id="grAdd"><span class="ic" data-icon="plus"></span>Добавить группу</button>
     </section>
 
     <section class="card" id="generalCard" style="--i:1">
@@ -488,6 +497,7 @@
   <script src="switch.js"></script>
   <script src="backup.js"></script>
   <script src="lockset.js"></script>
+  <script src="groups.js"></script>
   <script src="night.js"></script>
   <script src="family-nav.js"></script>
 </body>

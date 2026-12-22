@@ -19,9 +19,11 @@
   var CHATS = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z"/></svg>';
 
   var later = 0;
+  /** Аккаунты выбранной группы (groups.js), без групп — все. */
+  function shown() { return S.accounts.filter(function (a) { return !H.ext.groups || H.ext.groups.shows(a.id); }); }
   function collect() {
     var out = [];
-    S.accounts.forEach(function (a) {
+    shown().forEach(function (a) {
       var w = H.win(a.id), list = null;
       try { list = w && w.__hvInboxScan ? w.__hvInboxScan() : null; } catch (e) { list = null; }
       (list || []).forEach(function (r) { out.push(Object.assign({ acc: a.id }, r)); });
@@ -98,7 +100,7 @@
     } else h += '<p class="empty">' + (filter === "all" ? (all ? "Чатов пока нет. Откройте аккаунт, и его чаты появятся здесь." : "Все чаты прочитаны, отмеченных чатов нет.") : "В этом фильтре пусто.") + "</p>";
     var off = all ? 0 : later;
     if (off) h += '<p class="hint">Отложено чатов: ' + off + ". Они вернутся сюда через час, а пока видны во «Всех чатах».</p>";
-    var asleep = S.accounts.filter(function (a) { return !H.awake(a.id); });
+    var asleep = shown().filter(function (a) { return !H.awake(a.id); });
     if (asleep.length) h += '<p class="hint">Спят и не показаны: ' + asleep.map(function (a) { return esc(a.name); }).join(", ") + ". Откройте аккаунт, чтобы его чаты появились здесь.</p>";
     h += '<p class="hint">Статус, метки и заметку чата ставят в полосе под заголовком открытого чата.</p>';
     return h + "</div>";
@@ -135,7 +137,7 @@
   }
   function total() {
     var n = 0;
-    S.accounts.forEach(function (a) { n += S.unread[a.id] || 0; });
+    shown().forEach(function (a) { n += S.unread[a.id] || 0; });
     return n;
   }
   H.ext.chats = {

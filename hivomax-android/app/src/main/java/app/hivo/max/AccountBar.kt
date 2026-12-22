@@ -48,6 +48,8 @@ class AccountBar(context: Context, private val listener: Listener, private val w
         fun onMenu(id: String, anchor: View)
         fun onAdd()
         fun onSettings()
+        /** «Группы»: which accounts the strip shows. */
+        fun onGroups() {}
         /** «Модули»: the menu of автоответы, автоповтор, рассылка. */
         fun onModules() {}
     }
@@ -56,6 +58,7 @@ class AccountBar(context: Context, private val listener: Listener, private val w
     private val scroll = HorizontalScrollView(context)
     private val strip = PillStrip(context)
     private val add = Tile(context, Tile.Kind.ADD)
+    private val groups = Tile(context, Tile.Kind.GROUPS)
     private val ai = Tile(context, Tile.Kind.TOOLS)
     private val gear = Tile(context, Tile.Kind.SETTINGS)
     private val sep = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -69,6 +72,9 @@ class AccountBar(context: Context, private val listener: Listener, private val w
         scroll.isHorizontalScrollBarEnabled = false
         scroll.isFillViewport = false
         scroll.overScrollMode = OVER_SCROLL_NEVER
+        groups.setOnClickListener { listener.onGroups() }
+        groups.visibility = GONE
+        addView(groups, LayoutParams((44 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         strip.orientation = HORIZONTAL
         strip.setPadding((4 * dp).toInt(), 0, 0, 0)
         scroll.addView(strip, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -93,6 +99,17 @@ class AccountBar(context: Context, private val listener: Listener, private val w
         super.onDraw(canvas)
         // a hairline under the strip, at the top of the screen
         canvas.drawRect(0f, height - dp.coerceAtLeast(1f), width.toFloat(), height.toFloat(), sep)
+    }
+
+    /** The «Группы» tile, once there are groups: the folder takes the colour of the one shown; [rest]: the accounts it leaves out have unread. */
+    fun renderGroups(any: Boolean, shown: Group?, rest: Boolean) {
+        groups.visibility = if (any) VISIBLE else GONE
+        groups.isSelected = shown != null
+        groups.color = shown?.color?.toColorInt() ?: Color.GRAY
+        groups.dot = shown != null && rest
+        groups.contentDescription = shown?.let { "Группа «${it.name}», показаны только её аккаунты" + if (rest) ", в остальных есть непрочитанные" else "" }
+            ?: "Группы аккаунтов"
+        groups.invalidate()
     }
 
     /** [aiMark]: the modules together "on", "paused" or "off"; [aiOpen]: a module page is open. */
@@ -219,7 +236,7 @@ class AccountBar(context: Context, private val listener: Listener, private val w
 
     /** One tile of the strip, drawn by hand so it matches the desktop rail. */
     class Tile(context: Context, val kind: Kind) : View(context) {
-        enum class Kind { ACCOUNT, ADD, TOOLS, SETTINGS }
+        enum class Kind { ACCOUNT, ADD, GROUPS, TOOLS, SETTINGS }
 
         var accountId: String? = null
         var label = ""
@@ -336,6 +353,16 @@ class AccountBar(context: Context, private val listener: Listener, private val w
                     else if (keep) mark(canvas, cx + 14 * dp, cy + 14 * dp, moon = false)
                 }
                 Kind.ADD -> fill(canvas, cx, cy, PLUS, fg2)
+                Kind.GROUPS -> {
+                    fill(canvas, cx, cy, FOLDER, if (isSelected) color else fg2)
+                    if (dot) {
+                        p.style = Paint.Style.FILL
+                        p.color = surface
+                        canvas.drawCircle(cx + 11 * dp, cy - 9 * dp, 5.5f * dp, p)
+                        p.color = accent
+                        canvas.drawCircle(cx + 11 * dp, cy - 9 * dp, 4 * dp, p)
+                    }
+                }
                 Kind.TOOLS -> {
                     // filled like «+» and the gear next to it (the family icons are filled)
                     fill(canvas, cx, cy, TOOLS, if (isSelected) accent else fg2)
@@ -413,6 +440,7 @@ class AccountBar(context: Context, private val listener: Listener, private val w
         }
 
         companion object {
+            private val FOLDER = PathParser.createPathFromPathData(Sheet.FAMILY.getValue("fam.folder"))
             private val PLUS = PathParser.createPathFromPathData(Sheet.FAMILY.getValue("fam.plus"))
             private val ON = 0xFF22B07D.toInt()
             /** «Модули»: four rounded squares. */

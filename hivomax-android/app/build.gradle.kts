@@ -6,7 +6,7 @@ plugins {
 // The version lives here; the build number is HIVOMAX_BUILD (the CI run, 0 for a hand build).
 // The in-app updater compares both with the hivomax-v<version>-build.<n> releases (one for both apps: the
 // version must equal hivomax/Cargo.toml, hivomax.yml checks it).
-val appVersion = "0.3.13"
+val appVersion = "0.3.14"
 val buildNumber = (System.getenv("HIVOMAX_BUILD") ?: "0").toInt()
 require(buildNumber in 0..999) { "HIVOMAX_BUILD must be 0..999" }
 val (vMajor, vMinor, vPatch) = appVersion.split(".").map { it.toInt() }
@@ -102,7 +102,7 @@ val hivoUi = tasks.register<Copy>("hivoUi") {
     into(layout.buildDirectory.dir("generated/hivo-ui"))
     from(rootProject.file("../hivomax/ui")) {
         include("family.css", "fonts/*", "logo.png", "hivo.css", "icons.js", "family-icons.js", "motion.js", "motion.css", "autoreply.js", "autoreply.css", "repeat.js", "repeat.css",
-            "templates.js", "night.js", "backup.js", "lockset.js", "broadcast.js", "broadcast.css", "net.css", "net.js", "inbox.js", "inbox.css")
+            "templates.js", "night.js", "backup.js", "lockset.js", "groups.js", "groups.css", "broadcast.js", "broadcast.css", "net.css", "net.js", "inbox.js", "inbox.css")
         into("ui")
     }
     from(rootProject.file("../hivomax/src")) {

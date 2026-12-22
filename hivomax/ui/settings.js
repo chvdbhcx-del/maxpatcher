@@ -658,8 +658,8 @@ listen('opened', () => enter());
 async function runIntent(intent, solo) {
   await ready;
   let stay = false;
-  if (intent === 'rail') { // the rail's right-click menu: «Кнопки на полосе…»
-    const c = $('#railCard');
+  if (intent === 'rail' || intent === 'groups') { // the rail's menus: «Кнопки на полосе…», «Настроить группы…»
+    const c = $(intent === 'rail' ? '#railCard' : '#groupsCard');
     c.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     if (window.hvFlash) hvFlash(c);
     return;

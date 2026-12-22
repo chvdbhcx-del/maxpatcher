@@ -188,6 +188,10 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
                         val r = runCatching { hub.backupRestore(args.optString("json")) }
                         answer(r.isSuccess, JSONObject.quote(r.getOrNull() ?: r.exceptionOrNull()?.message ?: "Ошибка"))
                     }
+                    "groups_set" -> {
+                        hub.setGroups(args.optJSONArray("list") ?: org.json.JSONArray())
+                        answer(true, "null")
+                    }
                     "sort_get" -> answer(true, hub.sort.toString())
                     "sort_set" -> answer(true, hub.setSort(args.optJSONObject("config") ?: JSONObject()).toString())
                     "px_get" -> answer(true, hub.proxy.view().toString())

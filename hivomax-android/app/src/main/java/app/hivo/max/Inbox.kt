@@ -16,7 +16,7 @@ class Inbox(private val hub: Hub) {
 
     /** Asks every loaded page, then answers with inbox::View {accounts, rows} on the main thread. */
     fun get(reply: (JSONObject) -> Unit) {
-        val accounts = hub.store.accounts.toList()
+        val accounts = hub.store.accounts.filter { hub.store.groups.shows(it.id) }
         val loaded = accounts.filter { hub.pages[it.id]?.web != null }
         val got = LinkedHashMap<String, List<JSONObject>>()
         var left = loaded.size

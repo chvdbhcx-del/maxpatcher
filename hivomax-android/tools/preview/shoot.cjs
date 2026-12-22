@@ -92,7 +92,7 @@ const scenarios = bcOnly ? bcd.scenarios(demo) : rpOnly ? rp.scenarios(demo) : a
     });
     await page.addInitScript(({ state, view, models, test, rpv, bcv, pxv }) => {
       // the app's answers to the «ИИ-ответы» and «Повтор» modules (SettingsPanel.kt → AiEngine / RepeatEngine), made up
-      const answer = (cmd) => ({ ai_get: view, ai_set: view, ai_models: models, ai_test: test, ai_detect: { provider: 'openrouter', sure: true }, rp_get: rpv, rp_set: rpv, bc_get: bcv, px_get: pxv, tpl_get: [], night_set: view, sort_get: { enabled: true, rules: [{ id: 'pinned', on: true }, { id: 'unread', on: true }, { id: 'status', on: true }, { id: 'labels', on: false }, { id: 'done', on: true }] } })[cmd];
+      const answer = (cmd) => ({ ai_get: view, ai_set: view, ai_models: models, ai_test: test, ai_detect: { provider: 'openrouter', sure: true }, rp_get: rpv, rp_set: rpv, bc_get: bcv, px_get: pxv, tpl_get: [], night_set: view, groups_set: true, sort_get: { enabled: true, rules: [{ id: 'pinned', on: true }, { id: 'unread', on: true }, { id: 'status', on: true }, { id: 'labels', on: false }, { id: 'done', on: true }] } })[cmd];
       window.HivoNative = {
         state: () => JSON.stringify(state),
         call: (c, a) => {
