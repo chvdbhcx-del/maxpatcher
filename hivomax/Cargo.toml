@@ -2,7 +2,7 @@
 
 [package]
 name = "hivomax"
-version = "0.3.12"
+version = "0.3.13"
 edition = "2021"
 rust-version = "1.85"
 license = "GPL-3.0-or-later"
@@ -20,6 +20,8 @@ url = "2"
 ureq = { version = "2", default-features = false, features = ["tls", "json", "socks-proxy"] }
 minisign-verify = "0.2"
 sha2 = "0.10"
+# the password of «Блокировка» (src/lock.rs)
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 getrandom = "0.2"
 tauri-plugin-notification = "2"
 # WireGuard per account (src/wg.rs): the tunnel runs inside the app (boringtun = WireGuard, smoltcp = TCP/IP

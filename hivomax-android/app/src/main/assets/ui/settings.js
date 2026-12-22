@@ -30,7 +30,7 @@ window.invoke = (cmd, args = {}, opts = {}) => {
     args = { name: decodeURIComponent(h['x-name'] || ''), type: decodeURIComponent(h['x-type'] || ''), b64: toB64(args) };
   }
   // «Повтор» (hivomax/ui/repeat.js) answers the same way, through its own channel call('rp', …)
-  const ch = cmd.startsWith('rp_') ? 'rp' : cmd.startsWith('bc_') ? 'bc' : /^(tpl|inbox|px|sort|backup)_/.test(cmd) ? 'app' : 'ai';
+  const ch = cmd.startsWith('rp_') ? 'rp' : cmd.startsWith('bc_') ? 'bc' : /^(tpl|inbox|px|sort|backup|lock)_/.test(cmd) ? 'app' : 'ai';
   if (cmd === 'bc_attach_data') {
     // the preview's bytes come back as base64
     return new Promise((resolve, reject) => {

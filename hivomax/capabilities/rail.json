@@ -3,6 +3,6 @@
   "identifier": "ui",
   "description": "Only our local pages (rail, settings panel, microphone/camera prompt) talk to the app. Max pages (remote) get no IPC.",
   "windows": ["main"],
-  "webviews": ["rail", "panel", "ask"],
+  "webviews": ["rail", "panel", "ask", "lock"],
   "permissions": ["core:event:default"]
 }

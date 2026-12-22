@@ -81,6 +81,19 @@
         <option value="85">85%</option><option value="90">90%</option><option value="100">100%</option><option value="110">110%</option><option value="125">125%</option><option value="150">150%</option></select></label>
     </section>
 
+    <section class="card" id="lockCard" style="--i:3">
+      <h2 data-icon="lock" data-fam="lock">Блокировка</h2>
+      <p class="hint">Hivo Max открывается по паролю: при запуске, после кнопки «Заблокировать» и когда приложение долго свёрнуто. Аккаунты при этом работают, а уведомления приходят без текста сообщений. Это блокировка экрана: данные Max в телефоне она не шифрует.</p>
+      <div id="lockOn" hidden>
+        <label class="row sel"><span><b>Автоблокировка</b><small>Через сколько времени в фоне Hivo Max заблокируется само.</small></span><select id="lockAuto">
+          <option value="0">Никогда</option><option value="1">1 мин</option><option value="5">5 мин</option><option value="15">15 мин</option><option value="60">1 ч</option><option value="240">4 ч</option></select></label>
+        <button class="row link ripple" id="lockNow"><span class="ic" data-icon="lock"></span>Заблокировать сейчас</button>
+        <button class="row link ripple" id="lockChange"><span class="ic" data-icon="edit"></span>Сменить пароль</button>
+        <button class="row link ripple" id="lockOff"><span class="ic" data-icon="close"></span>Выключить блокировку</button>
+      </div>
+      <button class="row link ripple" id="lockSet"><span class="ic" data-icon="plus"></span>Задать пароль</button>
+    </section>
+
     <section class="card" style="--i:3">
       <h2 data-icon="moon" data-fam="moon">Спящий режим</h2>
       <label class="row sw"><span><b>Усыплять неактивные аккаунты</b><small>Экономит память и батарею: загружены только открытый, последние и «Не усыплять». Спящие по очереди проверяются, счётчики обновляются.</small></span><input type="checkbox" data-k="sleep"><i></i></label>
@@ -432,6 +445,7 @@
   <script src="inbox.js"></script>
   <script src="night.js"></script>
   <script src="backup.js"></script>
+  <script src="lockset.js"></script>
   <script src="broadcast.js"></script>
 </body>
 </html>
