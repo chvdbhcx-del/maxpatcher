@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/maxdom.js (HEAD, d2802bf) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/maxdom.js (HEAD, 0cee161) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Max page helpers shared by labels.js, templates.js, personal.js and repeat.js (window.__hvDom).
 //
 // web.max.ru has no module loader to borrow data from (unlike WhatsApp Web), so everything here
@@ -119,7 +119,7 @@
     }
     return rs[0].parentElement;
   };
-  const searchField = () => all('input[type=search], input[type=text], input:not([type])').find((f) => f.getBoundingClientRect().left < W() * 0.5 && f.getBoundingClientRect().top < 160) || null;
+  const searchField = () => all('input[type=search], input[type=text], input:not([type])').find((f) => !f.closest('[data-label]') && f.getBoundingClientRect().left < W() * 0.5 && f.getBoundingClientRect().top < 160) || null;
 
   // ---- the open chat (right side)
   const right = (el) => el.getBoundingClientRect().right > W() * 0.4;
