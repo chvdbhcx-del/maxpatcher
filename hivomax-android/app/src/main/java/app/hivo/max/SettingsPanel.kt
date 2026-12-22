@@ -196,6 +196,10 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
                         val err = hub.setProxy(args.optString("text"), args.optBoolean("force"))
                         main.post { answer(err == null, if (err == null) hub.proxy.view().toString() else JSONObject.quote(err)) }
                     }.start()
+                    "inbox_act" -> {
+                        val err = hub.inbox.act(args.optString("account"), args.optJSONArray("chats") ?: org.json.JSONArray(), args.optString("act"))
+                        answer(err == null, if (err == null) "null" else JSONObject.quote(err))
+                    }
                     "inbox_go" -> {
                         val err = hub.inbox.go(args.optString("account"), args.optString("key"))
                         answer(err == null, if (err == null) "null" else JSONObject.quote(err))
