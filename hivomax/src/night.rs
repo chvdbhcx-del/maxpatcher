@@ -104,6 +104,40 @@ pub fn window_key(from: u32, to: u32, local: i64) -> Option<i64> {
     inside.then(|| (local - from as i64).div_euclid(1440))
 }
 
+/// The hours «с» and «до» as minutes since midnight; None = a value that is no time.
+pub fn hours(from: &str, to: &str) -> Option<(u32, u32)> {
+    Some((parse_hm(from)?, parse_hm(to)?))
+}
+
+/// «Тихие часы» as they are kept: «9:5» becomes «09:05», a value that is no time the usual one.
+pub fn clean_hours(from: &str, to: &str) -> (String, String) {
+    (
+        hm(parse_hm(from).unwrap_or(22 * 60)),
+        hm(parse_hm(to).unwrap_or(8 * 60)),
+    )
+}
+
+/// Minutes since midnight on the computer's own clock.
+#[cfg(windows)]
+pub fn clock_min() -> i64 {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetLocalTime(p: *mut [u16; 8]);
+    }
+    // SYSTEMTIME: year, month, day of week, day, hour, minute, second, millisecond
+    let mut t = [0u16; 8];
+    // SAFETY: a valid out pointer to the 16 bytes of a SYSTEMTIME.
+    unsafe { GetLocalTime(&mut t) };
+    i64::from(t[4]) * 60 + i64::from(t[5])
+}
+
+/// Only Windows is released; elsewhere (tests) the clock is UTC.
+#[cfg(not(windows))]
+pub fn clock_min() -> i64 {
+    let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    s.map_or(0, |d| (d.as_secs() / 60 % 1440) as i64)
+}
+
 fn hm(m: u32) -> String {
     format!("{:02}:{:02}", m / 60, m % 60)
 }
@@ -317,6 +351,14 @@ mod tests {
             local_min(Zone::Kyiv, utc(2026, 12, 17, 17, 0)).rem_euclid(1440),
             19 * 60
         );
+    }
+
+    #[test]
+    fn quiet_hours_are_kept_as_times() {
+        assert_eq!(clean_hours("9:05", "x"), ("09:05".into(), "08:00".into()));
+        assert_eq!(hours("22:00", "08:00"), Some((1320, 480)));
+        assert_eq!(hours("25:00", "08:00"), None);
+        assert!((0..1440).contains(&clock_min()));
     }
 
     #[test]

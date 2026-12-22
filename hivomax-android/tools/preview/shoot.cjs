@@ -49,7 +49,7 @@ const demo = (over = {}) => Object.assign({
     { id: 'a3', name: 'Магазин «Ромашка»', color: '#7B61FF', keep_awake: false, media: { mic: 'allow', camera: 'ask' }, unread: 12, asleep: true, checking: false, checked_ago_min: 7 },
   ],
   active: 'a1',
-  settings: { sleep: true, keep_recent: 2, sleep_after_min: 10, check_every_min: 15, files: 'picker', notifications: true, background: true, zoom: 100, hide_bar_on_keyboard: true },
+  settings: { sleep: true, keep_recent: 2, sleep_after_min: 10, check_every_min: 15, files: 'picker', notifications: true, quiet: true, quiet_from: '22:00', quiet_to: '08:00', background: true, zoom: 100, hide_bar_on_keyboard: true },
   version: '0.1.0', build: 0, multi_profile: true,
   android: { mic: true, camera: false, notifications: true, notifications_on: true, installs: false },
   update: null, update_state: '', update_busy: false,

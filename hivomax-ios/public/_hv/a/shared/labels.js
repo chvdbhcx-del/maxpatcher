@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/labels.js (HEAD, 0cee161) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/labels.js (HEAD, c386cb6) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Метки, статусы и заметки in a Max page (web.max.ru), as in Hivo WA and Hivogram.
 // A strip under the open chat's header: the dialog's status (Новый / В работе / Ждёт клиента /
 // Готово, or the user's own), its labels and a private note. The chat list shows the status and labels next to each

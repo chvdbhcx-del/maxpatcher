@@ -82,4 +82,15 @@ class NightTest {
         assertEquals(Night.Decision.OperatorPause, Night.decide(null, "private", hand, 1000, clock, night))
         assertFalse(reply(AutoReply.ChatRec(stopped = "остановлено вами"), msgs, "private"))
     }
+
+    @Test
+    fun quietHours() {
+        val s = Settings.fromJson(org.json.JSONObject("""{"quiet":true,"quiet_from":"9:05","quiet_to":"xx"}"""))
+        assertEquals("09:05", s.quietFrom)
+        assertEquals("08:00", s.quietTo)
+        s.patch(org.json.JSONObject("""{"quiet_from":"22:00"}"""))
+        assertEquals(listOf(true, true, false, false), listOf(22 * 60L, 3 * 60L, 8 * 60L, 12 * 60L).map { s.quietAt(it) })
+        s.quiet = false
+        assertEquals(false, s.quietAt(3 * 60L))
+    }
 }

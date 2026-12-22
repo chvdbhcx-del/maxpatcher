@@ -3,6 +3,8 @@
 import { createRequire } from 'node:module'; const { chromium } = createRequire(import.meta.url)('playwright'); import { serve } from './serve.mjs'; import fs from 'node:fs';
 const out = process.argv[2] || 'shots'; fs.mkdirSync(out, { recursive: true });
 const ALL = {
+  // «Тихие часы»
+  'quiet-1-light': { s: 'settings-quiet', scheme: 'light', el: '#generalCard', dpr: 2 }, 'quiet-2-off-dark': { s: 'settings', scheme: 'dark', el: '#generalCard', dpr: 2 },
   // «Кнопки на полосе»
   'railbtn-1-settings-light': { s: 'settings-railhide', scheme: 'light', el: '#railCard', dpr: 2 }, 'railbtn-2-settings-dark': { s: 'settings-railhide', scheme: 'dark', el: '#railCard', dpr: 2 },
   'railbtn-3-main-light': { s: 'main-railhide', scheme: 'light', dpr: 2 }, 'railbtn-4-row-click': { s: 'settings-railhide', scheme: 'light', el: '#railCard', click: 'pane:label[for="s-rail_bcast"] b' },

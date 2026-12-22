@@ -295,7 +295,9 @@ function renderSettings() {
   const s = snap.settings;
   document.querySelectorAll('[data-k]').forEach((el) => {
     const v = s[el.dataset.k];
-    if (el.type === 'checkbox') el.checked = !!v; else el.value = String(v);
+    if (el.type === 'checkbox') el.checked = !!v;
+    // a time being typed is not taken away by a refresh
+    else if (el.type !== 'text' || document.activeElement !== el) el.value = String(v);
   });
   document.querySelectorAll('input[name=files]').forEach((r) => { r.checked = r.value === s.files; });
   // «Кнопки на полосе»: a hidden module opens from its row

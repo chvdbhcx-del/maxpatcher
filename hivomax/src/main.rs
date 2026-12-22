@@ -60,6 +60,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tauri::{
     menu::{CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::{
         DownloadEvent, NewWindowResponse, PermissionKind, PermissionResponse, WebviewBuilder,
     },
@@ -228,7 +229,13 @@ struct Settings {
     /// Page zoom for every Max page, percent.
     zoom: u32,
     notifications: bool,
+    /// «Тихие часы»: no notifications of new messages from `quiet_from` till `quiet_to` by the computer's clock.
+    quiet: bool,
+    quiet_from: String,
+    quiet_to: String,
     autostart: bool,
+    /// «Сворачивать в трей»: the close button hides the window, the accounts go on in the background.
+    close_to_tray: bool,
     /// With a proxy or WireGuard, calls go straight (the computer's IP) instead of only through the
     /// proxy. For when calls through the proxy do not connect. Applies after a restart.
     calls_direct: bool,
@@ -274,7 +281,11 @@ impl Default for Settings {
             check_every_min: 10,
             zoom: 100,
             notifications: true,
+            quiet: false,
+            quiet_from: "22:00".into(),
+            quiet_to: "08:00".into(),
             autostart: false,
+            close_to_tray: false,
             calls_direct: false,
             rail_inbox: true,
             rail_chats: true,
@@ -291,6 +302,7 @@ impl Settings {
         self.sleep_after_min = self.sleep_after_min.clamp(1, 24 * 60);
         self.check_every_min = self.check_every_min.clamp(2, 24 * 60);
         self.zoom = self.zoom.clamp(50, 200);
+        (self.quiet_from, self.quiet_to) = night::clean_hours(&self.quiet_from, &self.quiet_to);
         self
     }
 }
@@ -1531,6 +1543,22 @@ fn local_page<R: Runtime>(app: &AppHandle<R>, label: &str, page: &str) -> Webvie
     b
 }
 
+/// «Тихие часы» for the page: personal.js keeps back its notifications between these minutes of the day.
+fn quiet_script(s: &Settings) -> String {
+    match night::hours(&s.quiet_from, &s.quiet_to).filter(|_| s.quiet) {
+        Some((from, to)) => format!("window.__hvQuiet = [{from}, {to}];"),
+        None => "window.__hvQuiet = null;".into(),
+    }
+}
+
+/// It is «Тихие часы» now: a sleeping account's new messages raise no notification either.
+fn quiet_now<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let s = settings(app);
+    s.quiet
+        && night::hours(&s.quiet_from, &s.quiet_to)
+            .is_some_and(|(from, to)| night::window_key(from, to, night::clock_min()).is_some())
+}
+
 fn permission<R: Runtime>(webview: &Webview<R>, kind: PermissionKind) -> PermissionResponse {
     let app = webview.app_handle();
     if kind == PermissionKind::Notifications && !settings(app).notifications {
@@ -1869,6 +1897,7 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
         .initialization_script(PHOTOS_SCRIPT)
         .initialization_script(templates_script(app))
         .initialization_script(labels_script(app, id))
+        .initialization_script(quiet_script(&settings))
         .initialization_script(PERSONAL_SCRIPT.replace(
             "__PERSONAL__",
             if personal_only(app, id) {
@@ -2168,7 +2197,7 @@ fn on_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) {
     };
     // A background check found new messages: one summary toast per account
     // (a loaded Max page shows its own notifications).
-    if checking && n > previous.unwrap_or(0) && settings(app).notifications {
+    if checking && n > previous.unwrap_or(0) && settings(app).notifications && !quiet_now(app) {
         let name = state
             .store
             .lk()
@@ -2925,6 +2954,47 @@ fn open_folder(path: &std::path::Path) {
     {
         let _ = std::process::Command::new("xdg-open").arg(path).spawn();
     }
+}
+
+/// Brings the window back: from the tray, or for a second start of the app.
+fn show_window<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(w) = app.get_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// The icon near the clock: a click opens the window, its menu also quits the app.
+fn tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let menu = MenuBuilder::new(app)
+        .item(&MenuItemBuilder::with_id("tray_show", format!("Открыть {APP_NAME}")).build(app)?)
+        .item(&MenuItemBuilder::with_id("tray_quit", "Выйти").build(app)?)
+        .build()?;
+    let mut icon = TrayIconBuilder::with_id("tray")
+        .tooltip(APP_NAME)
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, e| match e.id().as_ref() {
+            "tray_show" => show_window(app),
+            "tray_quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, e| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = e
+            {
+                show_window(tray.app_handle());
+            }
+        });
+    if let Some(i) = app.default_window_icon().cloned() {
+        icon = icon.icon(i);
+    }
+    icon.build(app)?;
+    Ok(())
 }
 
 /// «Запускать вместе с Windows»: HKCU\...\Run, nothing else is touched.
@@ -4359,6 +4429,14 @@ fn settings_set<R: Runtime>(
             }
         }
     }
+    let quiet = quiet_script(&new);
+    if quiet_script(&old) != quiet {
+        for (label, w) in app.webviews() {
+            if label.starts_with(ACCOUNT_PREFIX) {
+                let _ = w.eval(&quiet);
+            }
+        }
+    }
     if old.autostart != new.autostart {
         set_autostart(new.autostart);
     }
@@ -4829,11 +4907,7 @@ pub fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             // A second copy would fight over the same profiles: focus the running one.
-            if let Some(w) = app.get_window("main") {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
-            }
+            show_window(app);
         }))
         .plugin(tauri_plugin_notification::init())
         .manage(State::default())
@@ -4932,14 +5006,17 @@ pub fn main() {
             });
 
             let h = handle.clone();
-            window.on_window_event(move |event| {
-                if matches!(
-                    event,
-                    WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
-                ) {
-                    layout(&h);
+            window.on_window_event(move |event| match event {
+                WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => layout(&h),
+                WindowEvent::CloseRequested { api, .. } if settings(&h).close_to_tray => {
+                    api.prevent_close();
+                    if let Some(w) = h.get_window("main") {
+                        let _ = w.hide();
+                    }
                 }
+                _ => {}
             });
+            tray(&handle)?;
             layout(&handle);
 
             // Sleep mode: first check 30 s after start, then every `check_every_min`.
