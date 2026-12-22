@@ -19,7 +19,6 @@ android {
         applicationId = "app.hivo.max"
         minSdk = 26
         targetSdk = 36
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = ((vMajor * 100 + vMinor) * 100 + vPatch) * 1000 + buildNumber
         versionName = appVersion
         buildConfigField("int", "HIVOMAX_BUILD", buildNumber.toString())
@@ -92,8 +91,6 @@ dependencies {
     // Ed25519 + BLAKE2b for the minisign signature of updates (R8 keeps only what is used)
     implementation("org.bouncycastle:bcprov-jdk18on:1.82")
     testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("org.json:json:20250517")
     // renders the real account strip on the JVM (AccountBarRenderTest), screenshots with -Phivo.shots=<dir>
     testImplementation("org.robolectric:robolectric:4.18.1")
