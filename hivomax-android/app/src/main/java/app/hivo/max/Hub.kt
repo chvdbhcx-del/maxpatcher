@@ -323,12 +323,14 @@ class Hub(val app: HivoApp) {
 
     fun guardScript(a: Account) = guardTemplate
         .replace("__FILES_OFF__", if (store.settings.files == FilesMode.OFF) "true" else "false")
-        .replace("__MEDIA__", mediaJson(a)) + "\n;" + motionScript + "\n;" + maxdomScript + "\n;" +
+        .replace("__MEDIA__", mediaJson(a)) + "\n;" + motionScript + "\n;" + maxdomScript + "\n;" + photosScript + "\n;" +
         templatesScript.replace("__TPL__", templates.toString()) + "\n;" + labelsScript.replace("__SORT__", sort.toString()).replace("__META__", meta[a.id]?.toString() ?: "null") +
         "\n;" + personalScript.replace("__PERSONAL__", if (a.personalOnly) "true" else "false")
 
     /** Max page helpers that the scripts below use (hivomax/src/maxdom.js, shared); top frame only. */
     private val maxdomScript by lazy { asset("inject/maxdom.js") }
+    /** Photos as jpg / png files and «Выгрузить фото» (hivomax/src/photos.js, shared); top frame only. */
+    private val photosScript by lazy { asset("inject/photos.js") }
     /** «/» templates in the message field (hivomax/src/templates.js, shared); top frame only. */
     private val templatesScript by lazy { asset("inject/templates.js") }
     /** Метки, статусы и заметки (hivomax/src/labels.js, shared): kept in the page's own storage; top frame only. */

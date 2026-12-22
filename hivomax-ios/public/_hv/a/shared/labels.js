@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/labels.js (HEAD, 5862e33) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/labels.js (HEAD, 1228bfe) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Метки, статусы и заметки in a Max page (web.max.ru), as in Hivo WA and Hivogram.
 // A strip under the open chat's header: the dialog's status (Новый / В работе / Ждёт клиента /
 // Готово), its labels and a private note. The chat list shows the status and labels next to each
@@ -216,6 +216,12 @@
       row.append(rc);
     } else { const rb = btn(p, '+ Напомнить'); rb.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); remindEdit(rb, c); }); row.append(rb); }
     if (!r.note) { const nb = btn(p, '+ Заметка'); nb.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); noteEdit(nb, c); }); row.append(nb); }
+    // photos.js: every photo of this chat as a file (not on iPhone, where it is not loaded)
+    if (window.__hvPhotos) {
+      const ph = btn(p, 'Выгрузить фото'); ph.title = 'Сохранить все фото чата файлами в Загрузки/Hivo Max';
+      ph.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); window.__hvPhotos.exportChat(); });
+      row.append(ph);
+    }
     bar.append(row);
     if (r.note) {
       const n = el('div', `display:flex;gap:8px;align-items:flex-start;padding:6px 10px;border-radius:8px;background:${p.note};color:${p.noteFg};cursor:pointer;white-space:pre-wrap;max-height:66px;overflow:hidden`);
@@ -309,7 +315,7 @@
 
   let queued = false;
   const draw = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!D) return; try { drawStrip(); drawList(); } catch (e) { /* the page is changing */ } }); };
-  new MutationObserver(draw).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  new MutationObserver(draw).observe(document, { childList: true, subtree: true, characterData: true });
   addEventListener('resize', draw); document.addEventListener('scroll', draw, true);
   addEventListener('storage', (e) => { if (e.key === KEY) { meta = load(); draw(); } });
   setInterval(draw, 1500);
