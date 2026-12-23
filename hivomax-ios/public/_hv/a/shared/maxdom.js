@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/maxdom.js (HEAD, b42c423) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/maxdom.js (HEAD, 3667ebc) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Max page helpers shared by labels.js, templates.js, personal.js and repeat.js (window.__hvDom).
 //
 // web.max.ru has no module loader to borrow data from (unlike WhatsApp Web), so everything here
@@ -175,7 +175,8 @@
     if (row.matches('.chat')) { const n = row.querySelector('.cnt'); if (n) n.remove(); return true; } // the demo page
     const r = row.getBoundingClientRect();
     const t = row.matches('a[href], button, [role=button]') ? row : (row.querySelector('a[href], button, [role=button]') || row);
-    t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, view: window, button: 2, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+    window.__hvReadMenu = true; // not the user's right click: labels.js shows no menu of its own
+    try { t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, view: window, button: 2, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); } finally { window.__hvReadMenu = false; }
     for (let i = 0; i < 12; i++) {
       await pause(80);
       const item = all('[role=menuitem], [popover] button, [role=menu] button, dialog button, button').find((b) => READ.test(norm(b.innerText || b.textContent)));

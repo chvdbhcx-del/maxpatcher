@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/phone.js (HEAD, b42c423) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/phone.js (HEAD, 3667ebc) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Номер, набранный как 7 9XX… или +7 9XX…, in Max's own phone fields and chat search (web.max.ru).
 //
 // Max's phone field («Найти по номеру», «Добавить контакт», sign-in) already shows «+7» and takes ten
