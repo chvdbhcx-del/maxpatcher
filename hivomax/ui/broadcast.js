@@ -462,9 +462,9 @@
     const { statuses, labels, people, no_number: lost } = ppl.data;
     const free = new Set(freePhones(people));
     ppl.picked.forEach((p) => { if (!free.has(p)) ppl.picked.delete(p); });
-    const none = !people.length;
+    const none = !people.length && !lost; // «lost» have a status, only their number is not known yet
     q('#bcPplNone').hidden = !none;
-    q('#bcPplBox').hidden = none;
+    q('#bcPplBox').hidden = !people.length;
     q('#bcPplLost').hidden = !lost;
     q('#bcPplLost span:last-child').textContent = `Без номера телефона: ${lost}. Откройте ${lost === 1 ? 'этот чат' : 'эти чаты'} в аккаунте, и номер появится здесь.`;
     // every status of the user has its chip, also an empty one: the set is the one they know from the chats
@@ -503,8 +503,8 @@
     if (!ppl) return Promise.resolve();
     return invoke('bc_chat_people').then((v) => {
       ppl.data = v;
-      // someone has a status: the page opens with them, until the user picks a side
-      if (!ppl.chosen && v.people.length) setSource('people');
+      // the page opens with the statuses, also when no chat has one yet: otherwise nothing shows that they exist
+      if (!ppl.chosen) setSource('people');
       ppl.chosen = true;
       renderPeople();
     }).catch(() => {});

@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/labels.js (HEAD, f4ca512) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/labels.js (HEAD, b42c423) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Метки, статусы и заметки in a Max page (web.max.ru), as in Hivo WA and Hivogram.
 // A strip under the open chat's header: the dialog's status (Срочно / Открыт / В работе / Ждёт клиента /
 // Готово, or the user's own), its labels and a private note. The chat list shows the status and labels next to each
@@ -899,7 +899,9 @@
   };
 
   let queued = false;
-  const draw = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!D) return; try { drawStrip(); const at = tabPlace(); drawTabs(at); tabFits(at); if (drawOwn(at)) { if (layer) { layer.textContent = ''; layer.dataset.sig = ''; } } else drawList(); } catch (e) { /* the page is changing */ } }); };
+  // each on its own: what one cannot find on a changed page must not take the others away
+  const part = (f) => { try { f(); } catch (e) { /* the page is changing */ } };
+  const draw = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!D) return; part(drawStrip); part(() => { const at = tabPlace(); drawTabs(at); tabFits(at); if (drawOwn(at)) { if (layer) { layer.textContent = ''; layer.dataset.sig = ''; } } else drawList(); }); }); };
   // the page changes many times a second while messages load: our marks follow eight times a second at most
   let soonTimer = 0;
   const soon = () => { if (!soonTimer) soonTimer = setTimeout(() => { soonTimer = 0; draw(); }, 120); };
