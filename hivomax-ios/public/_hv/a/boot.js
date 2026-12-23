@@ -316,10 +316,15 @@
   // Долгое нажатие на чате или сообщении = правый клик Max (его меню: закрепить, архив, ответить…):
   // Safari на iPhone сам такого события не присылает.
   var lp = 0, lpX = 0, lpY = 0, lpFired = false;
-  var LP_SEL = '#pane-side [role="listitem"], #pane-side [role="row"], #main [role="row"], #main [data-id]';
+  /** Чат в списке Max (shared/maxdom.js знает, где он) или в нашем списке под вкладкой статуса. */
+  function lpRow(t) {
+    if (!t.closest) return null;
+    var own = t.closest("[data-hvk], #main [role=row], #main [data-id]"), D = window.__hvDom;
+    try { return own || (D && D.rows().find(function (r) { return r.contains(t); })) || null; } catch (e) { return own; }
+  }
   document.addEventListener("touchstart", function (e) {
     lpFired = false;
-    var row = e.target.closest && e.target.closest(LP_SEL);
+    var row = lpRow(e.target);
     if (!row || e.touches.length !== 1) return;
     var t = e.touches[0];
     lpX = t.clientX; lpY = t.clientY;
