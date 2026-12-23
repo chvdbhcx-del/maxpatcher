@@ -25,7 +25,7 @@ adb install -r -g "$2" >/dev/null
 S='{"version":1,"active":"aaaaaaaaaaaaaaaa","accounts":[{"id":"aaaaaaaaaaaaaaaa","name":"Test","color":"#007AFF"}],"settings":{"quiet":true,"quiet_from":"2:00","background":false,"hide_bar_on_keyboard":'$3'}}'
 echo "$S" | adb shell "run-as $PKG sh -c 'mkdir -p files; cat > files/accounts.json'"
 adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 15; shot login
-adb shell input tap 155 766; sleep 4; shot window; adb shell input keyevent 4; sleep 4; shot window-closed
+adb shell input tap 155 766; sleep 4; shot window; adb shell input tap 540 420; sleep 4; shot window-closed
 adb shell input tap 900 2230; sleep 5
 type_in Test letters 540,2070 830,2200; sleep 2; shot letters-closed
 adb shell input keyevent 3; sleep 2; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 4; shot back-again
