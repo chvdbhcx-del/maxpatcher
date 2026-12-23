@@ -122,14 +122,11 @@
     clearTimeout(hold);
     var it = e.touches.length === 1 && e.target.closest && e.target.closest("[data-in-k] .in-row"), t = e.target;
     if (!it) return;
+    var k = it.parentElement.dataset.inK, held = false;
     hx = e.touches[0].clientX; hy = e.touches[0].clientY;
-    hold = setTimeout(function () {
-      if (!it.isConnected) return; // список за это время обновился
-      // список рисуется заново, и конец касания придёт только самому нажатому месту
-      t.addEventListener("touchend", function (x) { if (x.cancelable) x.preventDefault(); }, { passive: false, once: true });
-      open = it.parentElement.dataset.inK;
-      H.renderSheet();
-    }, 480);
+    // список может перерисоваться под пальцем: конец касания придёт только самому нажатому месту
+    t.addEventListener("touchend", function (x) { clearTimeout(hold); if (held && x.cancelable) x.preventDefault(); }, { passive: false, once: true });
+    hold = setTimeout(function () { held = true; open = k; H.renderSheet(); }, 480);
   }, { passive: true });
   document.addEventListener("touchmove", function (e) { var t = e.touches[0]; if (t && (Math.abs(t.clientX - hx) > 8 || Math.abs(t.clientY - hy) > 8)) clearTimeout(hold); }, { passive: true });
   ["touchend", "touchcancel"].forEach(function (n) { document.addEventListener(n, function () { clearTimeout(hold); }, { passive: true }); });
