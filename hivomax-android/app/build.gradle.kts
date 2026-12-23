@@ -66,6 +66,8 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
+            // what was expected and what came, in the log of the build
+            test.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
             (project.findProperty("hivo.shots") as String?)?.let { test.systemProperty("hivo.shots", it) }
         }
     }

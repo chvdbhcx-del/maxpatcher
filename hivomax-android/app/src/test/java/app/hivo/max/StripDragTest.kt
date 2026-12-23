@@ -46,7 +46,8 @@ class StripDragTest {
         pass(100)
     }
 
-    private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    /** Frame by frame: in one jump the press itself is noticed only at the end of it. */
+    private fun pass(ms: Long) = repeat((ms / 16 + 1).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
 
     /** The finger at the middle of tile [at] (they are 56 dp wide after 4 dp of padding). */
     private fun touch(action: Int, at: Float) {
