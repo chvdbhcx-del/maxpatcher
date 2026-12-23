@@ -166,7 +166,7 @@ class MainActivity : Activity(), AccountBar.Listener {
                 val keyboard = ime.bottom > bars.bottom
                 v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
                 keyboardUp = keyboard
-                gap(bars.bottom)
+                gap(bars.bottom, ime.bottom)
                 syncDock()
             } else {
                 @Suppress("DEPRECATION")
@@ -174,7 +174,7 @@ class MainActivity : Activity(), AccountBar.Listener {
                 @Suppress("DEPRECATION")
                 keyboardUp = insets.systemWindowInsetBottom > insets.stableInsetBottom
                 @Suppress("DEPRECATION")
-                gap(insets.stableInsetBottom)
+                gap(insets.stableInsetBottom, insets.systemWindowInsetBottom)
                 syncDock()
             }
             if (Build.VERSION.SDK_INT >= 30) WindowInsets.CONSUMED else @Suppress("DEPRECATION") insets.consumeSystemWindowInsets()
@@ -348,18 +348,18 @@ class MainActivity : Activity(), AccountBar.Listener {
     // ---- floating capsule -------------------------------------------------------------------------------
 
     /** Space under the capsule: the system bar's own height is already padding, then 6dp (14dp with no bar). */
-    private fun gap(navBar: Int) {
+    private fun gap(navBar: Int, keyboard: Int) {
         val dp = resources.displayMetrics.density
         val want = if (navBar > 0) (6 * dp).toInt() else (DOCK_GAP * dp).toInt()
-        dockWin.place(navBar, want)
+        // a capsule that stays while typing sits on the keyboard, not over its keys
+        dockWin.place(navBar, want, if (keyboardUp && !hub.store.settings.hideBarOnKeyboard) keyboard else 0)
     }
 
     /** The capsule rides away while the keyboard is up or a chat is open (its own box for the message is at the bottom). */
     private fun syncDock() {
         if (!::dock.isInitialized) return
         val away = hub.lock.locked || fullscreen != null || (keyboardUp && hub.store.settings.hideBarOnKeyboard) || (chatOpen && !hub.panelOpen)
-        if (dock.isHidden && !away) dockWin.refreshSoon()
-        dock.hide(away)
+        dockWin.hide(away)
         fade.animate().cancel()
         fade.animate().alpha(if (away) 0f else 1f).setDuration(if (away) 180 else 320).start()
     }

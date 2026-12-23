@@ -199,8 +199,8 @@ class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(c
         }
     }
 
-    /** Away under the bottom edge (keyboard, an open chat) or back. */
-    fun hide(hidden: Boolean) {
+    /** Away under the bottom edge (keyboard, an open chat) or back; [gone] runs when it is out of sight. */
+    fun hide(hidden: Boolean, gone: () -> Unit = {}) {
         if (hidden == shownHidden) return
         shownHidden = hidden
         val lp = layoutParams as? android.view.ViewGroup.MarginLayoutParams
@@ -208,7 +208,7 @@ class Dock(context: Context, private val onTap: (String, Dock) -> Unit) : View(c
         animate().cancel()
         if (hidden) {
             animate().translationY(away).alpha(0f).setDuration(200).setInterpolator(Sheet.EASE_STANDARD)
-                .withEndAction { visibility = INVISIBLE }.start()
+                .withEndAction { visibility = INVISIBLE; gone() }.start()
         } else {
             visibility = VISIBLE
             animate().translationY(0f).alpha(1f).setDuration(300).setInterpolator(Sheet.EASE_SLIDE).start()
