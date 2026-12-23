@@ -486,6 +486,8 @@ class MainActivity : Activity(), AccountBar.Listener {
         else web.evaluateJavascript("!!(window.__hvDom&&__hvDom.tab('settings'))") { v -> if (v != "true" && !isDestroyed) failed() }
     }
 
+    override fun onMove(id: String, target: String) = hub.move(id, hub.store.accounts.indexOfFirst { it.id == target })
+
     override fun onMenu(id: String, anchor: View) {
         val a = hub.store.account(id) ?: return
         val p = hub.pages[id]

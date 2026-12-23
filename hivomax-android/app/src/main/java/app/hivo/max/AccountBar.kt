@@ -10,7 +10,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
@@ -28,7 +27,7 @@ import androidx.core.graphics.withTranslation
  * and a bolt on «Не усыплять»; then «+», «Модули» (four filled squares with a dot: green when автоответы, автоповтор or a
  * broadcast work, grey when they are paused; it opens a menu of the modules) and the settings gear (with a dot when an
  * update is ready).
- * Tap opens, long press opens the account menu.
+ * Tap opens, long press opens the account menu, a tile held and moved goes to another place ([StripDrag]).
  */
 @SuppressLint("ViewConstructor")
 class AccountBar(context: Context, private val listener: Listener, private val withTools: Boolean = false) : LinearLayout(context) {
@@ -46,6 +45,8 @@ class AccountBar(context: Context, private val listener: Listener, private val w
     interface Listener {
         fun onOpen(id: String)
         fun onMenu(id: String, anchor: View)
+        /** A tile dropped at the place of [target]. */
+        fun onMove(id: String, target: String) {}
         fun onAdd()
         fun onSettings()
         /** «Группы»: which accounts the strip shows. */
@@ -62,6 +63,22 @@ class AccountBar(context: Context, private val listener: Listener, private val w
     private val ai = Tile(context, Tile.Kind.TOOLS)
     private val gear = Tile(context, Tile.Kind.SETTINGS)
     private val sep = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val drag = StripDrag(
+        strip,
+        movable = { true },
+        onMenu = { v -> (v as Tile).accountId?.let { listener.onMenu(it, v) } },
+        onDrop = { v, target ->
+            val id = (v as Tile).accountId
+            val at = (target as Tile).accountId
+            if (id != null && at != null) listener.onMove(id, at)
+        },
+        onEnd = {
+            late?.invoke()
+            late = null
+        },
+    )
+    /** What to show once the tile being dragged is let go. */
+    private var late: (() -> Unit)? = null
 
     init {
         orientation = HORIZONTAL
@@ -113,16 +130,18 @@ class AccountBar(context: Context, private val listener: Listener, private val w
     }
 
     /** [aiMark]: the modules together "on", "paused" or "off"; [aiOpen]: a module page is open. */
+    @SuppressLint("ClickableViewAccessibility") // the listener only watches, the tile handles its touches itself
     fun render(accounts: List<TileState>, settingsOpen: Boolean, updateReady: Boolean, aiMark: String = "off", aiOpen: Boolean = false) {
+        if (drag.active) {
+            late = { render(accounts, settingsOpen, updateReady, aiMark, aiOpen) }
+            return
+        }
         while (strip.childCount > accounts.size) strip.removeViewAt(strip.childCount - 1)
         while (strip.childCount < accounts.size) {
             val t = Tile(context, Tile.Kind.ACCOUNT)
             t.setOnClickListener { v -> (v as Tile).accountId?.let(listener::onOpen) }
-            t.setOnLongClickListener { v ->
-                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                (v as Tile).accountId?.let { listener.onMenu(it, v) }
-                true
-            }
+            t.setOnTouchListener { v, e -> drag.touch(v, e); false }
+            drag.attach(t)
             strip.addView(t, LayoutParams(tileW(), ViewGroup.LayoutParams.MATCH_PARENT))
         }
         var activeTile: View? = null
@@ -201,6 +220,13 @@ class AccountBar(context: Context, private val listener: Listener, private val w
             }
         }
 
+        /** Tiles changed places: the pill is under its account at once. */
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            val v = target ?: return
+            if (anim?.isRunning != true && x >= 0 && v.width > 0) x = v.left + v.width / 2f
+        }
+
         private fun animateTo(toX: Float, toShown: Float) {
             anim?.cancel()
             val fromX = x
@@ -222,6 +248,7 @@ class AccountBar(context: Context, private val listener: Listener, private val w
             if (shown > 0f && x >= 0) {
                 val cy = height / 2f
                 val h = 25 * dp * (0.85f + 0.15f * shown)
+                val x = x + (target?.translationX ?: 0f)
                 rect.set(x - h, cy - h, x + h, cy + h)
                 shadow.alpha = (255 * shown).toInt()
                 p.alpha = (255 * shown).toInt()

@@ -219,7 +219,7 @@ var AI_MODELS = {
       ok({ provider: p, ...AI_MODELS[p] || { models: [{ id: 'model-1', free: false, recommended: true }], recommended: 'model-1' } });
     }, 250)),
     ai_test: () => new Promise((ok, no) => setTimeout(() => (/aifail/.test(H().scen) ? no('HTTP 401: ключ API не подошёл или нет доступа (API key not valid. Please pass a valid API key.)') : ok('Работает: ' + H().ai.config.model + ', ответ за 1,8 с. «Здравствуйте! Я виртуальный ассистент магазина «Сад и дом». Чем могу помочь?»')), 500)),
-    update_install: () => (H().fail ? Promise.reject('не удалось проверить подпись пакета обновления (ошибка сети: соединение сброшено)') : new Promise(() => {})), // download in progress: never resolves in the preview
+    update_install: () => (H().fail ? Promise.reject('не удалось проверить подпись пакета обновления (ошибка сети: соединение сброшено)') : new Promise(() => { [0, 21].forEach((mb, i) => setTimeout(() => H().emit('update-progress', { done: mb * 1048576, total: 48 * 1048576 }), 100 + i * 200)); })), // download in progress: stops at 21 of 48 МБ in the preview
   };
   // the auto-reply's view (autoreply::View) and the rail marks it drives
   function aiSync() {

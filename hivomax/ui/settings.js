@@ -311,7 +311,7 @@ function renderSettings() {
   if (snap.update && document.activeElement === chk) { chk.hidden = true; $('#install').focus(); }
   chk.hidden = !!snap.update;
   if (snap.update) {
-    $('#updState').textContent = `Доступна версия ${snap.update.version} · сборка\u00a0${snap.update.build}`;
+    if (!installBusy) $('#updState').textContent = updText();
     if (!installBusy) $('#install').setAttribute('aria-label', `Установить обновление ${snap.update.version}`);
   }
 }
@@ -616,7 +616,28 @@ $('#check').addEventListener('click', () => {
 });
 // Shared with the rail's update tile through the 'install-busy' event.
 let installBusy = false;
+const updText = () => (snap?.update ? `Доступна версия ${snap.update.version} · сборка\u00a0${snap.update.build}` : 'Проверяются автоматически раз в час.');
+// How much of the installer has come: a strip under the row and the megabytes in its text
+function installProgress({ done, total }) {
+  if (!installBusy) return;
+  const bar = $('#updProgress');
+  bar.classList.toggle('waiting', !total);
+  if (!total) { bar.removeAttribute('aria-valuenow'); return; }
+  const pct = Math.min(100, Math.floor((done / total) * 100));
+  bar.setAttribute('aria-valuenow', String(pct));
+  bar.firstElementChild.style.transform = `scaleX(${pct / 100})`;
+  const mb = (n) => Math.round(n / 1024 / 1024);
+  $('#updState').textContent = done >= total ? 'Запускаем установщик…' : `Скачиваем: ${mb(done)} из ${mb(total)}\u00a0МБ`;
+}
 function setInstallBusy(on) {
+  if (installBusy !== !!on) {
+    const bar = $('#updProgress');
+    bar.hidden = !on;
+    bar.classList.add('waiting');
+    bar.removeAttribute('aria-valuenow');
+    bar.firstElementChild.style.transform = '';
+    $('#updState').textContent = on ? 'Скачиваем…' : updText();
+  }
   installBusy = !!on;
   const btn = $('#install');
   setBusyLock(btn, installBusy);
@@ -651,6 +672,7 @@ let saveTold = '';
 const saveProblem = () => { const t = snap.save_problem || ''; if (t && t !== saveTold) toast(t, { error: true }); saveTold = t; };
 listen('state', (e) => { snap = e.payload; render(); saveProblem(); });
 listen('install-busy', (e) => setInstallBusy(e.payload));
+listen('update-progress', (e) => installProgress(e.payload));
 // older backends still name the button «Обновить»; it is «Установить» now
 listen('notice', (e) => { checkDone(); toast(String(e.payload).replace('«Обновить»', '«Установить»')); });
 listen('opened', () => enter());

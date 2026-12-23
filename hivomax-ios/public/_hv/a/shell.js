@@ -376,7 +376,9 @@
   function waitingCount() {
     return S.accounts.reduce(function (n, a) { return n + (a.repeatOn ? (S.waiting[a.id] || []).length : 0); }, 0);
   }
+  var DRAG = null;
   function renderStrip() {
+    if (DRAG && DRAG.busy(renderStrip)) return;
     var h = (EXT.groups ? EXT.groups.strip() : "") + '<div class="accs">';
     S.accounts.forEach(function (a) {
       if (EXT.groups && !EXT.groups.shows(a.id)) return;
@@ -389,7 +391,9 @@
     });
     h += '<button class="tile add" data-act="add"><span class="ico">' + I.plus + '</span><span class="n">Добавить</span></button>';
     h += "</div>";
+    var row = $("strip").querySelector(".accs"), at = row ? row.scrollLeft : 0;
     $("strip").innerHTML = h;
+    if (at) $("strip").querySelector(".accs").scrollLeft = at;
     // motion: a new account's tile pops in, a changed counter bounces (badge), the current one gets its ring with a pop
     var was = stripWas;
     stripWas = {};
@@ -494,23 +498,17 @@
     document.body.classList.toggle("chat-open", !!open);
   }
 
-  var holdTimer = 0, held = false;
-  $("strip").addEventListener("touchstart", function (e) {
-    var t = e.target.closest("[data-id]");
-    held = false;
-    if (!t) return;
-    clearTimeout(holdTimer);
-    holdTimer = setTimeout(function () { held = true; openMenu(t.dataset.id); }, 480);
-  }, { passive: true });
-  ["touchend", "touchmove", "touchcancel"].forEach(function (ev) {
-    $("strip").addEventListener(ev, function () { clearTimeout(holdTimer); }, { passive: true });
-  });
-  $("strip").addEventListener("contextmenu", function (e) {
-    var t = e.target.closest("[data-id]");
-    if (t) { e.preventDefault(); openMenu(t.dataset.id); }
+  // Долгое нажатие: меню аккаунта, а если плитку потянуть, она встаёт на новое место (dragstrip.js)
+  DRAG = window.hvDragStrip($("strip"), {
+    tile: ".tile[data-id]",
+    menu: openMenu,
+    drop: function (id, target) {
+      var a = acc(id), to = S.accounts.indexOf(acc(target));
+      if (a && to >= 0) { S.accounts.splice(S.accounts.indexOf(a), 1); S.accounts.splice(to, 0, a); save(); }
+      renderStrip();
+    },
   });
   $("strip").addEventListener("click", function (e) {
-    if (held) { held = false; return; }
     var t = e.target.closest("[data-id],[data-act]");
     if (!t) return;
     if (t.dataset.id) {

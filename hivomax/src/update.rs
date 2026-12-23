@@ -146,14 +146,50 @@ fn agent() -> ureq::Agent {
         .build()
 }
 
-fn get(url: &str, max: u64) -> Result<Vec<u8>, String> {
-    let res = agent().get(url).call().map_err(|e| e.to_string())?;
+/// Bytes of the installer so far and in all (`total` 0: the server did not say).
+#[derive(Clone, Copy, serde::Serialize)]
+pub struct Progress {
+    pub done: u64,
+    pub total: u64,
+}
+
+/// Reads `from` to its end (at most `max` bytes) and calls `progress` at the start, at the end and about once per percent.
+fn read_all(
+    from: impl Read,
+    max: u64,
+    total: u64,
+    progress: &dyn Fn(Progress),
+) -> std::io::Result<Vec<u8>> {
+    let step = (total / 100).max(256 * 1024);
+    let mut from = from.take(max);
     let mut body = Vec::new();
-    res.into_reader()
-        .take(max)
-        .read_to_end(&mut body)
-        .map_err(|e| e.to_string())?;
+    let mut told = 0;
+    progress(Progress { done: 0, total });
+    while (&mut from).take(64 * 1024).read_to_end(&mut body)? > 0 {
+        let done = body.len() as u64;
+        if done - told >= step {
+            told = done;
+            progress(Progress { done, total });
+        }
+    }
+    let done = body.len() as u64;
+    if done != told {
+        progress(Progress { done, total });
+    }
     Ok(body)
+}
+
+fn get(url: &str, max: u64) -> Result<Vec<u8>, String> {
+    get_with(url, max, &|_| {})
+}
+
+fn get_with(url: &str, max: u64, progress: &dyn Fn(Progress)) -> Result<Vec<u8>, String> {
+    let res = agent().get(url).call().map_err(|e| e.to_string())?;
+    let total = res
+        .header("Content-Length")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    read_all(res.into_reader(), max, total, progress).map_err(|e| e.to_string())
 }
 
 /// The newest release newer than this app, if any.
@@ -194,7 +230,10 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// Downloads and checks the installer, returns the path of the checked file.
-pub fn download(update: &Update) -> Result<std::path::PathBuf, String> {
+pub fn download(
+    update: &Update,
+    progress: &dyn Fn(Progress),
+) -> Result<std::path::PathBuf, String> {
     use std::io::Write;
     let sums = get(&update.sums_url, MAX_SMALL)?;
     let sig = get(&format!("{}.minisig", update.sums_url), MAX_SMALL)
@@ -202,7 +241,7 @@ pub fn download(update: &Update) -> Result<std::path::PathBuf, String> {
     check_signature(&sums, &String::from_utf8_lossy(&sig), &update.tag)?;
     let expected = expected_sum(&String::from_utf8_lossy(&sums), &update.installer_name)
         .ok_or("установщика нет в списке контрольных сумм")?;
-    let installer = get(&update.installer_url, MAX_INSTALLER)?;
+    let installer = get_with(&update.installer_url, MAX_INSTALLER, progress)?;
     if sha256_hex(&installer) != expected {
         return Err("скачанный установщик повреждён".into());
     }
@@ -254,6 +293,20 @@ mod tests {
                 },
             ],
         }
+    }
+
+    #[test]
+    fn download_reports_its_progress() {
+        let bytes = vec![7u8; 1_000_000];
+        let seen = std::cell::RefCell::new(Vec::new());
+        let got = read_all(&bytes[..], u64::MAX, 1_000_000, &|p| {
+            seen.borrow_mut().push(p.done)
+        })
+        .unwrap();
+        assert!(got == bytes);
+        let seen = seen.into_inner();
+        assert_eq!((seen[0], seen[seen.len() - 1]), (0, 1_000_000));
+        assert!(seen.len() > 3 && seen.windows(2).all(|w| w[0] < w[1]));
     }
 
     #[test]
