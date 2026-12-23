@@ -1,0 +1,41 @@
+name: Keyboard check (temporary)
+on:
+  pull_request:
+    paths: ['.github/keyboard-check/**']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: after, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: before, ref: main, persist-credentials: false }
+      - name: Debug APKs
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          for v in before after; do (cd $v/hivomax-android; echo "sdk.dir=$ANDROID_HOME" > local.properties; ./gradlew --console=plain -q :app:assembleDebug); done
+      - name: Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          SDK="$ANDROID_HOME"; echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          yes | sdkmanager --install "system-images;android-34;google_apis;x86_64" emulator platform-tools > /dev/null
+          echo no | avdmanager create avd -n ui -k "system-images;android-34;google_apis;x86_64" -d pixel_6 -p "$ANDROID_AVD_HOME/ui.avd"
+          sed -i 's/^hw.keyboard *=.*/hw.keyboard=no/' "$ANDROID_AVD_HOME/ui.avd/config.ini"
+          nohup emulator -avd ui -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          for i in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+      - name: Taps
+        run: |
+          for v in before after; do for hide in true false; do
+            bash after/.github/keyboard-check/run.sh $v $v/hivomax-android/app/build/outputs/apk/debug/app-debug.apk $hide "$RUNNER_TEMP/shots"
+          done; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: keyboard-shots, path: '${{ runner.temp }}/shots/*.png', retention-days: 3 }
