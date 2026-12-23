@@ -27,7 +27,7 @@ function hvNumber(row, a) {
   }
   const text = hvPhone(a.phone);
   b.disabled = !text;
-  b.textContent = text || 'Номер появится, когда аккаунт загрузится';
+  b.textContent = text || 'Откройте, чтобы увидеть номер';
   b.title = text ? 'Скопировать номер' : '';
   if (text) b.setAttribute('aria-label', `Номер ${text}, скопировать`); else b.removeAttribute('aria-label');
 }

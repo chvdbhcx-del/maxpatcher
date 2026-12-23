@@ -131,7 +131,6 @@
     up: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 8.2 5.6 14.6 7 16l5-5 5 5 1.4-1.4z"/></svg>',
     down: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 15.8 5.6 9.4 7 8l5 5 5-5 1.4 1.4z"/></svg>',
     shield: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>',
-    person: '<svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z"/></svg>',
     sleepi: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3z"/></svg>',
     inbox: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>',
   };
@@ -711,7 +710,7 @@
     } else if (sheetKind === "settings") {
       h = head("Настройки", true) + '<div class="sh-body"><div class="sec">Аккаунты</div><div class="card">' + (S.accounts.map(function (a) {
         return '<div class="row" data-menu="' + a.id + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" +
-          (live[a.id] && live[a.id].frame ? "загружен" : "спит") + (a.pinned ? " · не усыплять" : "") + "</small><small>" + esc(ownNumber(a) || "Номер появится, когда аккаунт загрузится") + "</small></div>" + GO + "</div>";
+          (live[a.id] && live[a.id].frame ? "загружен" : "спит") + (a.pinned ? " · не усыплять" : "") + "</small><small>" + esc(ownNumber(a) || "Откройте, чтобы увидеть номер") + "</small></div>" + GO + "</div>";
       }).join("") || '<p class="note">Аккаунтов пока нет.</p>') +
         (hasMaxTabs() ? '<div class="row" data-act="maxprofile"><span class="ic">' + I.person + "</span><div><b>Профиль в Max</b><small>Имя, фото, номер и настройки самого Max</small></div>" + GO + "</div>" : "") + "</div>" +
         '<div class="sec">Чаты и ответы</div><div class="card">' + ["ai", "groups", "tpl", "sort", "lock"].map(function (k) {
