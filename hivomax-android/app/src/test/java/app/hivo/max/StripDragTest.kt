@@ -39,10 +39,10 @@ class StripDragTest {
         bar.render(listOf("a", "b", "c", "d").map {
             AccountBar.TileState(id = it, name = it, color = "#E0533D", unread = 0, selected = it == "a", asleep = false, keep = false)
         }, settingsOpen = false, updateReady = false)
-        wait(100)
+        pass(100)
     }
 
-    private fun wait(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     /** The finger at the middle of tile [at] (they are 56 dp wide after 4 dp of padding). */
     private fun touch(action: Int, at: Float) {
@@ -55,13 +55,13 @@ class StripDragTest {
 
     private fun pull(from: Int, to: Int, hold: Long) {
         touch(MotionEvent.ACTION_DOWN, from.toFloat())
-        wait(hold)
+        pass(hold)
         for (i in 1..10) {
             touch(MotionEvent.ACTION_MOVE, from + (to - from) * i / 10f)
-            wait(16)
+            pass(16)
         }
         touch(MotionEvent.ACTION_UP, to.toFloat())
-        wait(600)
+        pass(600)
     }
 
     @Test
