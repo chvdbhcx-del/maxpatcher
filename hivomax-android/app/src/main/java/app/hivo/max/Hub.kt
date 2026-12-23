@@ -509,6 +509,15 @@ class Hub(val app: HivoApp) {
         return m.put("statuses", list).put("statusesAt", at)
     }
 
+    /** A page told the account's own number (hivomax/src/phone.js): shown in the list of the settings. */
+    private fun onNumber(p: Page, digits: String) {
+        val a = store.account(p.account.id) ?: return
+        if (demo || !Account.isPhone(digits) || a.phone == digits) return
+        a.phone = digits
+        save()
+        changed()
+    }
+
     /** A page reported its labels and notes (title «\u2063HVM:<json>»): kept, nothing shown. */
     private fun onMetaTitle(p: Page, json: String) {
         val v = runCatching { JSONObject(json) }.getOrNull() ?: return
@@ -861,6 +870,7 @@ class Hub(val app: HivoApp) {
     fun onReport(p: Page, text: String): Boolean {
         when {
             text.startsWith("\u2063HVM:") -> onMetaTitle(p, text.substring(5))
+            text.startsWith("\u2063HVN:") -> onNumber(p, text.substring(5))
             text.startsWith(AiHelp.TITLE_TAG) -> ai.help(p.account.id, text.substring(AiHelp.TITLE_TAG.length))
             else -> return false
         }

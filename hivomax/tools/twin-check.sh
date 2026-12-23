@@ -18,7 +18,8 @@ check() { # dir in WA, dir in Max, tag
     n=$(basename "$f"); m="$2/$n"
     [ -f "$m" ] || continue
     case "$ALLOWED" in *" $n "*|*" $n@$3 "*) continue;; esac
-    if ! swap "$f" | diff -q - "$m" >/dev/null; then echo "== $3/$n differs:"; swap "$f" | diff - "$m" | head -20; bad=1; fi
+    # number.js (the account's own number) is only in Max: its call in settings.js is not a difference
+    if ! swap "$f" | diff -q - <(grep -v hvNumber "$m") >/dev/null; then echo "== $3/$n differs:"; swap "$f" | diff - <(grep -v hvNumber "$m") | head -20; bad=1; fi
   done
 }
 check "$WA/hivowa/ui" "$MAX/hivomax/ui" windows
