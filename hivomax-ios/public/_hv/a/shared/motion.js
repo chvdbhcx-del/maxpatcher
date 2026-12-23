@@ -1,4 +1,4 @@
-// Скопировано из hivomax/ui/motion.js (HEAD, 9c85502) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/ui/motion.js (HEAD, 851a6c4) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Hivo Max motion layer for the Max page (web.max.ru), desktop WebView2 and Android WebView.
 //
 // Max draws the chat itself, so this cannot change its components. What it does instead:
