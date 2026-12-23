@@ -65,6 +65,11 @@ select:focus { border-color: var(--color-focus); box-shadow: 0 0 0 3px var(--col
 .btn:is(:disabled, [aria-disabled="true"]) { opacity: 0.55; cursor: default; transform: none; }
 .btn:is(:disabled, [aria-disabled="true"]):hover { background: var(--color-primary-fill); }
 .btn.ghost:is(:disabled, [aria-disabled="true"]):hover { background: var(--color-primary-tint); }
+/* «Обновления»: how much of the installer has come; runs back and forth until the size is known */
+.upd-progress { height: 4px; margin: 0 1.5rem 0.875rem; border-radius: 4px; background: var(--color-borders); overflow: hidden; }
+.upd-progress > i { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); transform: scaleX(0); transform-origin: 0 50%; transition: transform 200ms ease-out; }
+.upd-progress.waiting > i { width: 35%; transform: none; animation: upd-wait 1.2s ease-in-out infinite alternate; }
+@keyframes upd-wait { to { transform: translateX(186%); } }
 /* busy (work in progress) stays readable; plain disabled keeps the faded look */
 .btn[aria-busy="true"]:is(:disabled, [aria-disabled="true"]) { opacity: 1; cursor: progress; }
 .btn.ghost[aria-busy="true"]:is(:disabled, [aria-disabled="true"]), .btn.ghost[aria-busy="true"]:is(:disabled, [aria-disabled="true"]):hover { color: color-mix(in srgb, var(--color-text-secondary) 80%, var(--color-text)); background: var(--color-background-secondary); }

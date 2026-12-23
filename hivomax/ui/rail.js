@@ -423,6 +423,10 @@ listen('state', (e) => {
   if (had && !snap.accounts.length && !snap.panel_open) invoke('panel_open', {});
 });
 listen('install-busy', (e) => setInstallBusy(e.payload));
+listen('update-progress', (e) => {
+  const { done, total } = e.payload;
+  if (installBusy && total) upd.querySelector('.f-title').textContent = `${Math.min(100, Math.floor((done / total) * 100))}\u00a0%`;
+});
 listen('notice', (e) => { if (!snap.panel_open) say('notice:' + String(e.payload).replace('«Обновить»', '«Установить»')); });
 listen('menu', ({ payload: { action, id } }) => {
   if (action === 'remove' && snap.accounts.some((x) => x.id === id)) say('remove:' + id);
