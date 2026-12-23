@@ -12,6 +12,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 /** Accounts of the strip under a finger: a pull after the long press moves one, the long press alone opens its menu. */
@@ -31,6 +32,9 @@ class StripDragTest {
     private var down = 0L
 
     private fun show() {
+        // frames follow the test's clock; otherwise the edge scroll, posted on every frame, never lets the looper rest
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         activity.setTheme(R.style.Theme_HivoMax)
         dp = activity.resources.displayMetrics.density
