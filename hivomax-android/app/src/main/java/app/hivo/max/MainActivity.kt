@@ -36,7 +36,10 @@ class MainActivity : Activity(), AccountBar.Listener {
     private var fmenu: FeatureMenu? = null
     private var lockScreen: LockScreen? = null
     private var keyboardUp = false
-    private var chatOpen = false
+    /** A chat, or a window of the page's own, needs the bottom of the page. */
+    private var pageBusy = false
+    /** The page shows its sign-in, with a button at the very bottom. */
+    private var signIn = false
     private lateinit var aiBar: AiBar
     private lateinit var hint: TextView
     private var panel: SettingsPanel? = null
@@ -166,7 +169,7 @@ class MainActivity : Activity(), AccountBar.Listener {
                 val keyboard = ime.bottom > bars.bottom
                 v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
                 keyboardUp = keyboard
-                gap(bars.bottom)
+                gap(bars.bottom, ime.bottom)
                 syncDock()
             } else {
                 @Suppress("DEPRECATION")
@@ -174,7 +177,7 @@ class MainActivity : Activity(), AccountBar.Listener {
                 @Suppress("DEPRECATION")
                 keyboardUp = insets.systemWindowInsetBottom > insets.stableInsetBottom
                 @Suppress("DEPRECATION")
-                gap(insets.stableInsetBottom)
+                gap(insets.stableInsetBottom, insets.systemWindowInsetBottom)
                 syncDock()
             }
             if (Build.VERSION.SDK_INT >= 30) WindowInsets.CONSUMED else @Suppress("DEPRECATION") insets.consumeSystemWindowInsets()
@@ -348,50 +351,67 @@ class MainActivity : Activity(), AccountBar.Listener {
     // ---- floating capsule -------------------------------------------------------------------------------
 
     /** Space under the capsule: the system bar's own height is already padding, then 6dp (14dp with no bar). */
-    private fun gap(navBar: Int) {
+    private fun gap(navBar: Int, keyboard: Int) {
         val dp = resources.displayMetrics.density
         val want = if (navBar > 0) (6 * dp).toInt() else (DOCK_GAP * dp).toInt()
-        dockWin.place(navBar, want)
+        // a capsule that stays while typing sits on the keyboard, not over its keys
+        dockWin.place(navBar, want, if (keyboardUp && !hub.store.settings.hideBarOnKeyboard) keyboard else 0)
     }
 
-    /** The capsule rides away while the keyboard is up or a chat is open (its own box for the message is at the bottom). */
+    /** The capsule rides away while the keyboard is up, or a chat or a window of the page is open (their own box and
+     *  buttons are at the bottom). The sign-in stays above it, so that the settings (the proxy) are at hand there. */
     private fun syncDock() {
         if (!::dock.isInitialized) return
-        val away = hub.lock.locked || fullscreen != null || (keyboardUp && hub.store.settings.hideBarOnKeyboard) || (chatOpen && !hub.panelOpen)
-        if (dock.isHidden && !away) dockWin.refreshSoon()
-        dock.hide(away)
+        val away = hub.lock.locked || fullscreen != null || (keyboardUp && hub.store.settings.hideBarOnKeyboard) || (pageBusy && !hub.panelOpen)
+        dockWin.hide(away)
+        liftPage(signIn && !away)
         fade.animate().cancel()
         fade.animate().alpha(if (away) 0f else 1f).setDuration(if (away) 180 else 320).start()
     }
 
-    /** Is a chat open on the page now? The capsule gives its message box the place. */
-    private fun checkChat() {
+    /** The open page ends above the capsule ([up]) or goes on under it. */
+    private fun liftPage(up: Boolean) {
+        for ((id, p) in hub.pages) {
+            val w = p.web ?: continue
+            val lp = w.layoutParams as? FrameLayout.LayoutParams ?: continue
+            val want = if (up && id == hub.store.active) (DOCK_SPACE * resources.displayMetrics.density).toInt() else 0
+            if (lp.bottomMargin != want) { lp.bottomMargin = want; w.requestLayout() }
+        }
+    }
+
+    /** What does the page show at its bottom now? The capsule gives the place to a chat or a window ([PAGE_STATE_JS]). */
+    private fun checkPage() {
         if (isDestroyed) return
         val w = hub.store.active?.let { hub.pages[it]?.web }
         if (w != null && !hub.panelOpen && w.isVisible) {
-            w.evaluateJavascript(CHAT_OPEN_JS) { v ->
-                val open = v == "true"
-                if (open != chatOpen && !isDestroyed) { chatOpen = open; syncDock() }
-            }
-        } else if (chatOpen) { chatOpen = false; syncDock() }
+            w.evaluateJavascript(PAGE_STATE_JS) { v -> if (!isDestroyed) pageState(v == "\"busy\"", v == "\"signin\"") }
+        } else if (!hub.panelOpen) pageState(busy = false, signIn = false)
+        else pageState(busy = false, signIn = signIn)
     }
 
-    private val chatWatch = object : Runnable {
+    private fun pageState(busy: Boolean, signIn: Boolean) {
+        if (busy == pageBusy && signIn == this.signIn) return
+        pageBusy = busy
+        this.signIn = signIn
+        syncDock()
+    }
+
+    private val pageWatch = object : Runnable {
         override fun run() {
             if (isDestroyed) return
-            checkChat()
+            checkPage()
             root.postDelayed(this, 1000)
         }
     }
 
-    private val chatCheck = Runnable { checkChat() }
+    private val pageCheck = Runnable { checkPage() }
 
-    /** A tap may open or close a chat: looked at right after it, not at the next tick of [chatWatch]. */
+    /** A tap may open or close a chat or a window: looked at right after it, not at the next tick of [pageWatch]. */
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         val used = super.dispatchTouchEvent(ev)
         if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
-            root.removeCallbacks(chatCheck)
-            for (ms in CHAT_CHECKS_MS) root.postDelayed(chatCheck, ms)
+            root.removeCallbacks(pageCheck)
+            for (ms in PAGE_CHECKS_MS) root.postDelayed(pageCheck, ms)
         }
         return used
     }
@@ -399,8 +419,8 @@ class MainActivity : Activity(), AccountBar.Listener {
     override fun onResume() {
         super.onResume()
         if (Build.VERSION.SDK_INT < 33) window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        root.removeCallbacks(chatWatch)
-        root.post(chatWatch)
+        root.removeCallbacks(pageWatch)
+        root.post(pageWatch)
         dockWin.live(true)
     }
 
@@ -408,8 +428,8 @@ class MainActivity : Activity(), AccountBar.Listener {
         // before Android 13 only a secure window stays out of the recent apps' pictures; on the screen it is an
         // ordinary one again, so the user's own screenshots work
         if (Build.VERSION.SDK_INT < 33 && hub.lock.on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        root.removeCallbacks(chatWatch)
-        root.removeCallbacks(chatCheck)
+        root.removeCallbacks(pageWatch)
+        root.removeCallbacks(pageCheck)
         dockWin.live(false)
         super.onPause()
     }
@@ -771,11 +791,17 @@ class MainActivity : Activity(), AccountBar.Listener {
         }
         /** Space the pages keep under their last line for the capsule (the settings page, the chat list). */
         const val DOCK_SPACE = DOCK_H + DOCK_GAP + 8
-        /** A chat is open: a box for the message (editable) sits in the lower part of the page, as on the sites. */
-        const val CHAT_OPEN_JS = "(()=>{const h=innerHeight;for(const e of document.querySelectorAll('[contenteditable=\"true\"],textarea')){" +
-            "const r=e.getBoundingClientRect();if(r.width>0&&r.height>0&&r.top>h*0.45&&r.bottom>h-220)return true}return false})()"
+        /**
+         * "busy": a chat is open (a box for the message, editable, sits in the lower part of the page, as on the sites) or
+         * a window of the page lies where the capsule is («Найти по номеру» with its button). "signin": Max's sign-in.
+         */
+        const val PAGE_STATE_JS = "(()=>{const h=innerHeight;for(const e of document.querySelectorAll('[contenteditable=\"true\"],textarea')){" +
+            "const r=e.getBoundingClientRect();if(r.width>0&&r.height>0&&r.top>h*0.45&&r.bottom>h-220)return 'busy'}" +
+            "for(const x of [0.2,0.5,0.8]){const e=document.elementFromPoint(innerWidth*x,h-38);" +
+            "if(e&&e.closest('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true],[data-animate-modal-popup]'))return 'busy'}" +
+            "const f=document.querySelector('form.auth');return f&&f.getBoundingClientRect().height>0?'signin':''})()"
 
-        private val CHAT_CHECKS_MS = longArrayOf(60, 180, 360)
+        private val PAGE_CHECKS_MS = longArrayOf(60, 180, 360)
         private const val REQ_FILES = 1
         private const val REQ_INSTALLS = 2
     }

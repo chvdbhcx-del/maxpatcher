@@ -18,6 +18,9 @@ import android.widget.FrameLayout
  * The capsule in a window of its own over the screen, so that what lies under it can be copied from the app's
  * window (PixelCopy, the Max page included) without the capsule itself and blurred into frosted glass, as on
  * the sites and in Hivogram. Touches off the capsule go on to the page.
+ *
+ * A window that never takes the focus lies over the keyboard too (FLAG_NOT_FOCUSABLE), and even with nothing drawn
+ * it takes the taps on the keys under it. So it must not stay on the screen without the capsule: [hide].
  */
 class DockWindow(private val activity: Activity, val dock: Dock) {
     private val dp = activity.resources.displayMetrics.density
@@ -49,6 +52,10 @@ class DockWindow(private val activity: Activity, val dock: Dock) {
     private var shot: Bitmap? = null
     private var gap = (MainActivity.DOCK_GAP * dp).toInt()
     private var navBar = 0
+    private var keyboard = 0
+    private var away = false
+    /** The window is there, hidden or not (Dialog.isShowing says no for a hidden one). */
+    private var made = false
 
     init {
         box.clipChildren = false
@@ -70,10 +77,14 @@ class DockWindow(private val activity: Activity, val dock: Dock) {
         layout()
     }
 
-    /** Over the system bar ([navBar] px, Android 11+ draws behind it) with [gapPx] between. */
-    fun place(navBar: Int, gapPx: Int) {
-        if (navBar == this.navBar && gapPx == gap) return
+    /**
+     * Over the system bar ([navBar] px, Android 11+ draws behind it) with [gapPx] between; over the keyboard when the
+     * capsule stays while typing ([keyboard] px from the bottom of the screen, 0 without it).
+     */
+    fun place(navBar: Int, gapPx: Int, keyboard: Int) {
+        if (navBar == this.navBar && gapPx == gap && keyboard == this.keyboard) return
         this.navBar = navBar
+        this.keyboard = keyboard
         gap = gapPx
         (dock.layoutParams as FrameLayout.LayoutParams).bottomMargin = gapPx
         dock.requestLayout()
@@ -83,17 +94,30 @@ class DockWindow(private val activity: Activity, val dock: Dock) {
     private fun layout() {
         dialog.window?.apply {
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, shadow + (MainActivity.DOCK_H * dp).toInt() + gap)
-            attributes = attributes.apply { y = if (Build.VERSION.SDK_INT >= 30) navBar else 0 }
+            val bottom = maxOf(navBar, keyboard)
+            attributes = attributes.apply { y = if (Build.VERSION.SDK_INT >= 30) bottom else bottom - navBar }
         }
     }
 
     fun show() {
-        if (!dialog.isShowing && !activity.isFinishing && !activity.isDestroyed) try { dialog.show() } catch (_: Exception) {}
+        if (!made && !activity.isFinishing && !activity.isDestroyed) try { dialog.show(); made = true } catch (_: Exception) {}
+        if (made && away) dialog.hide()
+    }
+
+    /** The capsule rides away and its window goes with it (see the class), or both come back. */
+    fun hide(away: Boolean) {
+        if (away == this.away) return
+        this.away = away
+        // show() of a dialog that is already there only makes it visible: its place among the windows stays
+        if (!away && made) dialog.show()
+        dock.hide(away) { if (made) dialog.hide() }
+        if (!away) refreshSoon()
     }
 
     fun dismiss() {
         main.removeCallbacks(refresh)
-        if (dialog.isShowing) try { dialog.dismiss() } catch (_: Exception) {}
+        if (made) try { dialog.dismiss() } catch (_: Exception) {}
+        made = false
     }
 
     /**
