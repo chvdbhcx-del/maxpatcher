@@ -65,7 +65,7 @@ const PORT = 8792;
     });
     const on = () => p.evaluate(() => document.querySelector('iframe[name="hv:a1"]').contentWindow.document.querySelector("nav.tabbar").dataset.on);
     assert.strictEqual(await on(), "Настройки");
-    assert.ok(await p.evaluate(() => document.getElementById("sheet").hidden || document.getElementById("sheet")._mOut));
+    await p.waitForFunction(() => document.getElementById("sheet").hidden, null, { timeout: 3000 });
     await p.evaluate(() => document.querySelector('#tabs [data-act="chats"]').click());
     assert.strictEqual(await on(), "Чаты");
     await p.evaluate(() => { document.querySelector('iframe[name="hv:a1"]').contentWindow.document.querySelector("nav.tabbar").remove(); document.querySelector('#sheet [data-act="close"]').click(); });

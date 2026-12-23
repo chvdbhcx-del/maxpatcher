@@ -543,7 +543,7 @@
     slideInd($("tabs"), "tabs");
     m.addEventListener("click", function (e) {
       var b = e.target.closest("[data-k]");
-      if (b) { closeFmenu(); if (b.dataset.k === "lock") EXT.lock.lock(); else if (b.dataset.k === "profile") { if (!$("sheet").hidden) closeSheet(); maxTab("settings"); } else openSheet(b.dataset.k); }
+      if (b) { closeFmenu(); if (b.dataset.k === "lock") EXT.lock.lock(); else if (b.dataset.k === "profile") { if (sheetKind) closeSheet(); maxTab("settings"); } else openSheet(b.dataset.k); }
     });
   }
   function closeFmenu() {
