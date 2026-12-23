@@ -116,6 +116,19 @@ fn status_ok(id: &str, name: &str) -> bool {
 const COLOR_OK: fn(&str) -> bool =
     |c| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit());
 
+/// What the list may ask of a page; the act goes into a script, so a status id is a short plain word.
+fn act_ok(what: &str) -> bool {
+    match what.strip_prefix("status:") {
+        Some(id) => {
+            id.len() <= 16
+                && id
+                    .chars()
+                    .all(|x| x.is_ascii_lowercase() || x.is_ascii_digit())
+        }
+        None => ["read", "later", "back"].contains(&what),
+    }
+}
+
 /// A page's answer, cleaned: whatever a page says, the list gets short text and known values.
 pub fn parse(json: &str) -> Option<Vec<Row>> {
     let rows: Vec<Row> = serde_json::from_str(json).ok()?;
@@ -237,6 +250,8 @@ pub struct RowView {
 pub struct View {
     accounts: Vec<AccountView>,
     rows: Vec<RowView>,
+    /// the user's own statuses, None = those of a new install (ui/inbox.js knows them)
+    statuses: Option<serde_json::Value>,
 }
 
 pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
@@ -260,6 +275,7 @@ pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
         .filter(|(id, ..)| loaded(id))
         .filter_map(|(id, ..)| rows.get(id).map(|(_, r)| (id.clone(), r.clone())))
         .collect();
+    let statuses = crate::newest_statuses(&state.store.lk().meta).map(|(list, _)| list);
     View {
         accounts: accounts
             .iter()
@@ -274,6 +290,7 @@ pub fn view<R: Runtime>(app: &AppHandle<R>) -> View {
             .into_iter()
             .map(|(account, row)| RowView { account, row })
             .collect(),
+        statuses,
     }
 }
 
@@ -308,14 +325,14 @@ pub fn go<R: Runtime>(app: &AppHandle<R>, id: &str, key: &str) -> Result<(), Str
     Ok(())
 }
 
-/// «Прочитано» / «Отложить на 1 ч» / «Вернуть» for chats of one account (labels.js, __hvChatsAct).
+/// «Прочитано» / «Отложить на 1 ч» / «Вернуть» / a status («status:<id>», empty = none) for chats of one account (labels.js, __hvChatsAct).
 pub fn act<R: Runtime>(
     app: &AppHandle<R>,
     id: &str,
     chats: &[Chat],
     what: &str,
 ) -> Result<(), String> {
-    if !["read", "later", "back"].contains(&what) {
+    if !act_ok(what) {
         return Err("неизвестное действие".into());
     }
     let state = app.state::<State>();
@@ -402,6 +419,24 @@ pub fn hurry<R: Runtime>(app: &AppHandle<R>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_known_acts_go_into_the_page() {
+        for ok in [
+            "read",
+            "later",
+            "back",
+            "status:",
+            "status:new",
+            "status:s1abc",
+        ] {
+            assert!(act_ok(ok), "{ok}");
+        }
+        for bad in ["", "status", "status:a'b", "status:Новый", "status:a)", "x"] {
+            assert!(!act_ok(bad), "{bad}");
+        }
+        assert!(!act_ok("status:aaaaaaaaaaaaaaaaa"));
+    }
 
     #[test]
     fn parse_cleans_a_page_answer() {

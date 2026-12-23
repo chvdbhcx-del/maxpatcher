@@ -96,6 +96,41 @@ await f.evaluate(() => { window.__hvStatusesSet([{ id: 'new', name: 'Старо�
 check('statuses: an older list from another account is ignored', (await names())[0] === 'Лид', await names());
 await f.evaluate(() => { window.__hvStatusesSet([{ id: 'new', name: 'Свежее', color: '#1e88e5' }, { id: '<b>', name: 'x', color: 'red' }], Date.now() + 1000); });
 check('statuses: a newer one is taken, cleaned', (await names()).join() === 'Свежее', await names());
+// a right click on a chat in the list: its status without opening it
+{
+  await f.evaluate(() => window.__hvStatusesSet([{ id: 'new', name: 'Открыт', color: '#1e88e5' }, { id: 'meet', name: 'Знакомство', color: '#8e24aa' }, { id: 'done', name: 'Готово', color: '#00a884' }], Date.now() + 5000));
+  const who = await f.evaluate(() => { const n = [...document.querySelectorAll('.chat')].map((r) => r.querySelector('.nm').textContent.trim()); return n.find((x, i) => x && n.indexOf(x) === n.lastIndexOf(x) && !document.querySelector('.chat.on').textContent.includes(x)); });
+  const target = f.locator('.chat', { hasText: who }).first();
+  const menu = f.locator('body > [data-row]');
+  const opened = () => f.evaluate(() => document.querySelector('.chat.on .nm').textContent.trim());
+  const was = await opened();
+  await target.click({ button: 'right' }); await page.waitForTimeout(500);
+  check('right click: the menu names the chat and has its statuses', (await menu.innerText()).startsWith(who) && /Знакомство/.test(await menu.innerText()), await menu.allInnerTexts());
+  if (process.env.SHOT_ROW) await page.screenshot({ path: process.env.SHOT_ROW });
+  await menu.locator('text=Знакомство').click(); await page.waitForTimeout(400);
+  const st = () => f.evaluate((n) => (Object.values(window.__hvMeta().chats).find((c) => c.name === n) || {}).status || '', who);
+  check('right click: the status is kept, the open chat stays', (await st()) === 'meet' && (await opened()) === was, [await st(), await opened()]);
+  await target.click({ button: 'right' }); await page.waitForTimeout(300);
+  await menu.locator('text=Убрать статус').click(); await page.waitForTimeout(300);
+  check('right click: and taken off', (await st()) === '', await st());
+  await target.click({ button: 'right' }); await page.waitForTimeout(300);
+  await menu.locator('text=Заметка').click(); await page.waitForTimeout(300);
+  await page.keyboard.type('перезвонить'); await f.locator('body > [role=dialog] button', { hasText: 'Сохранить' }).click(); await page.waitForTimeout(300);
+  check('right click: a note', await f.evaluate((n) => Object.values(window.__hvMeta().chats).some((c) => c.name === n && c.note === 'перезвонить'), who));
+  // the messenger's own menu opens at the cursor: ours stands next to it, and Escape is left to it
+  await f.evaluate(() => document.addEventListener('contextmenu', (e) => { const m = document.createElement('div'); m.id = 'native'; m.style.cssText = `position:fixed;z-index:99;width:180px;height:220px;background:#ccc;left:${e.clientX}px;top:${e.clientY}px`; setTimeout(() => document.body.append(m), 60); }, { once: true }));
+  await target.click({ button: 'right' }); await page.waitForTimeout(500);
+  const gap = await f.evaluate(() => { const a = document.getElementById('native').getBoundingClientRect(); const b = document.querySelector('body > [data-row]').getBoundingClientRect(); document.getElementById('native').remove(); return b.left >= a.right || b.right <= a.left; });
+  check("right click: next to the messenger's menu, not over it", gap);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  check('Escape closes it', (await menu.count()) === 0);
+  // namesakes on the page without addresses: nothing is marked by guess
+  await f.evaluate((n) => { const r = [...document.querySelectorAll('.chat')].find((x) => x.querySelector('.nm').textContent.trim() === n); r.after(r.cloneNode(true)); }, who);
+  await page.waitForTimeout(4200);
+  await target.click({ button: 'right' }); await page.waitForTimeout(300);
+  check('right click: namesakes are refused', /несколько чатов/.test(await menu.innerText()), await menu.innerText());
+  await page.keyboard.press('Escape');
+}
 // «Отложить на 1 ч» and «Прочитано» of «Входящие»
 const one = () => f.evaluate(() => { const r = window.__hvInboxScan().find((x) => x.unread && x.w); return r && { key: r.key, name: r.name }; });
 const rowIs = (k) => f.evaluate((key) => { const r = window.__hvInboxScan().find((x) => x.key === key); return r && { w: r.w, z: r.z, unread: r.unread, rem: r.rem > Date.now() }; }, k);

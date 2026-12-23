@@ -9,12 +9,15 @@
   const IC_NOTE = '<svg class="in-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v10l-5 6H5z"/><path d="M14 20v-6h5"/><path d="M8.5 9h7"/></svg>';
   const IC_BELL = '<svg class="in-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"/><path d="M12 9v4.5l2.8 1.8"/><path d="M4 5.5 6.5 3.5"/><path d="M20 5.5 17.5 3.5"/></svg>';
   const IC_READ = '<svg class="in-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12.5l4 4 7-9"/><path d="M11 15l2 2 8-10"/></svg>';
+  const IC_STATUS = '<svg class="in-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h8l8 8-8 8-8-8z"/><path d="M8.5 8.5v.01"/></svg>';
   const IC_MORE = '<svg class="in-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01"/></svg>';
   const $ = (s) => document.querySelector(s);
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // the statuses the user has now come with the rows; these names are for a page loaded before that
   const FIRST = { urgent: ['Срочно', '#e53935'], new: ['Открыт', '#1e88e5'], work: ['В работе', '#f57c00'], wait: ['Ждёт клиента', '#8e24aa'], done: ['Готово', '#22b07d'] };
   const statusOf = (r) => (r.sn ? [r.sn, r.sc || '#546e7a', r.si] : FIRST[r.status]);
+  // every status there is now, in the user's order: [id, name, colour]
+  const allStatuses = () => (v && v.statuses && v.statuses.length ? v.statuses.map((x) => [x.id, x.name, x.color]) : Object.entries(FIRST).map(([id, x]) => [id, ...x]));
   const ini = (n) => window.hvInitials(n);
   const when = (sec) => {
     if (!sec) return '';
@@ -37,8 +40,8 @@
   const allMode = () => document.body.classList.contains('in-all');
   const base = () => (v ? v.rows.map(seen).filter((r) => allMode() || r.w !== false) : []);
   const LEAD = {
-    in: 'Чаты всех открытых аккаунтов, где есть непрочитанные, и чаты со статусом (кроме «Готово») или с меткой. Статус и метки ставятся в полосе под заголовком чата.',
-    all: 'Все чаты открытых аккаунтов в одном списке, новые сверху. Нажмите на чат, чтобы открыть его в своём аккаунте.',
+    in: 'Чаты всех открытых аккаунтов, где есть непрочитанные, и чаты со статусом (кроме «Готово») или с меткой. Статус можно поставить здесь правой кнопкой мыши (на телефоне долгим нажатием) или в открытом чате под именем.',
+    all: 'Все чаты открытых аккаунтов в одном списке, новые сверху. Нажмите на чат, чтобы открыть его в своём аккаунте. Правая кнопка мыши (на телефоне долгое нажатие) ставит статус.',
   };
   // an action is shown at once; the page reports it a few seconds later
   const acted = new Map(); // account/key → { act, at }
@@ -46,6 +49,10 @@
   const seen = (r) => {
     const a = acted.get(r.account + '/' + r.key);
     if (!a) return r;
+    if (a.act.startsWith('status:')) {
+      const id = a.act.slice(7); const i = allStatuses().findIndex((x) => x[0] === id); const st = allStatuses()[i];
+      return { ...r, status: st ? id : '', sn: st ? st[1] : '', sc: st ? st[2] : '', si: Math.max(0, i), w: !r.z && (r.unread > 0 || r.labels.length > 0 || (!!st && id !== 'done')) };
+    }
     if (a.act === 'read') return { ...r, unread: 0, w: !!statusOf(r) && r.status !== 'done' || r.labels.length > 0 };
     return a.act === 'later' ? { ...r, w: false, z: true, rem: a.at + 36e5 } : { ...r, w: true, z: false, rem: 0 };
   };
@@ -97,6 +104,51 @@
     $('#inFilters').innerHTML = opts.map(([k, n, c]) => `<button class="in-f${k === filter ? ' on' : ''}" data-f="${esc(k)}"${c ? ` style="--c:${esc(c)}"` : ''} aria-pressed="${k === filter}">${c ? '<i></i>' : ''}${esc(n)}<span>${count(k)}</span></button>`).join('');
     $('#inFilters').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.f; paint(); }));
   }
+  // a right click (a long press on a phone) on a chat, or its «Статус»: every status, and what else can be done
+  let menu = null; let menuFrom = '';
+  const closeMenu = (back) => {
+    if (!menu) return;
+    menu.remove(); menu = null;
+    if (back) document.querySelector(`#inList .in-row[data-k="${CSS.escape(menuFrom)}"]`)?.focus({ preventScroll: true });
+  };
+  function openMenu(r, x, y) {
+    closeMenu();
+    menuFrom = r.account + '/' + r.key;
+    const m = document.createElement('div');
+    m.className = 'in-menu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'Статус чата ' + r.name);
+    const cur = statusOf(r) ? r.status : '';
+    const line = (what, text, color) => `<button type="button" role="${color ? 'menuitemradio' : 'menuitem'}" data-act="${esc(what)}"${color ? ` aria-checked="${what === 'status:' + cur}"` : ''}>${color ? `<i style="--c:${esc(color)}"></i>` : ''}<span>${esc(text)}</span></button>`;
+    m.innerHTML = `<b>${esc(r.name)}</b>` + allStatuses().map(([id, n, c]) => line('status:' + id, n, c)).join('') + (cur ? line('status:', 'Убрать статус') : '')
+      + '<hr>' + (r.unread > 0 ? line('read', 'Прочитано') : '') + (r.z ? line('back', 'Вернуть во «Входящие»') : r.w !== false ? line('later', 'Отложить на 1 ч') : '') + line('open', 'Открыть чат');
+    document.body.append(m); menu = m;
+    m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px';
+    m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
+    const items = [...m.querySelectorAll('button')];
+    items.forEach((b) => b.addEventListener('click', () => {
+      const what = b.dataset.act; closeMenu(true); open = '';
+      if (what === 'open') invoke('inbox_go', { account: r.account, key: r.key }).catch((e) => toast(String(e), { error: true }));
+      else act([r], what === 'status:' + cur ? 'status:' : what); // the same status again takes it off, as in the chat
+    }));
+    m.addEventListener('keydown', (e) => {
+      const i = items.indexOf(document.activeElement); const n = items.length;
+      const to = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+      if (to !== undefined) { e.preventDefault(); items[to].focus(); }
+      if (e.key === 'Tab') closeMenu(true);
+    });
+    (items.find((b) => b.getAttribute('aria-checked') === 'true') || items[0]).focus({ preventScroll: true });
+  }
+  addEventListener('keydown', (e) => { if (menu && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(true); } }, true);
+  addEventListener('pointerdown', (e) => { if (menu && !menu.contains(e.target)) closeMenu(); }, true);
+  addEventListener('blur', () => closeMenu()); addEventListener('resize', () => closeMenu());
+  addEventListener('scroll', (e) => { if (menu && !menu.contains(e.target)) closeMenu(); }, true);
+  let shownRows = [];
+  $('#inList').addEventListener('contextmenu', (e) => {
+    const b = e.target.closest('.in-item')?.querySelector('.in-row'); const r = b && shownRows[Number(b.dataset.i)];
+    if (!r) return;
+    e.preventDefault(); e.stopPropagation();
+    const q = b.getBoundingClientRect();
+    openMenu(r, e.clientX || q.left + 60, e.clientY || q.top + q.height / 2);
+  });
   function paint() {
     if (!v) return;
     // the list is rebuilt every 5 s: a keyboard user's focus stays on the same row / filter
@@ -107,6 +159,7 @@
     const acc = (id) => v.accounts.find((a) => a.id === id) || { name: '', color: '#888' };
     settle();
     const rows = base().filter(matches);
+    shownRows = rows;
     paintAll(rows);
     const lead = LEAD[allMode() ? 'all' : 'in'];
     if ($('#inLead') && $('#inLead').textContent !== lead) $('#inLead').textContent = lead;
@@ -115,7 +168,7 @@
       const a = acc(r.account); const st = statusOf(r);
       const chips = (st ? `<span class="in-chip solid" style="--c:${esc(st[1])}">${esc(st[0])}</span>` : '') + r.labels.map((l) => `<span class="in-chip" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('');
       const un = r.unread > 0;
-      const acts = (un ? `<button class="in-act" data-act="read" title="Прочитано">${IC_READ}<span>Прочитано</span></button>` : '')
+      const acts = `<button class="in-act" data-act="status" title="Статус" aria-haspopup="menu">${IC_STATUS}<span>Статус</span></button>` + (un ? `<button class="in-act" data-act="read" title="Прочитано">${IC_READ}<span>Прочитано</span></button>` : '')
         + (r.z ? `<button class="in-act" data-act="back" title="Вернуть во «Входящие»">${IC_BELL}<span>Вернуть</span></button>` : r.w !== false ? `<button class="in-act" data-act="later" title="Отложить на 1 ч: чат уйдёт из «Входящих» и вернётся с напоминанием">${IC_BELL}<span>Отложить на 1 ч</span></button>` : '');
       return `${i ? '<div class="rp-sep"></div>' : ''}<div class="in-item${open === r.account + '/' + r.key ? ' open' : ''}" role="listitem"><button class="in-row ripple" data-i="${i}" data-k="${esc(r.account + '/' + r.key)}">
         <span class="av" style="--c:${esc(a.color)}">${esc(ini(r.name))}</span>
@@ -132,7 +185,11 @@
       const r = rows[Number(b.dataset.i)];
       invoke('inbox_go', { account: r.account, key: r.key }).catch((e) => toast(String(e), { error: true }));
     }));
-    $('#inList').querySelectorAll('.in-act').forEach((b) => b.addEventListener('click', () => { open = ''; act([rows[Number(b.parentElement.dataset.i)]], b.dataset.act); }));
+    $('#inList').querySelectorAll('.in-act').forEach((b) => b.addEventListener('click', () => {
+      const r = rows[Number(b.parentElement.dataset.i)];
+      if (b.dataset.act === 'status') { const q = b.getBoundingClientRect(); openMenu(r, q.left, q.bottom + 4); return; }
+      open = ''; act([r], b.dataset.act);
+    }));
     // a phone has no hover: «⋮» opens the actions under the chat
     $('#inList').querySelectorAll('.in-more').forEach((b) => b.addEventListener('click', () => {
       const k = b.parentElement.querySelector('.in-row').dataset.k; open = open === k ? '' : k; paint();

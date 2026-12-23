@@ -501,6 +501,9 @@ class Hub(val app: HivoApp) {
     private fun newestStatuses(): Pair<JSONArray, Long>? =
         meta.values.mapNotNull { m -> m.optJSONArray("statuses")?.let { it to m.optLong("statusesAt") } }.maxByOrNull { it.second }
 
+    /** The user's own statuses for «Входящие», null = those of a new install (ui/inbox.js knows them). */
+    fun ownStatuses(): JSONArray? = newestStatuses()?.first
+
     /** What a page gets at its start: its own copy, with the newest statuses of all accounts. */
     private fun metaForPage(id: String): JSONObject? {
         val own = meta[id]

@@ -331,3 +331,4 @@ input[type=text].gr-name:focus{border-bottom-color:var(--acc)}
 .bc-th{width:44px;height:44px;flex:none;border-radius:8px;background:var(--bg) center/cover;color:var(--t2);font-size:11px;font-weight:600;text-transform:uppercase;display:flex;align-items:center;justify-content:center}
 .bc-goes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.bc-goes .chip{background:var(--bg)}.bc-goes .chip.on{background:var(--accf)}
 .card .pad{padding:10px 14px}
+.in-sts button i{width:9px;height:9px;border-radius:50%;background:var(--c)}.in-sts button.on{background:color-mix(in srgb,var(--c) 74%,#000);color:#fff}.in-sts button.on i{background:#fff}.in-row{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}

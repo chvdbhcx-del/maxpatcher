@@ -92,14 +92,16 @@
     return same.length === 1 ? same[0] : '';
   };
   const metaOf = (key, name) => meta.chats[metaKey(key, name)] || null;
+  // a chat first marked by name keeps its data once its address is known
+  const markKey = (key, name) => {
+    if (twins().has(name)) return key;
+    if (key.startsWith('u:') && !meta.chats[key] && meta.chats['n:' + name]) { meta.chats[key] = meta.chats['n:' + name]; delete meta.chats['n:' + name]; }
+    return key.startsWith('n:') ? metaKey(key, name) || key : key;
+  };
   const current = () => {
     const o = D && D.openKey();
     if (!o) return null;
-    let key = o.key;
-    // a chat first marked by name keeps its data once its address is known
-    if (key.startsWith('u:') && !meta.chats[key] && meta.chats['n:' + o.name] && !twins().has(o.name)) { meta.chats[key] = meta.chats['n:' + o.name]; delete meta.chats['n:' + o.name]; }
-    if (key.startsWith('n:') && !twins().has(o.name)) key = metaKey(key, o.name) || key;
-    return { key, name: o.name };
+    return { key: markKey(o.key, o.name), name: o.name };
   };
   const rec = (c) => meta.chats[c.key] || { name: c.name, status: '', labels: [], note: '' };
   const put = (c, r) => {
@@ -188,6 +190,8 @@
   document.addEventListener('mousedown', (e) => { if (pop && !pop.contains(e.target)) closePop(); }, true);
   document.addEventListener('keydown', (e) => {
     if (!pop) return;
+    // next to the messenger's own menu the keys are its own, until ours is entered
+    if (pop.dataset.row && !pop.contains(document.activeElement)) { if (e.key === 'Escape') closePop(); return; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(); return; }
     const inside = pop.contains(document.activeElement);
     if (e.key === 'Tab' && !inside) { closePop(); return; }
@@ -273,15 +277,16 @@
   };
 
   // ---- the strip under the header
-  const statusMenu = (a, c) => popup(a, (box, p) => {
+  const statusItems = (box, p, a, c, then = (f) => f) => {
     const r = rec(c);
-    statuses().forEach((s) => box.append(item(p, s.name, s.color, r.status === s.id, () => { r.status = r.status === s.id ? '' : s.id; put(c, r); closePop(); })));
-    if (r.status) box.append(item(p, 'Убрать статус', '', null, () => { r.status = ''; put(c, r); closePop(); }));
+    statuses().forEach((s) => box.append(item(p, s.name, s.color, r.status === s.id, then(() => { r.status = r.status === s.id ? '' : s.id; put(c, r); closePop(); }))));
+    if (r.status) box.append(item(p, 'Убрать статус', '', null, then(() => { r.status = ''; put(c, r); closePop(); })));
     const own = () => statuses().map((x) => ({ ...x }));
-    if (statuses().length < STATUS_MAX) box.append(item(p, '+ Свой статус', '', null, () => { const list = own(); const i = statusAdd(list); statusEdit(a, list); focusStatus(i); }));
-    const edit = item(p, 'Изменить статусы…', '', null, () => statusEdit(a, own()));
+    if (statuses().length < STATUS_MAX) box.append(item(p, '+ Свой статус', '', null, then(() => { const list = own(); const i = statusAdd(list); statusEdit(a, list); focusStatus(i); })));
+    const edit = item(p, 'Изменить статусы…', '', null, then(() => statusEdit(a, own())));
     edit.style.color = p.mut; box.append(edit);
-  }, 'Статус диалога');
+  };
+  const statusMenu = (a, c) => popup(a, (box, p) => statusItems(box, p, a, c), 'Статус диалога');
   // a new status without a name yet, before «Готово»; its place in the list
   const statusAdd = (list) => {
     const used = list.map((x) => x.color);
@@ -686,6 +691,10 @@
       if (!key) return;
       const c = { key: keptKey(key, name || ''), name: name || '' };
       const r = rec(c);
+      if (act.startsWith('status:') && (act === 'status:' || statusOf(act.slice(7)))) {
+        r.status = act.slice(7); r.name = r.name || c.name; r.at = Date.now(); changed = true;
+        if (!r.status && !r.labels.length && !r.note && !r.remind) delete meta.chats[c.key]; else meta.chats[c.key] = r;
+      }
       if (act === 'later') { r.remind = { at: Date.now() + 36e5, text: (r.remind && r.remind.text) || '', z: 1 }; r.name = r.name || c.name; r.at = Date.now(); meta.chats[c.key] = r; changed = true; }
       if ((act === 'back' && r.remind && r.remind.z) || (act === 'read' && backNow(r))) {
         delete r.remind; changed = true;
@@ -874,6 +883,7 @@
       const on = isOn(c);
       const row = el('div', `display:flex;align-items:center;gap:12px;min-height:68px;padding:8px 10px;box-sizing:border-box;border-radius:12px;cursor:pointer;background:${on ? p.hov : 'transparent'}`);
       row.onmouseenter = () => { row.style.background = p.hov; }; row.onmouseleave = () => { if (!on) row.style.background = 'transparent'; };
+      row.dataset.hvk = c.key; row.dataset.hvn = c.name;
       press(row, () => { openFar(c.key, c.name); });
       const av = el('div', `flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:700;color:#fff;background:#5b7fb0 center/cover no-repeat`, c.pic ? '' : c.name.split(/\s+/).map((w) => Array.from(w)[0] || '').slice(0, 2).join('').toUpperCase());
       if (c.pic) av.style.backgroundImage = `url(${JSON.stringify(c.pic)})`;
@@ -896,6 +906,86 @@
     tabFresh = false;
     return true;
   };
+
+  const listSide = () => D.listBox();
+  // the chat of a list row; no key = several people with this name and no address to tell them apart
+  const rowChat = (t) => {
+    const r = D && D.rows().find((x) => x.contains(t)); const i = r && D.rowInfo(r);
+    if (!i || !i.name || i.saved) return null;
+    return { key: i.key.startsWith('n:') && twins().has(i.name) ? '' : i.key, name: i.name };
+  };
+
+  // ---- a right click (a long press on a phone) on a chat in the list: its status, labels, reminder and note
+  // without opening it. The messenger's own menu opens as always, ours stands next to it.
+  let spot = null; // the menus of the row open at this point
+  const spotAt = (x, y) => {
+    if (!spot || !spot.isConnected) { spot = el('div', 'position:fixed;width:0;height:0;pointer-events:none'); spot.id = 'hv-lb-spot'; document.body.append(spot); }
+    spot.style.left = x + 'px'; spot.style.top = y + 'px';
+    return spot;
+  };
+  // the messenger's menu is known by its place: what came over the list at the cursor
+  const nativeMenu = (x, y, side) => {
+    for (const [dx, dy] of [[12, 12], [-12, 12], [12, -12], [-12, -12]]) {
+      let e = document.elementFromPoint(x + dx, y + dy);
+      if (side && x + dx > side.getBoundingClientRect().right) continue; // past the list: the open chat, not a menu
+      if (!e || (pop && pop.contains(e)) || (side && (side.contains(e) || e.contains(side)))) continue;
+      let r = null;
+      for (; e && e !== document.body; e = e.parentElement) {
+        const q = e.getBoundingClientRect();
+        if (q.width > 420 || q.height > innerHeight * 0.95) break;
+        if (q.width >= 100 && q.height >= 60) r = q;
+      }
+      if (r) return r;
+    }
+    return null;
+  };
+  const rowMenu = (c, x, y, side) => {
+    const a = spotAt(x, y); const small = innerWidth < 600;
+    closePop();
+    // the messenger's menu goes when one of ours is chosen: it closes by a press outside of it
+    const then = (f) => () => { document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window })); f(); };
+    popup(a, (box, p) => {
+      box.dataset.row = '1'; box.style.maxHeight = 'calc(100vh - 16px)'; box.style.overflowY = 'auto';
+      box.append(el('div', `padding:4px 10px 6px;font-size:12px;color:${p.mut};white-space:nowrap;overflow:hidden;text-overflow:ellipsis`, c.name));
+      if (!c.key) { box.append(el('div', 'padding:2px 10px 8px', 'Есть несколько чатов с таким именем. Откройте нужный и поставьте статус под именем.')); return; }
+      const r = rec(c); const st = statusOf(r.status);
+      if (small) box.append(item(p, st ? 'Статус: ' + st.name : 'Статус', st ? st.color : '', null, then(() => statusMenu(a, c))));
+      else statusItems(box, p, a, c, then);
+      const line = el('div', `height:1px;margin:5px 10px;background:${p.line}`);
+      if (!small) box.append(line);
+      box.append(item(p, r.labels.length ? 'Метки: ' + r.labels.join(', ').slice(0, 40) : 'Метки', '', null, then(() => labelMenu(a, c))));
+      box.append(item(p, r.remind ? 'Напоминание: ' + whenText(r.remind.at) : 'Напомнить', '', null, then(() => remindEdit(a, c))));
+      box.append(item(p, r.note ? 'Изменить заметку' : 'Заметка', '', null, then(() => noteEdit(a, c))));
+    }, 'Чат в списке');
+    const box = pop;
+    const put2 = (n) => {
+      const w = box.offsetWidth; const h = box.offsetHeight; const s = side && side.getBoundingClientRect();
+      let left = x; let top = y;
+      if (small) {
+        left = 8;
+        if (n) top = n.top - h - 6 >= 8 ? n.top - h - 6 : n.bottom + 6 + h <= innerHeight - 8 ? n.bottom + 6 : 8;
+      } else if (n) {
+        left = n.right + 6 + w <= innerWidth - 8 ? n.right + 6 : n.left - 6 - w; top = n.top;
+      } else if (s && !c.own) left = s.right + 6;
+      box.style.left = Math.max(8, Math.min(left, innerWidth - w - 8)) + 'px';
+      box.style.top = Math.max(8, Math.min(top, innerHeight - h - 8)) + 'px';
+      spotAt(parseFloat(box.style.left), parseFloat(box.style.top) - 6);
+    };
+    put2(null);
+    // it opens a moment later, some of them with an animation
+    if (!c.own) [40, 120, 260].forEach((ms) => setTimeout(() => { if (pop !== box) return; const n = nativeMenu(x, y, side); if (n) put2(n); }, ms));
+  };
+  document.addEventListener('contextmenu', (e) => {
+    if (window.__hvReadMenu || !e.target.closest || (pop && pop.contains(e.target))) return; // our own «Прочитано» opens that menu too
+    const mine = e.target.closest('[data-hvk]');
+    const c = mine ? { key: mine.dataset.hvk, name: mine.dataset.hvn, own: true } : rowChat(e.target);
+    if (!c) { closePop(); return; }
+    if (c.key) c.key = markKey(c.key, c.name);
+    if (mine) e.preventDefault();
+    let x = e.clientX; let y = e.clientY;
+    if (!x && !y) { const b = e.target.getBoundingClientRect(); x = b.left + 40; y = b.top + b.height / 2; } // the keyboard's menu key
+    rowMenu(c, x, y, mine ? mine.parentElement : listSide());
+  }, true);
 
   let queued = false;
   // each on its own: what one cannot find on a changed page must not take the others away

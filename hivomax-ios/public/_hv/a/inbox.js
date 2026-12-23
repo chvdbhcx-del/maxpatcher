@@ -33,7 +33,13 @@
     rows = all ? out : out.filter(function (r) { return r.w !== false; });
     return out;
   }
-  // «Прочитано», «Отложить на 1 ч», «Вернуть» (labels.js, __hvChatsAct): страница аккаунта делает это сама
+  /** Все статусы по порядку пользователя: [id, название, цвет]. Набор один на все аккаунты (shell.js хранит его в hv:statuses). */
+  function allStatuses() {
+    var own = null;
+    try { own = JSON.parse(localStorage.getItem("hv:statuses")); } catch (e) {}
+    return own && own.statuses && own.statuses.length ? own.statuses.map(function (x) { return [x.id, x.name, x.color]; }) : Object.keys(FIRST).map(function (k) { return [k].concat(FIRST[k]); });
+  }
+  // «Прочитано», «Отложить на 1 ч», «Вернуть», статус (labels.js, __hvChatsAct): страница аккаунта делает это сама
   var open = "", sure = 0;
   function act(list, what) {
     var by = {};
@@ -89,22 +95,41 @@
         var a = H.acc(r.acc) || { name: "", color: "#888" }, st = statusOf(r);
         var tags = (st ? '<span class="tag solid" style="--c:' + esc(st[1]) + '">' + esc(st[0]) + "</span>" : "") + (r.labels || []).map(function (l) { return '<span class="tag" style="--c:' + esc(l.color) + '">' + esc(l.name) + "</span>"; }).join("");
         var k = r.acc + "/" + r.key, on = open === k;
+        // статус чата, не открывая его; нажатие на стоящий снимает
+        var sts = !on ? "" : '<div class="in-acts in-sts" role="group" aria-label="Статус">' + allStatuses().map(function (x) {
+          var is = !!st && r.status === x[0];
+          return '<button data-in-act="status:' + (is ? "" : esc(x[0])) + '" aria-pressed="' + is + '"' + (is ? ' class="on"' : "") + ' style="--c:' + esc(x[2]) + '"><i></i>' + esc(x[1]) + "</button>";
+        }).join("") + "</div>";
         var acts = (r.unread ? '<button data-in-act="read">' + IC_READ + "Прочитано</button>" : "") +
           (r.z ? '<button data-in-act="back">' + IC_BELL + "Вернуть</button>" : r.w !== false ? '<button data-in-act="later">' + IC_BELL + "Отложить на 1 ч</button>" : "");
         return '<div class="in-item' + (on ? " open" : "") + '" data-in-k="' + esc(k) + '"><button class="in-row" data-in-acc="' + r.acc + '" data-in-key="' + esc(r.key) + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(H.initials(r.name)) + "</span>" +
           '<span class="in-mid"><span class="in-top"><b>' + esc(r.name) + "</b>" + (r.rem ? '<small class="in-rem' + (r.rem <= Date.now() ? " due" : "") + '">' + IC_BELL + esc(remindShort(r.rem)) + "</small>" : "") + "<small" + (r.unread ? ' class="un"' : "") + ">" + when(r.t) + "</small></span>" +
           '<span class="in-last"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(r.last || "") + "</span>" + (r.unread ? '<span class="cnt">' + (r.unread > 99 ? "99+" : r.unread) + "</span>" : "") + "</span>" +
           H.accDot(r.acc) + (r.nt || r.note ? '<span class="in-note">' + IC_NOTE + esc(r.nt || "Есть заметка") + "</span>" : "") + (tags ? "<div>" + tags + "</div>" : "") + "</span></button>" +
-          (acts ? '<button class="in-more" data-in-more aria-label="Действия с чатом" aria-expanded="' + on + '">' + IC_MORE + "</button>" : "") + (acts && on ? '<div class="in-acts">' + acts + "</div>" : "") + "</div>";
+          ('<button class="in-more" data-in-more aria-label="Действия с чатом" aria-expanded="' + on + '">' + IC_MORE + "</button>") + (acts && on ? '<div class="in-acts">' + acts + "</div>" : "") + sts + "</div>";
       }).join("") + "</div>";
     } else h += '<p class="empty">' + (filter === "all" ? (all ? "Чатов пока нет. Откройте аккаунт, и его чаты появятся здесь." : "Все чаты прочитаны, отмеченных чатов нет.") : "В этом фильтре пусто.") + "</p>";
     var off = all ? 0 : later;
     if (off) h += '<p class="hint">Отложено чатов: ' + off + ". Они вернутся сюда через час, а пока видны во «Всех чатах».</p>";
     var asleep = shown().filter(function (a) { return !H.awake(a.id); });
     if (asleep.length) h += '<p class="hint">Спят и не показаны: ' + asleep.map(function (a) { return esc(a.name); }).join(", ") + ". Откройте аккаунт, чтобы его чаты появились здесь.</p>";
-    h += '<p class="hint">Статус, метки и заметку чата ставят в полосе под заголовком открытого чата.</p>';
+    h += '<p class="hint">Статус: долгое нажатие на чат или «⋮». Метки и заметку ставят под именем в открытом чате.</p>';
     return h + "</div>";
   }
+  // долгое нажатие на чат открывает его действия и статусы; касание, которым оно кончилось, чат не открывает
+  var hold = 0, hx = 0, hy = 0;
+  document.addEventListener("touchstart", function (e) {
+    clearTimeout(hold);
+    var it = e.touches.length === 1 && e.target.closest && e.target.closest("[data-in-k] .in-row"), t = e.target;
+    if (!it) return;
+    var k = it.parentElement.dataset.inK, held = false;
+    hx = e.touches[0].clientX; hy = e.touches[0].clientY;
+    // список может перерисоваться под пальцем: конец касания придёт только самому нажатому месту
+    t.addEventListener("touchend", function (x) { clearTimeout(hold); if (held && x.cancelable) x.preventDefault(); }, { passive: false, once: true });
+    hold = setTimeout(function () { held = true; open = k; H.renderSheet(); }, 480);
+  }, { passive: true });
+  document.addEventListener("touchmove", function (e) { var t = e.touches[0]; if (t && (Math.abs(t.clientX - hx) > 8 || Math.abs(t.clientY - hy) > 8)) clearTimeout(hold); }, { passive: true });
+  ["touchend", "touchcancel"].forEach(function (n) { document.addEventListener(n, function () { clearTimeout(hold); }, { passive: true }); });
   function click(e) {
     var f = e.target.closest("[data-in-f]");
     if (f) { filter = f.dataset.inF; H.renderSheet(); return true; }

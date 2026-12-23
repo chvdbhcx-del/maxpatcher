@@ -28,7 +28,8 @@ class Inbox(private val hub: Hub) {
             for (a in accounts) {
                 acc.put(JSONObject().put("id", a.id).put("name", a.name).put("color", a.color).put("on", loaded.any { it.id == a.id }))
             }
-            reply(JSONObject().put("accounts", acc).put("rows", JSONArray(merge(loaded.mapNotNull { a -> got[a.id]?.let { a.id to it } }))))
+            reply(JSONObject().put("accounts", acc).put("rows", JSONArray(merge(loaded.mapNotNull { a -> got[a.id]?.let { a.id to it } })))
+                .put("statuses", hub.ownStatuses() ?: JSONObject.NULL))
         }
         if (loaded.isEmpty()) return finish()
         // a page that does not answer in 3 s is left out of this round
@@ -59,9 +60,9 @@ class Inbox(private val hub: Hub) {
         return null
     }
 
-    /** «Прочитано» / «Отложить на 1 ч» / «Вернуть» for chats of one account (labels.js, __hvChatsAct). */
+    /** «Прочитано» / «Отложить на 1 ч» / «Вернуть» / a status («status:<id>», empty = none) for chats of one account (labels.js, __hvChatsAct). */
     fun act(id: String, chats: JSONArray, what: String): String? {
-        if (what !in setOf("read", "later", "back")) return "неизвестное действие"
+        if (!ACT.matches(what)) return "неизвестное действие"
         val w = hub.pages[id]?.web ?: return "Аккаунт спит: откройте его"
         w.evaluateJavascript("window.__hvChatsAct && window.__hvChatsAct($chats, '$what')", null)
         return null
@@ -75,6 +76,7 @@ class Inbox(private val hub: Hub) {
          * sends only the four first ids (labels.js).
          */
         private val FIRST_STATUSES = setOf("urgent", "new", "work", "wait", "done")
+        private val ACT = Regex("^(read|later|back|status:[a-z0-9]{0,16})$")
         private val STATUS = Regex("^[a-z0-9]{1,16}$")
         private const val SCAN_JS = "(() => { try { return window.__hvInboxScan ? JSON.stringify(window.__hvInboxScan()) : null; } catch (e) { return null; } })()"
         private val COLOR = Regex("^#[0-9a-fA-F]{6}$")
