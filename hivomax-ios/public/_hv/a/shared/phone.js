@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/phone.js (HEAD, 851a6c4) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/phone.js (HEAD, f4ca512) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Номер, набранный как 7 9XX… или +7 9XX…, in Max's own phone fields and chat search (web.max.ru).
 //
 // Max's phone field («Найти по номеру», «Добавить контакт», sign-in) already shows «+7» and takes ten
@@ -32,4 +32,49 @@
     if (!FULL.test(digits)) return;
     if (el.autocomplete === 'tel' ? isPlus7(el) : !el.value.includes('+') && isSearch(el)) setValue.call(el, '+' + digits);
   }, true);
+
+  // The account's own number, for the list in Hivo Max's settings: Max keeps the signed-in person in its
+  // database (`max-db-<version>-<person>`, store `viewer`). Only that record is read; nothing is written.
+  const ownNumber = async () => {
+    let me = '';
+    try { me = String(JSON.parse(localStorage.getItem('__oneme_auth')).viewerId || ''); } catch (e) { /* not signed in */ }
+    if (!/^\d+$/.test(me) || !indexedDB.databases) return '';
+    const name = (await indexedDB.databases()).map((d) => d.name).filter((n) => /^max-db-\d+-\d+$/.test(n) && n.endsWith('-' + me))
+      .sort((a, b) => b.split('-')[2] - a.split('-')[2])[0];
+    if (!name) return '';
+    const db = await new Promise((ok, no) => {
+      const q = indexedDB.open(name);
+      q.onupgradeneeded = () => q.transaction.abort(); // it has just been deleted: not made again
+      q.onsuccess = () => ok(q.result);
+      q.onerror = no;
+    });
+    try {
+      if (!db.objectStoreNames.contains('viewer')) return '';
+      const rows = await new Promise((ok, no) => {
+        const q = db.transaction('viewer', 'readonly').objectStore('viewer').getAll();
+        q.onsuccess = () => ok(q.result);
+        q.onerror = no;
+      });
+      const mine = rows.map((r) => r && r.model && r.model.contact).filter((c) => c && String(c.id) === me && c.phone)
+        .sort((a, b) => Number(b.updateTime || 0) - Number(a.updateTime || 0))[0];
+      const digits = mine ? String(mine.phone).replace(/\D/g, '') : '';
+      return /^\d{8,15}$/.test(digits) ? digits : '';
+    } finally { db.close(); }
+  };
+  // It goes to Hivo Max through the title, as in labels.js; on the iPhone site the shell takes __hvOwnNumber.
+  const tell = (digits) => {
+    const t = document.title;
+    if (t.startsWith('\u2063')) { setTimeout(() => tell(digits), 700); return; }
+    document.title = '\u2063HVN:' + digits;
+    setTimeout(() => { if (document.title.startsWith('\u2063HVN:')) document.title = t; }, 30);
+  };
+  const look = async () => {
+    const digits = await ownNumber().catch(() => '');
+    if (digits && digits !== window.__hvOwnNumber) {
+      window.__hvOwnNumber = digits;
+      if (window.top === window) tell(digits);
+    }
+    setTimeout(look, digits ? 60000 : 4000);
+  };
+  setTimeout(look, 3000);
 })();
