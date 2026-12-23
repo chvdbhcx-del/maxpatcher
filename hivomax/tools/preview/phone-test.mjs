@@ -8,12 +8,12 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 let failed = 0;
 const check = (name, got, want) => { const ok = got === want; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ` — got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}`); if (!ok) failed++; };
 const browser = await chromium.launch();
-const html = `<body style="margin:0"><input id="search" placeholder="Найти"><button id="find" hidden>Найти по номеру</button>
+const html = `<body style="margin:0"><input id="search" placeholder="Найти"><button id="byNumber" hidden>Найти по номеру</button>
 <dialog open style="top:80px"><div><button type="button" aria-haspopup="dialog"> <span id="code">+7</span> <span>999 123 45 67</span></button><input id="tel" autocomplete="tel" inputmode="decimal"></div>
 <input id="name" placeholder="Имя"></dialog><script>
 const whole = (v) => { v = v.replace(/[\\s()-]/g, ''); if (/^8/.test(v)) v = '+7' + v.slice(1); return /^\\+7\\d{10}$/.test(v) ? v.slice(2) : ''; };
 tel.addEventListener('input', () => { tel.value = whole(tel.value) || tel.value.replace(/\\D/g, '').slice(0, code.textContent === '+7' ? 10 : 12); });
-search.addEventListener('input', () => { find.hidden = !(/^[+8][\\d\\s()-]+$/.test(search.value) && whole(search.value)); });
+search.addEventListener('input', () => { byNumber.hidden = !(/^[+8][\\d\\s()-]+$/.test(search.value) && whole(search.value)); });
 </script>`;
 const open = async (path = '/', width = 1280) => {
   const page = await (await browser.newContext({ viewport: { width, height: 800 } })).newPage();
@@ -35,7 +35,7 @@ check('field, put in whole: 7 (999) 000-10-01', await enter(page, '#tel', '7 (99
 await page.evaluate(() => { code.textContent = '+998'; });
 check('field of another country is left alone', await enter(page, '#tel', '79990001001'), '79990001001');
 check('search, typed 7…', await enter(page, '#search', '79990001001'), '+79990001001');
-check('search offers «Найти по номеру»', await page.isVisible('#find'), true);
+check('search offers «Найти по номеру»', await page.isVisible('#byNumber'), true);
 check('search, put in whole with spaces', await enter(page, '#search', '7 999 000-10-01', true), '+79990001001');
 check('search, other digits stay', await enter(page, '#search', '71234567890'), '71234567890');
 check('search, words stay', await enter(page, '#search', 'счёт 79990001001'), 'счёт 79990001001');
