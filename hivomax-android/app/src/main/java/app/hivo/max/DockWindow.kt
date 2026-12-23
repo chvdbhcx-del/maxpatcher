@@ -54,6 +54,8 @@ class DockWindow(private val activity: Activity, val dock: Dock) {
     private var navBar = 0
     private var keyboard = 0
     private var away = false
+    /** The window is there, hidden or not (Dialog.isShowing says no for a hidden one). */
+    private var made = false
 
     init {
         box.clipChildren = false
@@ -98,8 +100,8 @@ class DockWindow(private val activity: Activity, val dock: Dock) {
     }
 
     fun show() {
-        if (!dialog.isShowing && !activity.isFinishing && !activity.isDestroyed) try { dialog.show() } catch (_: Exception) {}
-        if (away) dialog.hide()
+        if (!made && !activity.isFinishing && !activity.isDestroyed) try { dialog.show(); made = true } catch (_: Exception) {}
+        if (made && away) dialog.hide()
     }
 
     /** The capsule rides away and its window goes with it (see the class), or both come back. */
@@ -107,14 +109,15 @@ class DockWindow(private val activity: Activity, val dock: Dock) {
         if (away == this.away) return
         this.away = away
         // show() of a dialog that is already there only makes it visible: its place among the windows stays
-        if (!away && dialog.isShowing) dialog.show()
-        dock.hide(away) { dialog.hide() }
+        if (!away && made) dialog.show()
+        dock.hide(away) { if (made) dialog.hide() }
         if (!away) refreshSoon()
     }
 
     fun dismiss() {
         main.removeCallbacks(refresh)
-        if (dialog.isShowing) try { dialog.dismiss() } catch (_: Exception) {}
+        if (made) try { dialog.dismiss() } catch (_: Exception) {}
+        made = false
     }
 
     /**
