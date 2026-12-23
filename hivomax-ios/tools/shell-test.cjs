@@ -53,6 +53,23 @@ const PORT = 8792;
       await p.evaluate(() => { const x = document.querySelector('#sheet [data-act="close"]'); if (x) x.click(); });
       ok("раздел «" + k + "» открывается");
     }
+    // нижнюю панель самого Max закрывает капсула: «Мой номер» нажимает в ней «Настройки», «Чаты» возвращают назад
+    await p.evaluate(() => {
+      const d = document.querySelector('iframe[name="hv:a1"]').contentWindow.document;
+      const nav = d.createElement("nav"); nav.className = "tabbar svelte-x";
+      nav.innerHTML = ["Контакты", "Звонки", "Чаты", "Настройки"].map((t) => `<div class="item"><button class="button">${t}</button></div>`).join("");
+      nav.onclick = (e) => { nav.dataset.on = e.target.textContent; nav.querySelectorAll("button").forEach((x) => x.classList.toggle("button--active", x === e.target)); };
+      d.body.append(nav);
+      document.querySelector('#tabs [data-act="features"]').click();
+      document.querySelector('#fmenu [data-k="profile"]').click();
+    });
+    const on = () => p.evaluate(() => document.querySelector('iframe[name="hv:a1"]').contentWindow.document.querySelector("nav.tabbar").dataset.on);
+    assert.strictEqual(await on(), "Настройки");
+    assert.ok(await p.evaluate(() => document.getElementById("sheet").hidden || document.getElementById("sheet")._mOut));
+    await p.evaluate(() => document.querySelector('#tabs [data-act="chats"]').click());
+    assert.strictEqual(await on(), "Чаты");
+    await p.evaluate(() => { document.querySelector('iframe[name="hv:a1"]').contentWindow.document.querySelector("nav.tabbar").remove(); document.querySelector('#sheet [data-act="close"]').click(); });
+    ok("«Мой номер» открывает настройки самого Max, «Чаты» возвращают к чатам");
     const settings = await p.evaluate(() => { document.querySelector('#tabs [data-act="settings"]').click(); return document.getElementById("sheet").innerText; });
     assert.ok(!/Сортировка чатов/.test(settings), "в Max нет сортировки чатов");
     assert.ok(/Шаблоны/.test(settings));
