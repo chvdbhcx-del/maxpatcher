@@ -419,7 +419,9 @@ class MainActivity : Activity(), AccountBar.Listener {
             "chats" -> {
                 fmenu?.dismiss(null)
                 if (hub.panelOpen && hub.store.accounts.isNotEmpty()) closeSettings()
-                else hub.store.active?.let { id -> hub.pages[id]?.web?.evaluateJavascript("window.scrollTo({top:0,behavior:'smooth'})", null) }
+                // from Max's own settings («Мой номер») back to the chats
+                hub.store.active?.let { id -> hub.pages[id]?.web?.evaluateJavascript("window.__hvDom&&__hvDom.tab('chats')", null) }
+                hub.store.active?.let { id -> hub.pages[id]?.web?.evaluateJavascript("window.scrollTo({top:0,behavior:'smooth'})", null) }
             }
             "settings" -> { fmenu?.dismiss(null); onSettings() }
             "features" -> {
@@ -433,7 +435,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         }
     }
 
-    /** The menu of «Функции», as on the sites: Входящие, Все чаты, Рассылка, Автоответы, Автоповтор. */
+    /** The menu of «Функции», as on the sites: Входящие, Все чаты, Рассылка, Автоответы, Автоповтор, Мой номер. */
     private fun featureItems(): List<FeatureMenu.Item> {
         val unread = hub.store.accounts.filter { hub.store.groups.shows(it.id) }.sumOf { it.unread }
         val ai = when (hub.ai.mark()) {
@@ -452,7 +454,17 @@ class MainActivity : Activity(), AccountBar.Listener {
                 rpWaiting > 0 -> "ждут повтора: $rpWaiting"
                 else -> "включено"
             }, rpWaiting) { openSettings("rp") },
+            FeatureMenu.Item("fam.profile", "Мой номер", "профиль и настройки Max", 0) { openMaxSettings() },
         ) + if (hub.lock.on) listOf(FeatureMenu.Item("fam.lock", "Заблокировать", "вход по паролю", 0) { lockNow() }) else emptyList()
+    }
+
+    /** Max's own settings, with the account's number on top: the capsule lies over the bar that opens them. */
+    private fun openMaxSettings() {
+        closeSettings()
+        val web = hub.store.active?.let { hub.pages[it]?.web }
+        val failed = { android.widget.Toast.makeText(this, "Сначала откройте аккаунт и войдите в Max", android.widget.Toast.LENGTH_LONG).show() }
+        if (web == null) failed()
+        else web.evaluateJavascript("!!(window.__hvDom&&__hvDom.tab('settings'))") { v -> if (v != "true" && !isDestroyed) failed() }
     }
 
     override fun onMenu(id: String, anchor: View) {

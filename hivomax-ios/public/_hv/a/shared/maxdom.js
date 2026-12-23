@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/maxdom.js (HEAD, 1175c88) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/maxdom.js (HEAD, 851a6c4) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Max page helpers shared by labels.js, templates.js, personal.js and repeat.js (window.__hvDom).
 //
 // web.max.ru has no module loader to borrow data from (unlike WhatsApp Web), so everything here
@@ -200,5 +200,15 @@
     if (bg && bg.length >= 3 && !(bg.length === 4 && bg[3] === '0')) return (Number(bg[0]) + Number(bg[1]) + Number(bg[2])) / 3 < 100;
     return matchMedia('(prefers-color-scheme: dark)').matches;
   };
-  window.__hvDom = { shown, all, norm, composer, loggedOut, rows, rowFrom, rowInfo, rowByKey, rowByName, rowTime, counterOf, listBox, searchField, header, openKey, messages, sendButton, click, markRead, put, dark, narrow };
+  // Max's own bottom bar on a phone (Контакты, Звонки, Чаты, Настройки): the Hivo capsule lies over it, so the app
+  // opens its sections from here. false: there is no bar (a wide window, the sign-in, an open chat).
+  const TABS = ['contacts', 'calls', 'chats', 'settings'];
+  const tab = (name) => {
+    const bar = document.querySelector('nav[class*=tabbar]');
+    const b = bar && bar.children.length === TABS.length && bar.children[TABS.indexOf(name)].querySelector('button');
+    if (!b) return false;
+    if (!/button--active/.test(cls(b))) b.click();
+    return true;
+  };
+  window.__hvDom = { tab, shown, all, norm, composer, loggedOut, rows, rowFrom, rowInfo, rowByKey, rowByName, rowTime, counterOf, listBox, searchField, header, openKey, messages, sendButton, click, markRead, put, dark, narrow };
 })();

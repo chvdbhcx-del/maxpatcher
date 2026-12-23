@@ -153,6 +153,8 @@ const TEMPLATES_SCRIPT: &str = include_str!("templates.js");
 /// Метки, статусы и заметки: kept in each account page's own storage.
 /// Max page helpers (src/maxdom.js) that labels.js, templates.js, personal.js and repeat.js use.
 const MAXDOM_SCRIPT: &str = include_str!("maxdom.js");
+/// A number typed as «7 9XX…» in Max's phone fields and search (src/phone.js).
+const PHONE_SCRIPT: &str = include_str!("phone.js");
 const LABELS_SCRIPT: &str = include_str!("labels.js");
 /// Фото обычными файлами: Max's «Скачать» and «Выгрузить фото» (src/photos.js, photos.rs).
 const PHOTOS_SCRIPT: &str = include_str!("photos.js");
@@ -1941,6 +1943,7 @@ fn create_account_webview<R: Runtime>(app: &AppHandle<R>, id: &str, visible: boo
         // «/» templates in the message field (src/templates.js); top frame only.
         .initialization_script(FONT_SCRIPT.as_str())
         .initialization_script(MAXDOM_SCRIPT)
+        .initialization_script(PHONE_SCRIPT)
         .initialization_script(PHOTOS_SCRIPT)
         .initialization_script(templates_script(app))
         .initialization_script(labels_script(app, id))

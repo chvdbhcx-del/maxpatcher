@@ -113,6 +113,7 @@
   /** One-button notice (instead of alert()). */
   function hvAlert(text) { return hvConfirm(text, { cancel: null, ok: "Понятно" }); }
   var I = {
+    person: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>',
     grid: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>',
     rep: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>',
     folder: '<svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>',
@@ -435,6 +436,15 @@
     if (lk) out.push(["lock", lk]);
     return out;
   }
+  /** Раздел самого Max в открытом аккаунте: его нижнюю панель закрывает наша капсула (maxdom.js, tab). */
+  function maxTab(name) {
+    var w = S.active && win(S.active);
+    try { return !!(w && w.__hvDom && w.__hvDom.tab(name)); } catch (e) { return false; }
+  }
+  function hasMaxTabs() {
+    var w = S.active && win(S.active);
+    try { return !!(w && w.document.querySelector("nav[class*=tabbar]")); } catch (e) { return false; }
+  }
   // Нижняя панель модулей, как вкладки iOS. Пока в аккаунте открыт чат, она прячется — чату нужна высота.
   function renderTabs() {
     var n = waitingCount(), cur = $("sheet").hidden ? "" : sheetKind;
@@ -505,6 +515,7 @@
     var k = t.dataset.act;
     if (k === "features") return fmenu ? closeFmenu() : openFmenu(t);
     closeFmenu();
+    if (k === "chats") maxTab("chats");
     if (!$("sheet").hidden && sheetKind === k) return closeSheet();
     openSheet(k);
   });
@@ -514,10 +525,12 @@
     var m = document.createElement("div");
     m.id = "fmenu";
     m.setAttribute("role", "menu");
-    m.innerHTML = featureItems().map(function (it) {
+    var its = featureItems();
+    if (hasMaxTabs()) its.push(["profile", { icon: I.person, label: "Мой номер" }]);
+    m.innerHTML = its.map(function (it) {
       var x = it[1];
       return '<button role="menuitem" data-k="' + it[0] + '"><span class="ic">' + x.icon + "</span><span class=\"fl\"><b>" + x.label + "</b><small>" +
-        esc(it[0] === "lock" ? "вход по паролю" : it[0] === "inbox" ? (x.badge ? "новых: " + x.badge : "новых нет") : x.on ? (x.badge && it[0] === "repeat" ? "ждут повтора: " + x.badge : "включено") : "выключено") + "</small></span>" +
+        esc(it[0] === "lock" ? "вход по паролю" : it[0] === "profile" ? "профиль и настройки Max" : it[0] === "inbox" ? (x.badge ? "новых: " + x.badge : "новых нет") : x.on ? (x.badge && it[0] === "repeat" ? "ждут повтора: " + x.badge : "включено") : "выключено") + "</small></span>" +
         (x.badge ? '<span class="pillc' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : "") + "</button>";
     }).join("");
     var r = btn.getBoundingClientRect();
@@ -530,7 +543,7 @@
     slideInd($("tabs"), "tabs");
     m.addEventListener("click", function (e) {
       var b = e.target.closest("[data-k]");
-      if (b) { closeFmenu(); if (b.dataset.k === "lock") EXT.lock.lock(); else openSheet(b.dataset.k); }
+      if (b) { closeFmenu(); if (b.dataset.k === "lock") EXT.lock.lock(); else if (b.dataset.k === "profile") { if (sheetKind) closeSheet(); maxTab("settings"); } else openSheet(b.dataset.k); }
     });
   }
   function closeFmenu() {
