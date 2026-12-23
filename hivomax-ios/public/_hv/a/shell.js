@@ -113,6 +113,7 @@
   /** One-button notice (instead of alert()). */
   function hvAlert(text) { return hvConfirm(text, { cancel: null, ok: "Понятно" }); }
   var I = {
+    copy: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>',
     person: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>',
     grid: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>',
     rep: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>',
@@ -130,7 +131,6 @@
     up: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 8.2 5.6 14.6 7 16l5-5 5 5 1.4-1.4z"/></svg>',
     down: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 15.8 5.6 9.4 7 8l5 5 5-5 1.4 1.4z"/></svg>',
     shield: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>',
-    person: '<svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z"/></svg>',
     sleepi: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3z"/></svg>',
     inbox: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>',
   };
@@ -441,6 +441,21 @@
     var w = S.active && win(S.active);
     try { return !!(w && w.__hvDom && w.__hvDom.tab(name)); } catch (e) { return false; }
   }
+  /** Свой номер аккаунта: страница прочла его сама (phone.js); у спящего показываем прошлый. */
+  function ownNumber(a) {
+    var w = win(a.id), d = "";
+    try { d = (w && w.__hvOwnNumber) || ""; } catch (e) {}
+    if (d && /^\d{8,15}$/.test(d) && d !== a.phone) { a.phone = d; save(); }
+    return a.phone ? "+" + a.phone.replace(/^7(\d{3})(\d{3})(\d\d)(\d\d)$/, "7 $1 $2-$3-$4") : "";
+  }
+  function copyText(text) {
+    var t = document.createElement("textarea");
+    t.value = text; t.readOnly = true; t.style.cssText = "position:fixed;top:0;opacity:0;font-size:16px";
+    document.body.appendChild(t);
+    t.select(); t.setSelectionRange(0, text.length);
+    try { document.execCommand("copy"); } catch (e) {}
+    t.remove();
+  }
   function hasMaxTabs() {
     var w = S.active && win(S.active);
     try { return !!(w && w.document.querySelector("nav[class*=tabbar]")); } catch (e) { return false; }
@@ -526,11 +541,10 @@
     m.id = "fmenu";
     m.setAttribute("role", "menu");
     var its = featureItems();
-    if (hasMaxTabs()) its.push(["profile", { icon: I.person, label: "Мой номер" }]);
     m.innerHTML = its.map(function (it) {
       var x = it[1];
       return '<button role="menuitem" data-k="' + it[0] + '"><span class="ic">' + x.icon + "</span><span class=\"fl\"><b>" + x.label + "</b><small>" +
-        esc(it[0] === "lock" ? "вход по паролю" : it[0] === "profile" ? "профиль и настройки Max" : it[0] === "inbox" ? (x.badge ? "новых: " + x.badge : "новых нет") : x.on ? (x.badge && it[0] === "repeat" ? "ждут повтора: " + x.badge : "включено") : "выключено") + "</small></span>" +
+        esc(it[0] === "lock" ? "вход по паролю" : it[0] === "inbox" ? (x.badge ? "новых: " + x.badge : "новых нет") : x.on ? (x.badge && it[0] === "repeat" ? "ждут повтора: " + x.badge : "включено") : "выключено") + "</small></span>" +
         (x.badge ? '<span class="pillc' + (x.warn ? " warn" : "") + '">' + x.badge + "</span>" : "") + "</button>";
     }).join("");
     var r = btn.getBoundingClientRect();
@@ -543,7 +557,7 @@
     slideInd($("tabs"), "tabs");
     m.addEventListener("click", function (e) {
       var b = e.target.closest("[data-k]");
-      if (b) { closeFmenu(); if (b.dataset.k === "lock") EXT.lock.lock(); else if (b.dataset.k === "profile") { if (sheetKind) closeSheet(); maxTab("settings"); } else openSheet(b.dataset.k); }
+      if (b) { closeFmenu(); if (b.dataset.k === "lock") EXT.lock.lock(); else openSheet(b.dataset.k); }
     });
   }
   function closeFmenu() {
@@ -696,8 +710,9 @@
     } else if (sheetKind === "settings") {
       h = head("Настройки", true) + '<div class="sh-body"><div class="sec">Аккаунты</div><div class="card">' + (S.accounts.map(function (a) {
         return '<div class="row" data-menu="' + a.id + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" +
-          (live[a.id] && live[a.id].frame ? "загружен" : "спит") + (a.pinned ? " · не усыплять" : "") + '</small></div>' + GO + "</div>";
-      }).join("") || '<p class="note">Аккаунтов пока нет.</p>') + "</div>" +
+          (live[a.id] && live[a.id].frame ? "загружен" : "спит") + (a.pinned ? " · не усыплять" : "") + "</small><small>" + esc(ownNumber(a) || "Откройте, чтобы увидеть номер") + "</small></div>" + GO + "</div>";
+      }).join("") || '<p class="note">Аккаунтов пока нет.</p>') +
+        (hasMaxTabs() ? '<div class="row" data-act="maxprofile"><span class="ic">' + I.person + "</span><div><b>Профиль в Max</b><small>Имя, фото, номер и настройки самого Max</small></div>" + GO + "</div>" : "") + "</div>" +
         '<div class="sec">Чаты и ответы</div><div class="card">' + ["ai", "groups", "tpl", "sort", "lock"].map(function (k) {
           var x = EXT[k] && EXT[k].row && EXT[k].row();
           return x ? '<div class="row" data-open="' + k + '"><span class="ic">' + x.icon + "</span><div><b>" + x.title + "</b><small>" + x.sub + '</small></div>' + GO + "</div>" : "";
@@ -743,6 +758,7 @@
     if (t.dataset.do) return chatAction(t.dataset.do, t.dataset.acc, t.dataset.chat, t);
     var act = t.dataset.act;
     if (act === "close") return closeSheet();
+    if (act === "maxprofile") { closeSheet(); maxTab("settings"); return; }
     if (act === "add") return openSheet("add");
     if (act === "back") { openSheet("settings"); return mPlay($("sheet"), "slide", true); }
     if (act === "logout") { location.href = "/_hv/logout"; return; }
@@ -814,6 +830,7 @@
     if (!a) return;
     var i = S.accounts.indexOf(a), up = live[id] && live[id].frame;
     var items = [
+      ownNumber(a) ? ["number", I.copy, "Скопировать " + esc(ownNumber(a))] : null,
       ["edit", I.edit, "Изменить"],
       ["reload", I.reload, "Перезагрузить"],
       up && id !== S.active ? ["sleep", I.moon, "Усыпить сейчас"] : null,
@@ -852,6 +869,7 @@
     if (!b || !a) return;
     var i = S.accounts.indexOf(a);
     switch (b.dataset.m) {
+      case "number": return copyText(ownNumber(a));
       case "edit": return openSheet("edit", id);
       case "group": return setTimeout(function () { openGroups(id); }, 0);
       case "reload": sleep(id); if (S.active === id) show(id); return;

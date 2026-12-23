@@ -259,6 +259,7 @@ function renderAccounts() {
     const name = row.querySelector('.name');
     if (document.activeElement !== name) name.value = a.name;
     row.querySelector('.st').innerHTML = status(a);
+    hvNumber(row, a);
     const u = row.querySelector('.unread');
     if (a.unread && u.textContent && u.textContent !== String(a.unread > 99 ? '99+' : a.unread)) hvPlay(u, 'badge'); // the count changed
     u.hidden = !a.unread;
@@ -284,6 +285,7 @@ function renderAccounts() {
   }
   hvRowsIn(box, (el) => (el.classList.contains('acc') ? el.dataset.id : null));
   $('#noMulti').hidden = snap.multi_profile;
+  $('#maxGo').hidden = !snap.accounts.length;
   $('#add').hidden = !snap.multi_profile && snap.accounts.length > 0;
 }
 
@@ -385,6 +387,7 @@ document.querySelectorAll('input[name=files]').forEach((r) => r.addEventListener
 }));
 $('#demo').addEventListener('change', (e) => call('demo_set', { on: e.target.checked }));
 $('#close').addEventListener('click', () => call('close'));
+$('#maxGo').addEventListener('click', () => call('max_profile'));
 $('#add').addEventListener('click', () => call('account_add'));
 $('#checkNow').addEventListener('click', () => { call('check_sleeping_now'); toast('Спящие аккаунты проверяются'); });
 $('#check').addEventListener('click', () => call('update_check'));

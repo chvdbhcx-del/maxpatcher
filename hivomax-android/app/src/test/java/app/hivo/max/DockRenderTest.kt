@@ -98,7 +98,6 @@ class DockRenderTest {
                 FeatureMenu.Item("fam.broadcast", "Рассылка", "одно сообщение многим", 0) {},
                 FeatureMenu.Item("fam.autoreply", "Автоответы", "включено", 0) {},
                 FeatureMenu.Item("fam.repeat", "Автоповтор", "ждут повтора: 3", 3) {},
-                FeatureMenu.Item("fam.profile", "Мой номер", "профиль и настройки Max", 0) {},
             )
             val card = FeatureMenu.card(activity, items) {}
             val cw = (300 * dp).toInt()

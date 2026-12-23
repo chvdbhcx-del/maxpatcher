@@ -238,6 +238,7 @@ function renderAccounts() {
     const name = row.querySelector('.name');
     if (document.activeElement !== name) name.value = a.name;
     row.querySelector('.st').innerHTML = status(a);
+    if (window.hvNumber) hvNumber(row, a);
     const u = row.querySelector('.unread');
     if (a.unread && u.textContent && u.textContent !== String(a.unread > 99 ? '99+' : a.unread)) hvPlay(u, 'badge'); // the count changed
     u.hidden = !a.unread;
