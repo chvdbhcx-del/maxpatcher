@@ -10,7 +10,7 @@ set -e
 REF="${1:-HEAD}"
 OUT="hivomax-ios/public/_hv/a/shared"
 mkdir -p "$OUT"
-for f in maxdom templates labels personal; do
+for f in maxdom phone templates labels personal; do
   {
     echo "// Скопировано из hivomax/src/$f.js ($REF, $(git rev-parse --short "$REF")) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь."
     git show "$REF:hivomax/src/$f.js" \
