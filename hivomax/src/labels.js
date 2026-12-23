@@ -579,6 +579,30 @@
     }
     return best;
   };
+  // the status stands right after the contact's name, before the time; a long name gives way to it
+  const byTheName = (row, name, chipEl, bg, into) => {
+    const text = (e) => norm(e.getAttribute('title') || e.textContent);
+    const all = Array.from(row.querySelectorAll('span, div, p, b, small, time'));
+    const nm = all.filter((e) => text(e) === name && e.getBoundingClientRect().height < 34).pop();
+    if (!nm) return false;
+    const own = nm.getBoundingClientRect(); const rg = document.createRange(); rg.selectNodeContents(nm);
+    const end = Math.min(own.right, rg.getBoundingClientRect().right); const mid = own.top + own.height / 2;
+    if (!own.width || end <= own.left) return false;
+    let limit = row.getBoundingClientRect().right - 14;
+    all.forEach((e) => {
+      if (e === nm || nm.contains(e) || e.contains(nm) || !norm(e.textContent)) return;
+      const r = e.getBoundingClientRect();
+      if (r.width && r.left >= own.left + 20 && r.top < mid && r.bottom > mid && r.height < 34) limit = Math.min(limit, r.left - 6);
+    });
+    const box = el('div', `position:absolute;box-sizing:border-box;display:flex;align-items:center;height:22px;top:${Math.round(mid - 11)}px;max-width:${Math.round(row.offsetWidth * 0.4)}px;overflow:hidden`);
+    chipEl.style.flex = '0 1 auto'; chipEl.style.minWidth = '0'; chipEl.style.overflow = 'hidden';
+    box.append(chipEl); into.append(box);
+    if (end + 8 + box.offsetWidth > limit) {
+      Object.assign(box.style, { paddingLeft: '18px', background: `linear-gradient(90deg, transparent, ${bg} 16px)` });
+      box.style.left = Math.round(limit - box.offsetWidth) + 'px';
+    } else box.style.left = Math.round(end + 8) + 'px';
+    return true;
+  };
   // only whole chips: first the note keeps just its icon, then the last ones go, the status stays
   const fit = (box) => {
     const over = () => box.scrollWidth > box.clientWidth + 1 || (box.firstElementChild && box.firstElementChild.getBoundingClientRect().left < box.getBoundingClientRect().left);
@@ -586,11 +610,44 @@
     if (note && note.offsetWidth < 70) { note.lastElementChild.remove(); note.style.minWidth = '0'; note.style.flex = 'none'; }
     while (over() && box.children.length > 1) (box.children.length > 2 && box.lastElementChild === note ? note.previousElementSibling : box.lastElementChild).remove();
   };
+  // Our marks and our own list stand in the same column of the page as its chat list, not over the whole page: the
+  // page draws itself in layers of its own, and what lies on the body may be under them. A point without a size
+  // before the list holds them; its layer is just above the rows'.
+  let host = null;
+  const overList = (before, side) => {
+    if (!host) { host = el('div'); host.id = 'hv-over'; }
+    const next = tabBar && tabBar.isConnected && tabBar.nextElementSibling === before ? tabBar : before;
+    if (next ? host.nextElementSibling !== next : host.parentElement !== document.body) { if (next) next.before(host); else document.body.append(host); }
+    const z = (e) => parseInt(getComputedStyle(e).zIndex, 10) || 0;
+    const top = 1 + Math.max(1, z(side), before ? z(before) : 0, ...D.rows().slice(0, 60).map((r) => Math.max(z(r), r.parentElement === side ? 0 : z(r.parentElement))));
+    // a drawer or a big menu of the page over the list: ours steps aside
+    const b = side.getBoundingClientRect();
+    const over = document.elementsFromPoint(b.left + b.width / 2, b.top + b.height / 2).find((e) => !host.contains(e) && !(pop && pop.contains(e)));
+    const away = !!over && !side.contains(over) && !over.contains(side);
+    const css = `position:absolute;width:0;height:0;margin:0;padding:0;z-index:${top}${away ? ';visibility:hidden' : ''}`;
+    if (host.getAttribute('style') !== css) host.setAttribute('style', css);
+    const at = host.getBoundingClientRect();
+    return { x: at.left, y: at.top };
+  };
+  // the part of the list's column that holds the list; null = Max's page is built another way
+  const listColumn = (box) => {
+    for (let x = box, i = 0; x.parentElement && x.parentElement !== document.body && i < 6; x = x.parentElement, i++) {
+      const up = getComputedStyle(x.parentElement);
+      if (up.display.endsWith('flex') && up.flexDirection.startsWith('column')) return x;
+    }
+    return box;
+  };
   let layer = null;
   const drawList = () => {
-    if (!layer) { layer = el('div', 'position:fixed;inset:0;pointer-events:none;z-index:50'); layer.id = 'hv-lb-list'; document.body.append(layer); }
     const box = D.listBox();
     const clip = box ? box.getBoundingClientRect() : null;
+    if (!box) { if (layer) { layer.textContent = ''; layer.dataset.sig = ''; } return; }
+    const o = overList(listColumn(box), box);
+    if (!layer) { layer = el('div'); layer.id = 'hv-lb-list'; }
+    if (layer.parentElement !== host) host.append(layer);
+    // the whole window in size, cut to the list: a mark of a row half scrolled away does not lie on the search
+    const place = `position:absolute;left:${-o.x}px;top:${-o.y}px;width:${innerWidth}px;height:${innerHeight}px;pointer-events:none;clip-path:inset(${clip.top}px ${innerWidth - clip.right}px ${Math.max(0, innerHeight - clip.bottom)}px ${clip.left}px)`;
+    if (layer.dataset.place !== place) { layer.dataset.place = place; layer.setAttribute('style', place); }
     const want = [];
     D.rows().forEach((row) => {
       const i = D.rowInfo(row);
@@ -598,26 +655,28 @@
       if (!r || (!r.status && !r.labels.length && !r.note && !r.remind)) return;
       const b = row.getBoundingClientRect();
       if (!clip || b.bottom < clip.top || b.top > clip.bottom || !b.height) return;
-      want.push({ r, b, row, badge: !!i.unread });
+      want.push({ r, b, row, name: norm(i.name), badge: !!i.unread });
     });
-    const sig = JSON.stringify(want.map((w) => [w.r.status, w.r.labels, w.r.note, w.r.remind && w.r.remind.at, Math.round(w.b.left), Math.round(w.b.top), Math.round(w.b.width), rowBg(w.row), w.badge]).concat(meta.labels.length, meta.statusesAt || 0));
+    const sig = JSON.stringify(want.map((w) => [w.r.status, w.r.labels, w.r.note, w.r.remind && w.r.remind.at, Math.round(w.b.left), Math.round(w.b.top), Math.round(w.b.width), norm(w.row.textContent), rowBg(w.row), w.badge]).concat(meta.labels.length, meta.statusesAt || 0));
     if (layer.dataset.sig === sig) return;
     layer.dataset.sig = sig; layer.textContent = '';
-    want.forEach(({ r, b, row, badge }) => {
+    want.forEach(({ r, b, row, name, badge }) => {
       // on the preview line, left of the unread counter, over the end of the preview text (with the row's own background)
       const bg = rowBg(row);
       const line = lastLine(row) || { top: b.top + b.height / 2 + 1, height: 20 };
-      const box2 = el('div', `position:absolute;box-sizing:border-box;display:flex;align-items:center;gap:4px;justify-content:flex-end;height:${Math.round(line.height + 2)}px;max-width:${Math.round(b.width * 0.46)}px;overflow:hidden;padding-left:18px;background:linear-gradient(90deg, transparent, ${bg} 16px);right:${Math.round(innerWidth - b.right + (badge ? 44 : 14))}px;top:${Math.round(line.top - 1)}px`);
+      const box2 = el('div', `position:absolute;box-sizing:border-box;display:flex;align-items:center;gap:4px;justify-content:flex-end;height:${Math.round(line.height + 2)}px;max-width:${Math.round(b.width * (r.note ? 0.62 : 0.46))}px;overflow:hidden;padding-left:18px;background:linear-gradient(90deg, transparent, ${bg} 16px);right:${Math.round(innerWidth - b.right + (badge ? 44 : 14))}px;top:${Math.round(line.top - 1)}px`);
       const st = statusOf(r.status);
       const tiny = tinyOn(bg);
-      if (st) box2.append(tiny(st.name, st.color, true));
+      const marks = el('div'); layer.append(marks);
+      const nameChip = st && tiny(st.name, st.color, true);
+      if (nameChip && !byTheName(row, name, nameChip, bg, marks)) { nameChip.style.flex = 'none'; box2.append(nameChip); }
       // one label and a count: the last message stays readable next to them
       r.labels.slice(0, 1).forEach((n) => box2.append(tiny(n, labelColor(n))));
       if (r.labels.length > 1) box2.append(tiny('+' + (r.labels.length - 1), pal().mut));
       // the reminder's time and the note's first words, read without opening the chat
       if (r.remind) box2.append(tiny(remindShort(r.remind.at), r.remind.at <= Date.now() ? '#e53935' : '#1e88e5', r.remind.at <= Date.now(), 'bell'));
-      if (r.note) box2.append(noteChip(tiny, r.note, pal().mut, 150));
-      layer.append(box2); fit(box2);
+      if (r.note) box2.append(noteChip(tiny, r.note, pal().mut, 220));
+      if (box2.children.length) { marks.append(box2); fit(box2); }
     });
   };
 
@@ -873,12 +932,14 @@
     const rc = at.box.getBoundingClientRect(); if (!rc.width || !rc.height) return dropOwn();
     const p = pal(); const cur = D.openKey(); const list = chatsOf(only.slice(2)).slice(0, 300);
     const isOn = (c) => !!cur && (cur.key === c.key || (c.key.startsWith('n:') && cur.name === c.name));
-    const sig = JSON.stringify([only, Math.round(rc.left), Math.round(rc.top), Math.round(rc.width), Math.round(rc.height), dark(), meta.labels, meta.statusesAt, list.map((c) => [c.key, c.unread, c.last, c.time, c.pic, c.m, isOn(c)])]);
+    const o = overList(at.before, at.box);
+    const sig = JSON.stringify([only, Math.round(o.x), Math.round(o.y), Math.round(rc.left), Math.round(rc.top), Math.round(rc.width), Math.round(rc.height), dark(), meta.labels, meta.statusesAt, list.map((c) => [c.key, c.unread, c.last, c.time, c.pic, c.m, isOn(c)])]);
     if (ownBox && ownBox.isConnected && ownBox.dataset.sig === sig) return true;
     const scroll = ownBox && !tabFresh ? ownBox.scrollTop : 0;
-    if (!ownBox) { ownBox = el('div'); ownBox.id = 'hv-lb-own'; document.body.append(ownBox); }
+    if (!ownBox) { ownBox = el('div'); ownBox.id = 'hv-lb-own'; }
+    if (ownBox.parentElement !== host) host.append(ownBox);
     ownBox.dataset.sig = sig; ownBox.textContent = '';
-    ownBox.setAttribute('style', `position:fixed;z-index:40;box-sizing:border-box;left:${rc.left}px;top:${rc.top}px;width:${rc.width}px;height:${rc.height}px;overflow-y:auto;padding:6px 8px 0;background:${p.bg};color:${p.fg};font:14px/1.35 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif`);
+    ownBox.setAttribute('style', `position:absolute;box-sizing:border-box;left:${rc.left - o.x}px;top:${rc.top - o.y}px;width:${rc.width}px;height:${rc.height}px;overflow-y:auto;padding:6px 8px 0;background:${p.bg};color:${p.fg};font:14px/1.35 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif`);
     list.forEach((c) => {
       const on = isOn(c);
       const row = el('div', `display:flex;align-items:center;gap:12px;min-height:68px;padding:8px 10px;box-sizing:border-box;border-radius:12px;cursor:pointer;background:${on ? p.hov : 'transparent'}`);
@@ -889,10 +950,12 @@
       if (c.pic) av.style.backgroundImage = `url(${JSON.stringify(c.pic)})`;
       const mid = el('div', 'flex:1;min-width:0;display:flex;flex-direction:column;gap:2px');
       const top = el('div', 'display:flex;align-items:center;gap:8px');
-      top.append(el('span', 'flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', c.name), el('span', `flex:none;font-size:12px;color:${p.mut}`, c.time));
+      const st = statusOf(c.m.status); const tiny = tinyOn(p.bg);
+      top.append(el('span', 'flex:0 1 auto;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', c.name));
+      if (st) top.append(tiny(st.name, st.color, true));
+      top.append(el('span', `flex:none;margin-left:auto;font-size:12px;color:${p.mut}`, c.time));
       const bot = el('div', 'display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden');
       bot.append(el('span', `flex:1;min-width:0;color:${p.mut};white-space:nowrap;overflow:hidden;text-overflow:ellipsis`, (c.mine ? 'Вы: ' : '') + c.last));
-      const tiny = tinyOn(p.bg);
       c.m.labels.slice(0, 2).forEach((n) => bot.append(tiny(n, labelColor(n))));
       if (c.m.remind) bot.append(tiny(remindShort(c.m.remind.at), c.m.remind.at <= Date.now() ? '#e53935' : '#1e88e5', c.m.remind.at <= Date.now(), 'bell'));
       if (c.unread) bot.append(el('span', `flex:none;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:10px;background:${dark() ? '#4c9dff' : '#0068d9'};color:${dark() ? '#111b21' : '#fff'};font-weight:700;font-size:12px;line-height:20px;text-align:center`, String(c.unread)));
@@ -990,7 +1053,7 @@
   let queued = false;
   // each on its own: what one cannot find on a changed page must not take the others away
   const part = (f) => { try { f(); } catch (e) { /* the page is changing */ } };
-  const draw = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!D) return; part(drawStrip); part(() => { const at = tabPlace(); drawTabs(at); tabFits(at); if (drawOwn(at)) { if (layer) { layer.textContent = ''; layer.dataset.sig = ''; } } else drawList(); }); }); };
+  const draw = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!D) return; part(drawStrip); part(() => { const at = tabPlace(); drawTabs(at); tabFits(at); let own = false; try { own = drawOwn(at); } catch (e) { dropOwn(); } if (own) { if (layer) { layer.textContent = ''; layer.dataset.sig = ''; } } else drawList(); }); }); };
   // the page changes many times a second while messages load: our marks follow eight times a second at most
   let soonTimer = 0;
   const soon = () => { if (!soonTimer) soonTimer = setTimeout(() => { soonTimer = 0; draw(); }, 120); };
