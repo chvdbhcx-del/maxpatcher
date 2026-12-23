@@ -31,6 +31,7 @@ jobs:
           timeout 300 adb wait-for-device
           for i in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
           adb shell settings put secure show_ime_with_hard_keyboard 1
+      - run: python3 -c "import PIL" || pip install --break-system-packages pillow
       - name: Taps
         run: |
           for v in before after; do for hide in true false; do
