@@ -110,7 +110,7 @@ class SettingsPanel(private val activity: MainActivity, private val hub: Hub) {
                 activity.closeSettings()
                 hub.add()
             }
-            "max_profile" -> activity.openMaxSettings()
+            "max_profile" -> activity.pickMaxProfile()
             "account_open" -> {
                 activity.closeSettings()
                 hub.select(id)

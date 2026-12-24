@@ -477,13 +477,51 @@ class MainActivity : Activity(), AccountBar.Listener {
         ) + if (hub.lock.on) listOf(FeatureMenu.Item("fam.lock", "Заблокировать", "вход по паролю", 0) { lockNow() }) else emptyList()
     }
 
-    /** Max's own settings, with the account's number on top: the capsule lies over the bar that opens them. */
-    fun openMaxSettings() {
+    /** «Профиль в Max»: with several accounts the sheet asks whose, the only one opens at once. */
+    fun pickMaxProfile() {
+        val list = hub.store.accounts
+        list.singleOrNull()?.let { return openMaxSettings(it.id) }
+        if (list.isEmpty()) return
+        val sheet = Sheet(this).header("Профиль в Max", null, "Чей профиль открыть")
+        for (a in list) {
+            val note = if (a.maxName.isNotEmpty()) "В Max: ${a.maxName}" else if (a.phone.isNotEmpty()) "+${a.phone}" else ""
+            sheet.account(a.name, a.color, note, a.id == hub.store.active) { openMaxSettings(a.id) }
+        }
+        sheet.show()
+    }
+
+    /** Max's own settings of one account: the capsule lies over the bar that opens them. A sleeping page loads first. */
+    private fun openMaxSettings(id: String) {
+        if (isDestroyed || hub.store.account(id) == null) return
         closeSettings()
-        val web = hub.store.active?.let { hub.pages[it]?.web }
-        val failed = { android.widget.Toast.makeText(this, "Сначала откройте аккаунт и войдите в Max", android.widget.Toast.LENGTH_LONG).show() }
-        if (web == null) failed()
-        else web.evaluateJavascript("!!(window.__hvDom&&__hvDom.tab('settings'))") { v -> if (v != "true" && !isDestroyed) failed() }
+        if (hub.store.active != id) hub.select(id)
+        val say = { text: String -> android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show() }
+        var last = ""
+        var same = 0
+        var left = PROFILE_TRIES
+        fun again() {
+            // the user went elsewhere meanwhile: nothing is opened behind their back
+            if (isDestroyed || hub.panelOpen || hub.store.active != id) return
+            if (left-- <= 0) return say("Max не успел загрузиться. Попробуйте ещё раз")
+            val next = Runnable { again() }
+            val web = hub.pages[id]?.web
+            if (web == null) {
+                window.decorView.postDelayed(next, PROFILE_STEP_MS)
+                return
+            }
+            web.evaluateJavascript(PROFILE_JS) { v ->
+                same = if (v == last) same + 1 else 1
+                last = v.orEmpty()
+                when {
+                    isDestroyed || v == "\"ok\"" -> Unit
+                    // a page still being drawn can look like either for a moment
+                    v == "\"out\"" && same >= 3 -> say("Сначала войдите в Max в этом аккаунте")
+                    v == "\"chat\"" && same >= 3 -> say("Выйдите из открытого чата и попробуйте ещё раз")
+                    else -> window.decorView.postDelayed(next, PROFILE_STEP_MS)
+                }
+            }
+        }
+        again()
     }
 
     override fun onMove(id: String, target: String) = hub.move(id, hub.store.accounts.indexOfFirst { it.id == target })
@@ -801,6 +839,12 @@ class MainActivity : Activity(), AccountBar.Listener {
             "for(const x of [0.2,0.5,0.8]){const e=document.elementFromPoint(innerWidth*x,h-38);" +
             "if(e&&e.closest('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true],[data-animate-modal-popup]'))return 'busy'}" +
             "const f=document.querySelector('form.auth');return f&&f.getBoundingClientRect().height>0?'signin':''})()"
+
+        /** Opens Max's own settings, or tells why not yet (hivomax-ios/public/_hv/a/shell.js asks the same). */
+        const val PROFILE_JS = "(()=>{const d=window.__hvDom;if(!d||!document.body)return 'wait';if(d.tab('settings'))return 'ok';" +
+            "return d.loggedOut()?'out':d.openKey()?'chat':'wait'})()"
+        private const val PROFILE_STEP_MS = 400L
+        private const val PROFILE_TRIES = 60
 
         private val PAGE_CHECKS_MS = longArrayOf(60, 180, 360)
         private const val REQ_FILES = 1

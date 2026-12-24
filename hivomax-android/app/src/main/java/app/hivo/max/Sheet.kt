@@ -156,6 +156,41 @@ class Sheet(private val activity: Activity) {
         return this
     }
 
+    /** An account to pick: its circle, name and a grey line; a check mark on the open one. The rows come in one after another. */
+    fun account(name: String, color: String, note: String, current: Boolean, action: () -> Unit): Sheet {
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = (64 * dp).toInt()
+            setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), (8 * dp).toInt())
+            background = ripple(null)
+            isClickable = true
+            contentDescription = listOf(name, note, if (current) "открыт сейчас" else "").filter { it.isNotEmpty() }.joinToString(", ")
+            setOnClickListener { dismiss(action) }
+        }
+        row.addView(TextView(activity).apply {
+            text = Rules.initials(name)
+            setTextColor(0xffffffff.toInt())
+            typeface = ResourcesCompat.getFont(context, R.font.nunito_semibold)
+            textSize = 14f
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color.toColorInt()) }
+        }, LinearLayout.LayoutParams((40 * dp).toInt(), (40 * dp).toInt()).apply { marginEnd = (14 * dp).toInt() })
+        val texts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(label(name, 16f, fg, bold = true).apply { maxLines = 1 })
+        if (note.isNotEmpty()) texts.addView(label(note, 14f, fg2).apply { maxLines = 1 })
+        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (current) row.addView(ImageView(activity).apply { setImageDrawable(IconDrawable("check", accent, dp)) },
+            LinearLayout.LayoutParams((24 * dp).toInt(), (24 * dp).toInt()).apply { marginStart = (12 * dp).toInt() })
+        content.addView(row)
+        row.alpha = 0f
+        row.translationY = 12 * dp
+        row.animate().alpha(1f).translationY(0f).setStartDelay(60L + 40L * rows++.coerceAtMost(8)).setDuration(250).setInterpolator(EASE_SLIDE).start()
+        return this
+    }
+
+    private var rows = 0
+
     fun divider(): Sheet {
         content.addView(View(activity).apply { setBackgroundColor(sep) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp.toInt().coerceAtLeast(1)).apply {
