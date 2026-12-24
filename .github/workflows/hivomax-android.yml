@@ -69,6 +69,12 @@ jobs:
           export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           ./gradlew --no-daemon --console=plain :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+      - name: Shots (temporary)
+        if: github.event_name == 'pull_request'
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          ./gradlew --no-daemon --console=plain :app:testDebugUnitTest --tests '*SheetRenderTest.profiles*' -Phivo.shots="$RUNNER_TEMP/shots"
+          for f in light dark; do convert "$RUNNER_TEMP/shots/sheet-profiles-$f.png" -resize 50% -quality 80 "$RUNNER_TEMP/$f.jpg" || cp "$RUNNER_TEMP/shots/sheet-profiles-$f.png" "$RUNNER_TEMP/$f.jpg"; echo "SHOT-$f-BEGIN"; base64 -w 4000 "$RUNNER_TEMP/$f.jpg"; echo "SHOT-$f-END"; done
       - name: Collect
         run: |
           VERSION=$(grep -m1 '^val appVersion' app/build.gradle.kts | cut -d'"' -f2)
