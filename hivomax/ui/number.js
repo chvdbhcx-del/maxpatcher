@@ -16,7 +16,18 @@ function hvCopy(text) {
   if (was && was.isConnected) was.focus({ preventScroll: true });
   return ok;
 }
+// the name other people see (the profile in Max), under the user's own caption, which stays in Hivo Max
+function hvMaxName(row, a) {
+  let n = row.querySelector('.mxn');
+  if (!n) { n = document.createElement('div'); n.className = 'mxn'; row.querySelector('.mid').append(n); }
+  n.hidden = !a.max_name;
+  n.textContent = a.max_name ? `В Max: ${a.max_name}` : '';
+  n.title = a.max_name ? 'Это имя видят собеседники. Подпись выше видна только вам.' : '';
+  const name = row.querySelector('.name');
+  if (name) name.title = 'Подпись видна только вам, имя в Max она не меняет';
+}
 function hvNumber(row, a) {
+  hvMaxName(row, a);
   let b = row.querySelector('.num');
   if (!b) {
     b = document.createElement('button');

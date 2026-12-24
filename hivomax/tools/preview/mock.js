@@ -26,8 +26,8 @@ var AI_MODELS = {
     const now = Math.floor(Date.now() / 1000);
     const scen = new URLSearchParams(location.search).get('s') || 'main';
     const base = [
-      { id: 'a1', phone: '79990001001', name: 'Работа', color: '#e5574d', unread: 3 },
-      { id: 'a2', phone: '79990001002', name: 'Личный', color: '#2a9df4', unread: 0, keep_awake: true },
+      { id: 'a1', phone: '79990001001', max_name: 'Андрей Смирнов', name: 'Работа', color: '#e5574d', unread: 3 },
+      { id: 'a2', phone: '79990001002', max_name: 'Нина', name: 'Личный', color: '#2a9df4', unread: 0, keep_awake: true },
       { id: 'a3', phone: '79990001003', name: 'Магазин', color: '#22b07d', unread: 12, asleep: true, checked_at: now - 600 },
       { id: 'a4', phone: '79990001004', name: 'Поддержка клиентов', color: '#7b61ff', unread: 0, checking: true },
       { id: 'a5', name: 'Семья', color: '#f7891f', unread: 128, asleep: true, checked_at: now - 3000 },
