@@ -575,7 +575,13 @@
 
   // ---- chips in the chat list: our own layer over each row, never inside Max's nodes
   const rowBg = (row) => {
-    for (let e = row; e; e = e.parentElement) {
+    // the row itself (a selected or hovered chat) or a box inside that fills it, else what is behind it; never its avatar
+    const solid = (c) => c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c); const w = row.offsetWidth * 0.9; const h = row.offsetHeight * 0.75;
+    for (let e = row, i = 0; e && i < 7; i++) {
+      for (const at of ['::after', '::before', null]) { const c = getComputedStyle(e, at); if ((!at || (c.content !== 'none' && c.position === 'absolute' && parseFloat(c.width) > w && parseFloat(c.height) > h)) && solid(c.backgroundColor) && c.opacity === '1') return c.backgroundColor; }
+      e = Array.from(e.children).find((x) => x.offsetWidth > w && x.offsetHeight > h);
+    }
+    for (let e = row.parentElement; e; e = e.parentElement) {
       const c = getComputedStyle(e).backgroundColor;
       if (c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c)) return c;
     }
@@ -654,7 +660,7 @@
     requestAnimationFrame(() => {
       following = false; if (ownOn) return;
       try { drawList(); } catch (e) { return; /* the page is changing */ }
-      const slides = (e) => !!e.getAnimations && e.getAnimations().some((a) => a.playState === 'running');
+      const slides = (e) => !!e.getAnimations && e.getAnimations({ subtree: e !== watched && marked.has(e) }).some((a) => a.playState === 'running');
       if (Date.now() - movedAt < 1000 && Array.from(marked.keys()).some((r) => slides(r) || (r.parentElement !== watched && slides(r.parentElement)))) follow();
     });
   };
@@ -999,6 +1005,16 @@
       else n.animate([{ transform: `translateY(${Math.max(-h, Math.min(h, a - b))}px)` }, { transform: 'none' }], { duration: 280, easing: EASE });
     });
   };
+  // labels, the reminder and the note stand on the line of the last message, the same in every list
+  const lineChips = (tiny, m, p) => {
+    const box = el('div', 'flex:0 1 auto;min-width:0;max-width:62%;display:flex;align-items:center;justify-content:flex-end;gap:4px;overflow:hidden');
+    const ls = m.labels || [];
+    ls.slice(0, 1).forEach((n) => box.append(tiny(n, labelColor(n))));
+    if (ls.length > 1) { const more = tiny('+' + (ls.length - 1), p.mut); more.title = ls.slice(1).join(', '); box.append(more); }
+    if (m.remind) box.append(tiny(remindShort(m.remind.at), m.remind.at <= Date.now() ? '#e53935' : '#1e88e5', m.remind.at <= Date.now(), 'bell'));
+    if (m.note) box.append(noteChip(tiny, m.note, p.mut, 220));
+    return box.children.length ? box : '';
+  };
   // our list goes away: the messenger's own is seen under it at once
   const leave = (box) => {
     if (!box.isConnected || calm() || !box.animate) { box.remove(); return; }
@@ -1037,11 +1053,9 @@
       top.append(el('span', `flex:none;margin-left:auto;font-size:12px;color:${p.mut}`, c.time));
       const bot = el('div', 'display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden');
       bot.append(el('span', `flex:1;min-width:0;color:${p.mut};white-space:nowrap;overflow:hidden;text-overflow:ellipsis`, (c.mine ? 'Вы: ' : '') + c.last));
-      c.m.labels.slice(0, 2).forEach((n) => bot.append(tiny(n, labelColor(n))));
-      if (c.m.remind) bot.append(tiny(remindShort(c.m.remind.at), c.m.remind.at <= Date.now() ? '#e53935' : '#1e88e5', c.m.remind.at <= Date.now(), 'bell'));
+      bot.append(lineChips(tiny, c.m, p));
       if (c.unread) bot.append(el('span', `flex:none;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:10px;background:${dark() ? '#4c9dff' : '#0068d9'};color:${dark() ? '#111b21' : '#fff'};font-weight:700;font-size:12px;line-height:20px;text-align:center`, String(c.unread)));
       mid.append(top, bot);
-      if (c.m.note) { const nl = el('div', `font-size:13px;font-style:italic;color:${p.mut};white-space:nowrap;overflow:hidden;text-overflow:ellipsis`, noteLine(c.m.note)); nl.title = c.m.note; mid.append(nl); }
       row.append(av, mid);
       return row;
     }, (c) => JSON.stringify([c, isOn(c), c.m.remind && c.m.remind.at <= Date.now(), dark(), meta.labels, meta.statusesAt]));
@@ -1146,6 +1160,9 @@
   const seeing = () => { const h = headNow(); if (h !== seenHead) { seenHead = h; draw(); } soon(); };
   new MutationObserver(seeing).observe(document, { childList: true, subtree: true, characterData: true });
   addEventListener('resize', draw); document.addEventListener('scroll', () => { scrolledAt = Date.now(); draw(); }, true);
+  // the row under the mouse changes its colour: so does what stands behind its marks
+  let hovered = null;
+  document.addEventListener('pointerover', (e) => { const row = watched && watched.contains(e.target) ? Array.from(marked.keys()).find((x) => x.contains(e.target)) || null : null; if (row === hovered) return; hovered = row; movedAt = Date.now(); follow(); }, { passive: true });
   addEventListener('storage', (e) => { if (e.key === KEY) { meta = load(); draw(); } });
   setInterval(draw, 1500);
   draw();

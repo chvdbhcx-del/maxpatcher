@@ -67,6 +67,14 @@ check('a changed status comes in softly under the name and in the list', (await 
 await page.waitForTimeout(500);
 check('and then rests', (await soft()).every((x) => !x), await soft());
 
+// a chosen chat is painted by a box inside its row: the marks stand on that colour, not on a white patch
+const patch = await f.evaluate(async () => {
+  const row = document.querySelector('.chat.on'); const css = document.createElement('style'); css.textContent = '.chat.on{background:transparent!important;position:relative}.chat.on>.in{position:absolute;inset:0;z-index:-1;background:rgb(1,2,3)}'; document.head.append(css);
+  const b = document.createElement('div'); b.className = 'in'; row.append(b); dispatchEvent(new Event('resize')); await frame(); await frame(); await frame();
+  const y = row.getBoundingClientRect(); const m = [...document.querySelectorAll('#hv-lb-list > div')].find((x) => Math.abs(x.getBoundingClientRect().top - y.top) < 2); const got = m && [...m.children].map((x) => x.style.background).join(); css.remove(); b.remove(); return got;
+});
+check('the marks of a chosen chat stand on its colour', /1, ?2, ?3/.test(patch || ''), patch);
+
 // another chat: its status, not that of the chat before
 const strip = await f.evaluate(async () => {
   const rows = [...document.querySelectorAll('.chat')]; const to = rows.find((r) => !r.classList.contains('on') && Object.values(window.__hvMeta().chats).some((x) => x.name === nm(r) && x.status === 'new'));
@@ -78,6 +86,9 @@ check('another chat shows its own status at once', strip[0] === strip[2] && /^О
 // our own list (a tab): a chat leaves it, the others slide up and are the same rows
 await f.evaluate(() => { Object.values(window.__hvMeta().chats).forEach((c) => { c.status = 'work'; }); dispatchEvent(new Event('resize')); });
 await page.waitForTimeout(300); await f.click('#hv-tabs [data-tab="s:work"]'); await page.waitForTimeout(1700);
+// a label, a reminder and a note are read there too, on the line of the last message, as in the messenger's list
+const line = await f.evaluate(() => { const box = document.querySelector('#hv-sort .hv-sl, #hv-lb-own'); const n = box.querySelector('[data-note]'); const row = n && [...box.children].find((r) => r.contains(n)); return { note: n && n.textContent, wide: n && n.offsetWidth, inside: !!n && n.getBoundingClientRect().right <= row.getBoundingClientRect().right, rows: new Set([...box.children].map((r) => r.offsetHeight)).size }; });
+check('a note is read in our list on the line of the message, the rows are of one height', !!line.note && line.wide > 60 && line.inside && line.rows === 1, line);
 const slid = await f.evaluate(async () => {
   const box = document.querySelector('#hv-sort .hv-sl, #hv-lb-own'); const was = [...box.children]; const first = was[0].dataset.hvn; const y = was[1].getBoundingClientRect().top;
   Object.values(window.__hvMeta().chats).find((c) => c.name === first).status = 'done'; dispatchEvent(new Event('resize'));

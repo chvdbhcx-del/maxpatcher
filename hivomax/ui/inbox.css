@@ -30,8 +30,8 @@ body.only-in .page > :not(#inmod) { display: none; }
 @media (prefers-color-scheme: dark) { .in-cnt { color: #111b21; } }
 #inNone { padding: 1.5rem; text-align: center; }
 .in-asleep { padding: 0.5rem 1.5rem 0; margin: 0; }
-/* the note's first words and the reminder's time, read without opening the chat */
-.in-note { font-size: 0.75rem; font-style: italic; color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the note's first words in a grey capsule, as in the account's list, and the reminder's time, read without opening the chat */
+.in-note { display: block; width: fit-content; max-width: 100%; box-sizing: border-box; margin-top: 0.1875rem; padding: 0 0.5rem; border-radius: 999px; font-size: 0.75rem; line-height: 1.25rem; font-weight: 500; font-style: italic; color: var(--color-text-secondary); background: color-mix(in srgb, var(--color-text-secondary) 16%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .in-ic { width: 0.875rem; height: 0.875rem; margin-right: 0.25rem; vertical-align: -0.125rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .in-side small.in-rem { font-weight: 500; white-space: nowrap; }
 .in-side small.in-rem.due { color: var(--color-error); }
