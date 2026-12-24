@@ -115,6 +115,15 @@ textarea,input[type=text]{width:100%;border:1px solid var(--line);border-radius:
 .menu .ttl{padding:10px 20px 6px;color:var(--t2);font-size:13px}
 .menu button{display:flex;gap:14px;align-items:center;width:100%;border:0;background:none;padding:13px 20px;font-size:17px;text-align:left}
 .menu button svg{width:22px;height:22px;fill:var(--t2)}
+/* выбор аккаунта («Профиль в Max»): кружок, имя, имя в Max, галочка у открытого */
+.menu button.acc{padding:9px 20px}
+.menu .av{width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font:600 14px/1 "Nunito",-apple-system,system-ui,sans-serif;padding-top:.13em}
+.menu .who{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.menu .who b,.menu .who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu .who b{color:var(--t1);font-size:17px;font-weight:600}.menu .who small{color:var(--t2);font-size:14px}
+.menu button.acc svg{fill:var(--acc2);flex:none}
+.menu .box{max-height:80vh;overflow-y:auto}
+.note-pop{position:fixed;left:16px;right:16px;bottom:calc(var(--tabs) + 24px);z-index:70;margin:auto;width:fit-content;max-width:calc(100% - 32px);background:var(--card);color:var(--t1);border-radius:14px;padding:12px 16px;font-size:15px;line-height:1.35;box-shadow:0 8px 28px rgba(0,0,0,.24);pointer-events:none}
 .menu button.danger{color:var(--bad)}.menu button.danger svg{fill:var(--bad)}
 
 /* ---------- нижняя панель модулей ---------- */

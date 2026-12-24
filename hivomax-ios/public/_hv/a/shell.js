@@ -113,6 +113,7 @@
   /** One-button notice (instead of alert()). */
   function hvAlert(text) { return hvConfirm(text, { cancel: null, ok: "Понятно" }); }
   var I = {
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>',
     copy: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>',
     person: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>',
     grid: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>',
@@ -467,9 +468,50 @@
     try { document.execCommand("copy"); } catch (e) {}
     t.remove();
   }
-  function hasMaxTabs() {
-    var w = S.active && win(S.active);
-    try { return !!(w && w.document.querySelector("nav[class*=tabbar]")); } catch (e) { return false; }
+  /** Что мешает открыть настройки Max в аккаунте: "ok" — открыты (то же в MainActivity.kt, PROFILE_JS). */
+  function profileStep(id) {
+    var w = win(id);
+    try {
+      var d = w && w.__hvDom;
+      if (!d || !w.document.body) return "wait";
+      if (d.tab("settings")) return "ok";
+      return d.loggedOut() ? "out" : d.openKey() ? "chat" : "wait";
+    } catch (e) { return "wait"; }
+  }
+  /** Настройки самого Max в аккаунте id. Спящий сначала загружается: ждём до 24 секунд. */
+  function openProfile(id) {
+    closeSheet();
+    if (S.active !== id) show(id);
+    var left = 60, last = "", same = 0;
+    (function again() {
+      // человек уже ушёл в другое место: ничего не открываем за его спиной
+      if (S.active !== id || sheetKind) return;
+      var v = profileStep(id);
+      same = v === last ? same + 1 : 1; last = v;
+      if (v === "ok") return;
+      if (v === "out" && same >= 3) return note("Сначала войдите в Max в этом аккаунте");
+      if (v === "chat" && same >= 3) return note("Выйдите из открытого чата и попробуйте ещё раз");
+      if (left-- <= 0) return note("Max не успел загрузиться. Попробуйте ещё раз");
+      setTimeout(again, 400);
+    })();
+  }
+  /** «Профиль в Max»: если аккаунтов несколько, сначала спрашивает, чей. */
+  function pickProfile() {
+    if (S.accounts.length < 2) return S.accounts[0] && openProfile(S.accounts[0].id);
+    menuBox("Чей профиль в Max открыть", "", S.accounts.map(function (a) {
+      var sub = maxName(a) ? "В Max: " + maxName(a) : ownNumber(a);
+      return ["profile:" + a.id, '<span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + "</span>",
+        "<span class=\"who\"><b>" + esc(a.name) + "</b>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</span>" + (a.id === S.active ? I.check : ""), "acc"];
+    }));
+    mRows($("menu").querySelectorAll("button"));
+  }
+  /** Короткое сообщение внизу, исчезает само. */
+  function note(text) {
+    var n = document.createElement("div");
+    n.className = "note-pop"; n.setAttribute("role", "status"); n.textContent = text;
+    document.body.appendChild(n);
+    mPlay(n, "rise");
+    setTimeout(function () { mHide(n, "rise", function () { n.remove(); }); }, 3500);
   }
   // Нижняя панель модулей, как вкладки iOS. Пока в аккаунте открыт чат, она прячется — чату нужна высота.
   function renderTabs() {
@@ -718,7 +760,7 @@
         return '<div class="row" data-menu="' + a.id + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" +
           (live[a.id] && live[a.id].frame ? "загружен" : "спит") + (a.pinned ? " · не усыплять" : "") + "</small>" + (maxName(a) ? "<small>В Max: " + esc(maxName(a)) + "</small>" : "") + "<small>" + esc(ownNumber(a) || "Откройте, чтобы увидеть номер") + "</small></div>" + GO + "</div>";
       }).join("") || '<p class="note">Аккаунтов пока нет.</p>') +
-        (hasMaxTabs() ? '<div class="row" data-act="maxprofile"><span class="ic">' + I.person + "</span><div><b>Профиль в Max</b><small>Имя, фото, номер и настройки самого Max</small></div>" + GO + "</div>" : "") + "</div>" +
+        (S.accounts.length ? '<div class="row" data-act="maxprofile"><span class="ic">' + I.person + "</span><div><b>Профиль в Max</b><small>Имя, фото, номер и настройки самого Max</small></div>" + GO + "</div>" : "") + "</div>" +
         '<div class="sec">Чаты и ответы</div><div class="card">' + ["ai", "groups", "tpl", "sort", "lock"].map(function (k) {
           var x = EXT[k] && EXT[k].row && EXT[k].row();
           return x ? '<div class="row" data-open="' + k + '"><span class="ic">' + x.icon + "</span><div><b>" + x.title + "</b><small>" + x.sub + '</small></div>' + GO + "</div>" : "";
@@ -764,7 +806,7 @@
     if (t.dataset.do) return chatAction(t.dataset.do, t.dataset.acc, t.dataset.chat, t);
     var act = t.dataset.act;
     if (act === "close") return closeSheet();
-    if (act === "maxprofile") { closeSheet(); maxTab("settings"); return; }
+    if (act === "maxprofile") return pickProfile();
     if (act === "add") return openSheet("add");
     if (act === "back") { openSheet("settings"); return mPlay($("sheet"), "slide", true); }
     if (act === "logout") { location.href = "/_hv/logout"; return; }
@@ -872,6 +914,7 @@
     closeMenu();
     if (b && b.dataset.m === "groups-set") return openSheet("groups");
     if (b && b.dataset.m.indexOf("group:") === 0) return EXT.groups.pick(b.dataset.m.slice(6), id);
+    if (b && b.dataset.m.indexOf("profile:") === 0) return openProfile(b.dataset.m.slice(8));
     if (!b || !a) return;
     var i = S.accounts.indexOf(a);
     switch (b.dataset.m) {

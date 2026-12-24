@@ -60,6 +60,19 @@ class SheetRenderTest {
     @Config(qualifiers = "+night")
     fun menuDark() = shoot("sheet-menu-dark", ::menu)
 
+    private fun profiles(a: Activity) = Sheet(a).header("Профиль в Max", null, "Чей профиль открыть")
+        .account("Работа", "#007AFF", "В Max: Андрей Смирнов", true) {}
+        .account("Личный", "#F7891F", "В Max: Нина", false) {}
+        .account("Магазин «Ромашка»", "#22B07D", "+79990001003", false) {}
+        .account("Доставка", "#8E44AD", "", false) {}
+
+    @Test
+    fun profilesLight() = shoot("sheet-profiles-light", ::profiles)
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun profilesDark() = shoot("sheet-profiles-dark", ::profiles)
+
     @Test
     fun remove() = shoot("sheet-remove-light") { a ->
         Sheet(a).header("Удалить «Личный»?", "#F7891F", null, avatarOf = "Личный")
