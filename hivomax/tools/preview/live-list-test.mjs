@@ -49,6 +49,13 @@ const near = await f.evaluate(() => [...document.querySelectorAll('.chat')].map(
 check('the status stands right after the name', near.length >= 3 && near.every((x) => x[2] >= 0 && x[2] < 14), near);
 const note = await f.evaluate(() => (document.querySelector('#hv-lb-list [data-note]') || {}).textContent);
 check('the note is read in the list', !!note && note.length > 6, note);
+check('the marks are fixed to their rows: no script is needed to move them', await f.evaluate(() => {
+  const list = document.querySelector('#list'); const was = list.getAttribute('style'); list.style.overflowY = 'auto'; list.style.flex = 'none'; list.style.height = '200px';
+  const y = () => [...document.querySelectorAll('#hv-lb-list > div > div')].map((x) => x.getBoundingClientRect().top);
+  const a = y(); list.scrollTop = 37; const by = list.scrollTop; const b = y();
+  list.scrollTop = 0; if (was === null) list.removeAttribute('style'); else list.setAttribute('style', was);
+  return a.length > 0 && by > 0 && b.every((v, i) => Math.abs(a[i] - v - by) < 0.01);
+}));
 const LAYOUTS = {
   'rows in high layers': '.chat{position:relative;z-index:428}',
   'the whole page in a high layer': 'body>*:not(#hv-lb-list):not(#hv-sort):not(#hv-lb-own){position:relative;z-index:100} .chat{position:relative;z-index:15}',
@@ -66,7 +73,7 @@ for (const [name, text] of Object.entries(LAYOUTS)) {
 // a drawer of the page over the list
 await f.evaluate(() => { const d = document.createElement('div'); d.id = 'drawer'; const r = document.querySelector('aside').getBoundingClientRect(); d.setAttribute('style', `position:fixed;z-index:200;background:#fff;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`); document.body.append(d); });
 await css(''); await settle();
-check('a drawer over the list is not drawn over', await f.evaluate(() => { const h = document.querySelector('#hv-lb-list'); return !h || !h.children.length || getComputedStyle(h).visibility === 'hidden'; }));
+check('a drawer over the list is not drawn over', (await hidden()).length > 0);
 await f.evaluate(() => document.getElementById('drawer').remove()); await settle();
 check('it closes: the marks are back', !(await hidden()).length && await f.evaluate(() => getComputedStyle(document.querySelector('#hv-lb-list')).visibility) === 'visible', await hidden());
 
