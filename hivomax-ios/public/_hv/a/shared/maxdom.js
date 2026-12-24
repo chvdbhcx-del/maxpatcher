@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/maxdom.js (HEAD, 87dab68) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/maxdom.js (HEAD, 6309def) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Max page helpers shared by labels.js, templates.js, personal.js and repeat.js (window.__hvDom).
 //
 // web.max.ru has no module loader to borrow data from (unlike WhatsApp Web), so everything here
