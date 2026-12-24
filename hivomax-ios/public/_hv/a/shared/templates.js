@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/templates.js (HEAD, d0e93dd) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/templates.js (HEAD, 6309def) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Шаблоны in a Max page (web.max.ru, as in Hivo WA; maxdom.js finds the field): «/» at the start of the message field opens the list of the
 // user's templates above the field (filtered by what follows the «/»); ↑/↓ choose, Enter or Tab or
 // a click puts the template in, Esc closes. {имя} becomes the chat's first name, {дата} and
