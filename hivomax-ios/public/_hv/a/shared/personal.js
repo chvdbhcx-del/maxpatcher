@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/personal.js (HEAD, 0578c12) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/personal.js (HEAD, 87dab68) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // «Только личные сообщения» for one account (its menu in the rail), as in Hivo WA: the account's
 // counter and its Windows notifications count only private chats, not groups or channels. Max's
 // own page is not changed: its title «(N) MAX» (which Hivo Max reads for the counter) gets the
