@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/labels.js (HEAD, 1e1c2be) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/labels.js (HEAD, 0578c12) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Метки, статусы и заметки in a Max page (web.max.ru), as in Hivo WA and Hivogram.
 // A strip under the open chat's header: the dialog's status (Срочно / Открыт / В работе / Ждёт клиента /
 // Готово, or the user's own), its labels and a private note. The chat list shows the status and labels next to each
@@ -499,20 +499,32 @@
     box.append(item(p, 'Перевести на русский', '', null, () => aiRun(a, c, '', 'Перевожу последние сообщения…', () => ({ kind: 'translate', messages: aiChat().slice(-12) }), (text) => aiShow(a, 'Перевод последних сообщений', text))));
     box.append(el('div', `padding:6px 10px 4px;font-size:12px;color:${p.mut}`, 'Модель и ключ из «Автоответов». Сообщения уйдут в выбранный сервис ИИ.'));
   }, AI_LABEL);
+  // Max lays an open chat out as a grid of two rows, the header and the rest (web.max.ru, 24.12.2026). Our strip is a
+  // third thing in it: without a row of its own it gets the tall one, and the messages with the field go off the screen.
+  let gridBox = null;
+  const stripRow = (bar) => {
+    const box = bar && bar.isConnected ? bar.parentElement : null;
+    if (gridBox && gridBox !== box) { gridBox.style.removeProperty('grid-template-rows'); gridBox = null; }
+    if (!box || !getComputedStyle(box).display.endsWith('grid')) return;
+    const want = `repeat(${Array.from(box.children).indexOf(bar) + 1}, auto) minmax(0px, 1fr)`;
+    if (gridBox === box && box.dataset.hvRows === want && box.style.gridTemplateRows) return;
+    gridBox = box; box.dataset.hvRows = want; box.style.setProperty('grid-template-rows', want);
+  };
   const drawStrip = () => {
     const head = D && D.header().el;
     let bar = document.getElementById('hv-lb');
     const c = head && current();
-    if (!c) { if (bar) bar.remove(); return; }
+    if (!c) { if (bar) bar.remove(); stripRow(null); return; }
     const p = pal(); const r = rec(c);
     // a chat put off that is back and now open on screen: done (a minute later, so that its notification came first)
     if (backNow(r) && r.remind.at < Date.now() - 6e4 && document.hasFocus()) { delete r.remind; put(c, r); return; }
     // a very narrow chat: one line of chips to scroll, they must not push the messages out
     const slim = head.clientWidth < 320;
     const sig = JSON.stringify([c.key, r, meta.labels, meta.statusesAt, dark(), slim]);
-    if (bar && bar.dataset.sig === sig && bar.previousElementSibling === head) return;
+    if (bar && bar.dataset.sig === sig && bar.previousElementSibling === head) { stripRow(bar); return; }
     if (!bar) { bar = el('div'); bar.id = 'hv-lb'; }
     if (bar.previousElementSibling !== head) head.after(bar);
+    stripRow(bar);
     // a redraw of the same chat leaves the row where it was scrolled
     const was = laneOf(); const left = was && bar.dataset.chat === c.key ? was.scrollLeft : 0;
     bar.dataset.sig = sig; bar.dataset.chat = c.key;
