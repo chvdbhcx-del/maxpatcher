@@ -156,6 +156,8 @@ const MAXDOM_SCRIPT: &str = include_str!("maxdom.js");
 /// A number typed as «7 9XX…» in Max's phone fields and search (src/phone.js).
 const PHONE_SCRIPT: &str = include_str!("phone.js");
 const NUMBER_TAG: &str = "\u{2063}HVN:";
+/// The name the account has in Max itself, as other people see it (src/phone.js).
+const PROFILE_TAG: &str = "\u{2063}HVU:";
 const LABELS_SCRIPT: &str = include_str!("labels.js");
 /// Фото обычными файлами: Max's «Скачать» and «Выгрузить фото» (src/photos.js, photos.rs).
 const PHOTOS_SCRIPT: &str = include_str!("photos.js");
@@ -204,6 +206,10 @@ struct Account {
     /// Its own phone number, digits only, as its page told (src/phone.js); empty = not known yet.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     phone: String,
+    /// The name in its Max profile, as other people see it (src/phone.js); empty = not known yet.
+    /// `name` is the user's own caption and is never sent to Max.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    max_name: String,
     /// Microphone, camera and screen sharing for calls.
     #[serde(default)]
     media: Media,
@@ -561,6 +567,37 @@ fn number_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) -> bool {
     true
 }
 
+/// The profile name in phone.js's report, `None` = something else.
+fn profile_name_of(title: &str) -> Option<&str> {
+    title
+        .strip_prefix(PROFILE_TAG)
+        .map(str::trim)
+        .filter(|n| !n.is_empty() && n.chars().count() <= 64 && !n.chars().any(char::is_control))
+}
+
+/// phone.js tells the name the account has in Max: shown next to the user's own caption.
+fn profile_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) -> bool {
+    if !title.starts_with(PROFILE_TAG) {
+        return false;
+    }
+    if let Some(name) = profile_name_of(title) {
+        {
+            let state = app.state::<State>();
+            let mut store = state.store.lk();
+            let Some(a) = store.accounts.iter_mut().find(|a| a.id == id) else {
+                return true;
+            };
+            if a.max_name == name {
+                return true;
+            }
+            a.max_name = name.to_string();
+            save_store(app, &store);
+        }
+        notify_changed(app);
+    }
+    true
+}
+
 // ---------- Резервная копия ----------
 
 /// The backup file: accounts (without their sign-in: Max asks for the QR code again), their
@@ -680,6 +717,7 @@ fn restore_into(store: &mut Store, b: Backup) -> Result<(usize, usize), String> 
                 keep_awake: a.keep_awake,
                 personal_only: a.personal_only,
                 phone: String::new(),
+                max_name: String::new(),
                 media: a.media,
                 net,
                 own_home: false,
@@ -949,6 +987,7 @@ struct AccountView {
     keep_awake: bool,
     personal_only: bool,
     phone: String,
+    max_name: String,
     asleep: bool,
     checking: bool,
     checked_at: Option<u64>,
@@ -2127,6 +2166,7 @@ fn page_report<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) -> bool {
         || hotkey_title(app, title)
         || meta_title(app, id, title)
         || number_title(app, id, title)
+        || profile_title(app, id, title)
 }
 
 /// Our microphone / camera handler and the «sound is playing» flag for an account page.
@@ -3210,6 +3250,7 @@ fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
                     keep_awake: a.keep_awake,
                     personal_only: a.personal_only,
                     phone: a.phone.clone(),
+                    max_name: a.max_name.clone(),
                     asleep: l.is_some_and(|l| l.asleep),
                     checking: l.is_some_and(|l| l.wake_until.is_some_and(|t| t > now)),
                     checked_at: l.and_then(|l| l.checked_at),
@@ -3384,6 +3425,7 @@ fn account_add<R: Runtime>(
             keep_awake: false,
             personal_only: false,
             phone: String::new(),
+            max_name: String::new(),
             media: Media::default(),
             net,
             own_home: false,
@@ -5428,6 +5470,7 @@ mod tests {
             keep_awake: false,
             personal_only: false,
             phone: String::new(),
+            max_name: String::new(),
             media: Media::default(),
             net: None,
             own_home: false,
@@ -5539,6 +5582,7 @@ mod tests {
             keep_awake: keep,
             personal_only: false,
             phone: String::new(),
+            max_name: String::new(),
             media: Media::default(),
             net: None,
             own_home: false,
@@ -5788,6 +5832,7 @@ mod tests {
             "\u{2063}HVK:",
             "\u{2063}HVM:",
             NUMBER_TAG,
+            PROFILE_TAG,
         ];
         for (i, a) in tags.iter().enumerate() {
             for b in &tags[i + 1..] {
@@ -5801,6 +5846,20 @@ mod tests {
         assert!(include_str!("repeat.js").contains("HVR:"));
         assert!(include_str!("labels.js").contains("HVQ:"));
         assert!(PHONE_SCRIPT.contains("HVN:"));
+        assert!(PHONE_SCRIPT.contains("HVU:"));
+    }
+
+    #[test]
+    fn the_name_in_max_is_taken_from_its_report() {
+        assert_eq!(profile_name_of("\u{2063}HVU:Нина К."), Some("Нина К."));
+        for bad in ["", "  ", "a\nb", &"я".repeat(65)] {
+            assert_eq!(
+                profile_name_of(&format!("{PROFILE_TAG}{bad}")),
+                None,
+                "{bad}"
+            );
+        }
+        assert_eq!(profile_name_of("Нина"), None);
     }
 
     #[test]

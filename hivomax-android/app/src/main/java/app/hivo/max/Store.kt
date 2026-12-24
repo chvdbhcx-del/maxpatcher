@@ -39,6 +39,8 @@ class Account(
     var lastUsed: Long = 0,
     /** Its own phone number, digits only, as its page told (hivomax/src/phone.js); empty: not known yet. */
     var phone: String = "",
+    /** The name in its Max profile, as other people see it; [name] is the user's own caption and never goes to Max. */
+    var maxName: String = "",
 ) {
     /** The WebView profile (cookies, storage, cache) of this account. */
     val profile get() = "acc_$id"
@@ -46,9 +48,12 @@ class Account(
     fun toJson() = JSONObject()
         .put("id", id).put("name", name).put("color", color).put("keep_awake", keepAwake).put("personal_only", personalOnly)
         .put("media", JSONObject().put("mic", mic.key).put("camera", camera.key))
-        .put("unread", unread).put("last_used", lastUsed).put("phone", phone)
+        .put("unread", unread).put("last_used", lastUsed).put("phone", phone).put("max_name", maxName)
 
     companion object {
+        /** The profile name from a report of the page; empty: not a name. */
+        fun profileName(s: String) = s.trim().takeIf { n -> n.codePointCount(0, n.length) <= 64 && n.none(Char::isISOControl) }.orEmpty()
+
         fun isPhone(s: String) = s.length in 8..15 && s.all { it in '0'..'9' }
 
         fun fromJson(o: JSONObject): Account? {
@@ -66,6 +71,7 @@ class Account(
                 unread = o.optInt("unread").coerceAtLeast(0),
                 lastUsed = o.optLong("last_used"),
                 phone = o.optString("phone").takeIf(::isPhone).orEmpty(),
+                maxName = profileName(o.optString("max_name")),
             )
         }
     }
@@ -254,8 +260,8 @@ class Store private constructor(private val file: AtomicFile?) {
             val s = Store(null)
             s.settings = settings
             listOf(
-                Account("d000000000000001", "Работа", "#007AFF", keepAwake = true, lastUsed = now, phone = "79990001001"),
-                Account("d000000000000002", "Личный", "#F7891F", lastUsed = now - 60_000, phone = "79990001002"),
+                Account("d000000000000001", "Работа", "#007AFF", keepAwake = true, lastUsed = now, phone = "79990001001", maxName = "Андрей Смирнов"),
+                Account("d000000000000002", "Личный", "#F7891F", lastUsed = now - 60_000, phone = "79990001002", maxName = "Нина"),
                 Account("d000000000000003", "Магазин «Ромашка»", "#22B07D", lastUsed = now - 120_000, phone = "79990001003"),
                 Account("d000000000000004", "Доставка", "#8E44AD", unread = 2, phone = "79990001004"),
                 Account("d000000000000005", "Аккаунт 5", "#E53935", unread = 0),

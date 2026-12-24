@@ -44,8 +44,8 @@ const bcd = require('./bc-demo.cjs');
 
 const demo = (over = {}) => Object.assign({
   accounts: [
-    { id: 'a1', phone: '79990001001', name: 'Работа', color: '#00A884', keep_awake: true, media: { mic: 'allow', camera: 'allow' }, unread: 3, asleep: false, checking: false, checked_ago_min: null },
-    { id: 'a2', phone: '79990001002', name: 'Личный', color: '#F7891F', keep_awake: false, media: { mic: 'ask', camera: 'block' }, unread: 0, asleep: false, checking: false, checked_ago_min: null },
+    { id: 'a1', phone: '79990001001', max_name: 'Андрей Смирнов', name: 'Работа', color: '#00A884', keep_awake: true, media: { mic: 'allow', camera: 'allow' }, unread: 3, asleep: false, checking: false, checked_ago_min: null },
+    { id: 'a2', phone: '79990001002', max_name: 'Нина', name: 'Личный', color: '#F7891F', keep_awake: false, media: { mic: 'ask', camera: 'block' }, unread: 0, asleep: false, checking: false, checked_ago_min: null },
     { id: 'a3', name: 'Магазин «Ромашка»', color: '#7B61FF', keep_awake: false, media: { mic: 'allow', camera: 'ask' }, unread: 12, asleep: true, checking: false, checked_ago_min: 7 },
   ],
   active: 'a1',

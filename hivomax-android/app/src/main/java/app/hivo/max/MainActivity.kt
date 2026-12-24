@@ -495,7 +495,7 @@ class MainActivity : Activity(), AccountBar.Listener {
             id == hub.store.active -> "Открыт"
             p == null || p.asleep -> "Спит"
             else -> "Загружен"
-        } + if (a.unread > 0) " · ${Hub.unreadText(a.unread)}" else ""
+        } + (if (a.unread > 0) " · ${Hub.unreadText(a.unread)}" else "") + if (a.maxName.isEmpty()) "" else "\nВ Max: ${a.maxName}"
         val sheet = Sheet(this).header(a.name, a.color, status)
             .item("edit", "Переименовать") { rename(a) }
             .item("reload", "Перезагрузить") { hub.reload(id) }
@@ -516,7 +516,7 @@ class MainActivity : Activity(), AccountBar.Listener {
     }
 
     private fun rename(a: Account) {
-        Sheet(this).header("Имя аккаунта", null, "Видно только вам, в полосе аккаунтов")
+        Sheet(this).header("Имя аккаунта", null, "Подпись видна только вам. Собеседники видят имя из профиля Max" + if (a.maxName.isEmpty()) "" else ": ${a.maxName}")
             .field(a.name, 40) { name -> hub.update(a.id, org.json.JSONObject().put("name", name)) }
             .buttons(Triple("Сохранить", "primary") {}, Triple("Отмена", "ghost") {})
             .show()

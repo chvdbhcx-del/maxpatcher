@@ -521,6 +521,16 @@ class Hub(val app: HivoApp) {
         changed()
     }
 
+    /** A page told the name the account has in Max (hivomax/src/phone.js): shown next to the user's own caption. */
+    private fun onProfileName(p: Page, text: String) {
+        val a = store.account(p.account.id) ?: return
+        val name = Account.profileName(text)
+        if (demo || name.isEmpty() || a.maxName == name) return
+        a.maxName = name
+        save()
+        changed()
+    }
+
     /** A page reported its labels and notes (title «\u2063HVM:<json>»): kept, nothing shown. */
     private fun onMetaTitle(p: Page, json: String) {
         val v = runCatching { JSONObject(json) }.getOrNull() ?: return
@@ -874,6 +884,7 @@ class Hub(val app: HivoApp) {
         when {
             text.startsWith("\u2063HVM:") -> onMetaTitle(p, text.substring(5))
             text.startsWith("\u2063HVN:") -> onNumber(p, text.substring(5))
+            text.startsWith("\u2063HVU:") -> onProfileName(p, text.substring(5))
             text.startsWith(AiHelp.TITLE_TAG) -> ai.help(p.account.id, text.substring(AiHelp.TITLE_TAG.length))
             else -> return false
         }

@@ -452,6 +452,13 @@
     if (d && /^\d{8,15}$/.test(d) && d !== a.phone) { a.phone = d; save(); }
     return a.phone ? "+" + a.phone.replace(/^7(\d{3})(\d{3})(\d\d)(\d\d)$/, "7 $1 $2-$3-$4") : "";
   }
+  /** Имя в профиле Max: его видят собеседники, а подпись аккаунта остаётся в Hivo Max (phone.js). */
+  function maxName(a) {
+    var w = win(a.id), n = "";
+    try { n = String((w && w.__hvOwnName) || "").slice(0, 128); } catch (e) {}
+    if (n && n !== a.maxName) { a.maxName = n; save(); }
+    return a.maxName || "";
+  }
   function copyText(text) {
     var t = document.createElement("textarea");
     t.value = text; t.readOnly = true; t.style.cssText = "position:fixed;top:0;opacity:0;font-size:16px";
@@ -703,12 +710,13 @@
       h = head(a ? "Изменить аккаунт" : "Новый аккаунт") + '<div class="sh-body"><div class="card" style="padding:14px 16px">' +
         (a ? "" : '<p class="note" style="margin-top:0">Откроется Max для браузера. На экране входа выберите «Войти по номеру телефона» и введите код, который придёт в СМС или в Max на другом устройстве. (QR-код на том же iPhone не отсканировать.)</p>') +
         '<div class="lbl">Название</div><input type="text" id="accName" maxlength="40" placeholder="Например, Работа" value="' + esc(a ? a.name : "") + '">' +
+        '<p class="note">Подпись видна только вам. Собеседники видят имя из профиля Max' + (a && maxName(a) ? ": " + esc(maxName(a)) : "") + '.</p>' +
         '<div class="lbl">Цвет</div><div class="colors">' + COLORS.map(function (c) { return '<button data-color="' + c + '" class="' + (c === pickColor ? "on" : "") + '" style="background:' + c + '" aria-label="Цвет"></button>'; }).join("") + "</div></div>" +
         '<div style="padding:0 14px"><button class="btn" data-act="saveacc">' + (a ? "Сохранить" : "Добавить и войти") + '</button><button class="btn ghost" data-act="close">Отмена</button></div></div>';
     } else if (sheetKind === "settings") {
       h = head("Настройки", true) + '<div class="sh-body"><div class="sec">Аккаунты</div><div class="card">' + (S.accounts.map(function (a) {
         return '<div class="row" data-menu="' + a.id + '"><span class="av" style="background:' + esc(a.color) + '">' + esc(initials(a.name)) + "</span><div><b>" + esc(a.name) + "</b><small>" +
-          (live[a.id] && live[a.id].frame ? "загружен" : "спит") + (a.pinned ? " · не усыплять" : "") + "</small><small>" + esc(ownNumber(a) || "Откройте, чтобы увидеть номер") + "</small></div>" + GO + "</div>";
+          (live[a.id] && live[a.id].frame ? "загружен" : "спит") + (a.pinned ? " · не усыплять" : "") + "</small>" + (maxName(a) ? "<small>В Max: " + esc(maxName(a)) + "</small>" : "") + "<small>" + esc(ownNumber(a) || "Откройте, чтобы увидеть номер") + "</small></div>" + GO + "</div>";
       }).join("") || '<p class="note">Аккаунтов пока нет.</p>') +
         (hasMaxTabs() ? '<div class="row" data-act="maxprofile"><span class="ic">' + I.person + "</span><div><b>Профиль в Max</b><small>Имя, фото, номер и настройки самого Max</small></div>" + GO + "</div>" : "") + "</div>" +
         '<div class="sec">Чаты и ответы</div><div class="card">' + ["ai", "groups", "tpl", "sort", "lock"].map(function (k) {
