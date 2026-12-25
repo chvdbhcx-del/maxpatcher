@@ -38,6 +38,9 @@ class MainActivity : Activity(), AccountBar.Listener {
     private var keyboardUp = false
     /** A chat, or a window of the page's own, needs the bottom of the page. */
     private var pageBusy = false
+    /** One screen of the page (a chat, «Новый контакт») is open instead of its list: no strip of accounts over it. */
+    private var pageInner = false
+    private var stripAway = false
     /** The page shows its sign-in, with a button at the very bottom. */
     private var signIn = false
     private lateinit var aiBar: AiBar
@@ -364,9 +367,44 @@ class MainActivity : Activity(), AccountBar.Listener {
         if (!::dock.isInitialized) return
         val away = hub.lock.locked || fullscreen != null || (keyboardUp && hub.store.settings.hideBarOnKeyboard) || (pageBusy && !hub.panelOpen)
         dockWin.hide(away)
+        syncStrip(pageInner && !hub.panelOpen)
         liftPage(signIn && !away)
         fade.animate().cancel()
         fade.animate().alpha(if (away) 0f else 1f).setDuration(if (away) 180 else 320).start()
+    }
+
+    /**
+     * The strip of accounts folds up over an open chat and comes back with the list. The page under it is resized once
+     * (at the start when the strip leaves, at the end when it returns) and only moved in between, so nothing jerks.
+     */
+    private fun syncStrip(away: Boolean) {
+        if (away == stripAway) return
+        stripAway = away
+        val h = bar.layoutParams.height
+        column.animate().cancel()
+        bar.animate().cancel()
+        if (bar.visibility != View.VISIBLE) {
+            bar.visibility = View.VISIBLE
+            column.translationY = -h.toFloat()
+        }
+        columnRoom(h)
+        column.animate().translationY(if (away) -h.toFloat() else 0f).setDuration(if (away) 240 else 300)
+            .setInterpolator(if (away) Sheet.EASE_STANDARD else Sheet.EASE_SLIDE)
+            .withEndAction {
+                // the same picture without the shift: the strip takes no room, the page has its real height
+                bar.visibility = if (away) View.GONE else View.VISIBLE
+                columnRoom(0)
+                column.translationY = 0f
+            }.start()
+        bar.animate().alpha(if (away) 0f else 1f).setDuration(if (away) 200 else 300).start()
+    }
+
+    /** The column goes on by [px] below the screen: what comes up when it is moved by the height of the strip. */
+    private fun columnRoom(px: Int) {
+        val lp = column.layoutParams as FrameLayout.LayoutParams
+        if (lp.bottomMargin == -px) return
+        lp.bottomMargin = -px
+        column.layoutParams = lp
     }
 
     /** The open page ends above the capsule ([up]) or goes on under it. */
@@ -384,14 +422,17 @@ class MainActivity : Activity(), AccountBar.Listener {
         if (isDestroyed) return
         val w = hub.store.active?.let { hub.pages[it]?.web }
         if (w != null && !hub.panelOpen && w.isVisible) {
-            w.evaluateJavascript(PAGE_STATE_JS) { v -> if (!isDestroyed) pageState(v == "\"busy\"", v == "\"signin\"") }
-        } else if (!hub.panelOpen) pageState(busy = false, signIn = false)
-        else pageState(busy = false, signIn = signIn)
+            w.evaluateJavascript(PAGE_STATE_JS) { v ->
+                if (!isDestroyed) pageState(v == "\"busy\"" || v == "\"inner\"", v == "\"signin\"", v == "\"inner\"")
+            }
+        } else if (!hub.panelOpen) pageState(busy = false, signIn = false, inner = false)
+        else pageState(busy = false, signIn = signIn, inner = false)
     }
 
-    private fun pageState(busy: Boolean, signIn: Boolean) {
-        if (busy == pageBusy && signIn == this.signIn) return
+    private fun pageState(busy: Boolean, signIn: Boolean, inner: Boolean) {
+        if (busy == pageBusy && signIn == this.signIn && inner == pageInner) return
         pageBusy = busy
+        pageInner = inner
         this.signIn = signIn
         syncDock()
     }
@@ -409,11 +450,13 @@ class MainActivity : Activity(), AccountBar.Listener {
     /** A tap may open or close a chat or a window: looked at right after it, not at the next tick of [pageWatch]. */
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         val used = super.dispatchTouchEvent(ev)
-        if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
-            root.removeCallbacks(pageCheck)
-            for (ms in PAGE_CHECKS_MS) root.postDelayed(pageCheck, ms)
-        }
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) checkPageSoon()
         return used
+    }
+
+    private fun checkPageSoon() {
+        root.removeCallbacks(pageCheck)
+        for (ms in PAGE_CHECKS_MS) root.postDelayed(pageCheck, ms)
     }
 
     override fun onResume() {
@@ -626,7 +669,9 @@ class MainActivity : Activity(), AccountBar.Listener {
                 }
                 // a page script that knows how to close what is open there goes first (none in Max yet)
                 w.evaluateJavascript("window.__hvBack ? window.__hvBack() : false") { v ->
-                    if (v == "true" || isDestroyed) return@evaluateJavascript
+                    if (isDestroyed) return@evaluateJavascript
+                    checkPageSoon()
+                    if (v == "true") return@evaluateJavascript
                     if (w.canGoBack()) w.goBack() else moveTaskToBack(true)
                 }
             }
@@ -831,11 +876,15 @@ class MainActivity : Activity(), AccountBar.Listener {
         /** Space the pages keep under their last line for the capsule (the settings page, the chat list). */
         const val DOCK_SPACE = DOCK_H + DOCK_GAP + 8
         /**
-         * "busy": a chat is open (a box for the message, editable, sits in the lower part of the page, as on the sites) or
-         * a window of the page lies where the capsule is («Найти по номеру» with its button). "signin": Max's sign-in.
+         * "inner": one screen of Max is open instead of its list (a chat, its information, «Новый контакт», a section of
+         * the settings): Max hides its own bottom bar there too (`.app--mainActive`, no list beside it). "busy": a chat
+         * beside the list, or a window of the page lies where the capsule is («Найти по номеру» with its button).
+         * "signin": Max's sign-in. The box for the message is `contenteditable=""` in Max, not "true".
          */
-        const val PAGE_STATE_JS = "(()=>{const h=innerHeight;for(const e of document.querySelectorAll('[contenteditable=\"true\"],textarea')){" +
-            "const r=e.getBoundingClientRect();if(r.width>0&&r.height>0&&r.top>h*0.45&&r.bottom>h-220)return 'busy'}" +
+        const val PAGE_STATE_JS = "(()=>{const h=innerHeight,a=document.querySelector('.app--mainActive'),l=a&&a.querySelector('aside');" +
+            "if(a&&!(l&&l.getClientRects().length))return 'inner';" +
+            "for(const e of document.querySelectorAll('[contenteditable]:not([contenteditable=\"false\"]),textarea')){" +
+            "const r=e.getBoundingClientRect();if(r.width>0&&r.height>0&&r.top>h*0.45&&r.bottom>h-220)return innerWidth<700?'inner':'busy'}" +
             "for(const x of [0.2,0.5,0.8]){const e=document.elementFromPoint(innerWidth*x,h-38);" +
             "if(e&&e.closest('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true],[data-animate-modal-popup]'))return 'busy'}" +
             "const f=document.querySelector('form.auth');return f&&f.getBoundingClientRect().height>0?'signin':''})()"
@@ -846,7 +895,7 @@ class MainActivity : Activity(), AccountBar.Listener {
         private const val PROFILE_STEP_MS = 400L
         private const val PROFILE_TRIES = 60
 
-        private val PAGE_CHECKS_MS = longArrayOf(60, 180, 360)
+        private val PAGE_CHECKS_MS = longArrayOf(60, 180, 360, 650)
         private const val REQ_FILES = 1
         private const val REQ_INSTALLS = 2
     }

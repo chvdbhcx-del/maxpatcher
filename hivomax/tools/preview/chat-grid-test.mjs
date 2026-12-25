@@ -10,7 +10,7 @@ let failed = 0;
 const check = (name, ok, got) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ` — got ${JSON.stringify(got)}`}`); if (!ok) failed++; };
 const src = (f) => fs.readFileSync(new URL('../../src/' + f, import.meta.url), 'utf8').replace('__META__', 'null').replace('__SORT__', 'null');
 const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;height:100%;font:15px sans-serif}#app{display:flex;height:100%}aside{flex:none;width:300px}
+html,body{margin:0;height:100%;font:15px sans-serif}#app{display:flex;height:100%;position:relative}aside{flex:none;width:300px}
 .openedChat{grid-auto-rows:auto 1fr;width:100%;display:grid}.openedChat header{height:56px;display:flex;align-items:center;padding:0 16px}
 .history{flex-direction:column;display:flex;position:relative;overflow:hidden;background:#9cd3ea}
 .inner{flex-direction:column;justify-content:flex-end;height:100%;display:flex;position:relative;overflow:hidden}
@@ -41,6 +41,14 @@ for (const [w, h] of [[360, 700], [1280, 800], [290, 560]]) {
     if (n) check(`${at}: the messages scroll`, s.scrolled > 500, s);
     if (out) await page.screenshot({ path: `${out}/grid-${w}-${n}.png` });
   }
+  // «Новый контакт» and the chat's information: Max keeps the chat and lays a page of its own over it (.absolute)
+  const over = await page.evaluate(() => {
+    const o = document.createElement('div'); o.className = 'over'; o.style.cssText = 'position:absolute;inset:0;background:#eceef2';
+    o.innerHTML = '<header style="height:56px">Новый контакт</header>'; document.getElementById('app').append(o);
+    const r = document.querySelector('#hv-lb').getBoundingClientRect(); const e = document.elementFromPoint(r.left + 20, r.top + r.height / 2);
+    const hit = !!(e && e.closest('.over')); o.remove(); return hit;
+  });
+  check(`${w} px: a page of Max over the chat covers the strip`, over);
   // our strip goes (the header has): the page gets its own rows back
   await page.evaluate(() => document.querySelector('.openedChat header').remove()); await page.waitForTimeout(500);
   check(`${w} px: without the strip the page's own rows are back`, await page.evaluate(() => !document.querySelector('#hv-lb') && !document.querySelector('.openedChat').style.gridTemplateRows));
