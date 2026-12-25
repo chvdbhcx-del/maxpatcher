@@ -53,16 +53,16 @@ jobs:
         with:
           workspaces: hivomax
           key: hivomax-windows
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
-        with:
-          tool: tauri-cli@2
+      # the Tauri CLI from npm, as in Hivo WA: prebuilt, no unzip / cargo-binstall needed on the runner
+      - name: Tauri CLI
+        run: npm install -g @tauri-apps/cli@2
       - name: Checks
         run: |
           cargo fmt --check
           cargo clippy --release --locked -- -D warnings
           cargo test --release --locked
       - name: Build
-        run: cargo tauri build --bundles nsis -- --locked
+        run: tauri build --bundles nsis -- --locked
       - name: Collect
         run: |
           VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
