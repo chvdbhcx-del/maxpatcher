@@ -260,10 +260,21 @@ body.kb #pages,body.kb .sheet{bottom:0}
 #tabs .tb-ind.off{opacity:0}
 body.chat-open #tabs,body.kb #tabs{display:flex!important;transform:translateY(calc(100% + 40px));opacity:0;pointer-events:none}
 body.chat-open .sheet:not([hidden]) ~ #tabs{transform:none;opacity:1;pointer-events:auto}
+/* открытый чат во весь экран: полоса аккаунтов сворачивается вверх, страница занимает её место. Высота страницы меняется
+   один раз (в начале или в конце), между ними она только едет */
+#strip{transition:transform .3s var(--ease),opacity .2s}
+@media (max-width:759px){
+body.chat-open:not(:has(.sheet:not([hidden]))){background:var(--strip)}
+body.chat-open:not(:has(.sheet:not([hidden]))) #strip{transform:translateY(-100%);opacity:0;pointer-events:none}
+body.chat-open #pages{top:env(safe-area-inset-top);animation:pgUp .3s var(--ease)}
+body.chat-left:not(.chat-open) #pages{animation:pgDown .3s var(--ease)}
+}
+@keyframes pgUp{from{transform:translateY(76px)}}
+@keyframes pgDown{from{transform:translateY(-76px);bottom:-76px}to{transform:none;bottom:-76px}}
 #fmenu button{animation:fmItem .2s var(--ease) both}
 #fmenu button:nth-child(2){animation-delay:.03s}#fmenu button:nth-child(3){animation-delay:.06s}#fmenu button:nth-child(4){animation-delay:.09s}#fmenu button:nth-child(5){animation-delay:.12s}
 @keyframes fmItem{from{opacity:0;transform:translateY(10px) scale(.96)}}
-@media (prefers-reduced-motion:reduce){#tabs,#tabs .tb-ind,#fmenu button{transition:none;animation:none}}
+@media (prefers-reduced-motion:reduce){#strip,#pages,#tabs,#tabs .tb-ind,#fmenu button{transition:none;animation:none}}
 
 /* буквы аватаров по центру: у Nunito заглавные стоят выше середины строки */
 .row .av,.in-row .av,.banner .av{font-family:"Nunito",-apple-system,system-ui,sans-serif;line-height:1;padding-top:.13em;letter-spacing:.02em}

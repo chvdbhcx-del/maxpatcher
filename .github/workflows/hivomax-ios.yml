@@ -31,6 +31,7 @@ jobs:
       - run: node tools/page-test.cjs
       - run: node tools/shell-test.cjs
       - run: node tools/lock-test.cjs
+      - run: node tools/strip-test.cjs
       # понятная ошибка, если нет ключей Cloudflare; пароль на входе (HIVOMAX_APP_PASSWORD) необязателен
       - name: Секреты для выкладки на месте
         id: sec

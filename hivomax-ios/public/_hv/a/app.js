@@ -368,7 +368,9 @@
   function layout() {
     queued = false;
     var d = D();
-    var open = !!(d && d.composer());
+    // чат или экран поверх него («Новый контакт», данные чата, раздел настроек): Max сам убирает там список и свою панель
+    var main = document.querySelector(".app--mainActive"), list = main && main.querySelector("aside");
+    var open = !!(d && d.composer()) || !!(main && !(list && list.getClientRects().length));
     document.body.classList.toggle("hv-chat", open);
     if (open !== lastOpen) {
       lastOpen = open;

@@ -509,11 +509,24 @@
     if (gridBox === box && box.dataset.hvRows === want && box.style.gridTemplateRows) return;
     gridBox = box; box.dataset.hvRows = want; box.style.setProperty('grid-template-rows', want);
   };
+  // The strip comes down out of the header when a chat opens, and folds up when the chat has no use for it any more.
+  // It has no z-index: Max lays «Новый контакт» and the chat's information over the open chat, and over the strip.
+  let folding = null;
+  const stripIn = (bar) => { if (bar.animate && !calm()) bar.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE }); };
+  const stripOut = (bar, gone) => {
+    bar.removeAttribute('id');
+    const done = () => { bar.remove(); if (folding === bar) folding = null; if (gone) gone(); };
+    if (!bar.animate || calm() || !bar.getClientRects().length) { done(); return; }
+    folding = bar; bar.style.overflow = 'hidden'; bar.style.pointerEvents = 'none';
+    const h = bar.offsetHeight + 'px';
+    const a = bar.animate([{ height: h, opacity: 1 }, { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 }], { duration: 200, easing: 'ease-in', fill: 'forwards' });
+    a.onfinish = done; a.oncancel = done;
+  };
   const drawStrip = () => {
     const head = D && D.header().el;
     let bar = document.getElementById('hv-lb');
     const c = head && current();
-    if (!c) { if (bar) bar.remove(); stripRow(null); return; }
+    if (!c) { if (bar) stripOut(bar, () => { if (!document.getElementById('hv-lb')) stripRow(null); }); else if (!folding) stripRow(null); return; }
     const p = pal(); const r = rec(c);
     // a chat put off that is back and now open on screen: done (a minute later, so that its notification came first)
     if (backNow(r) && r.remind.at < Date.now() - 6e4 && document.hasFocus()) { delete r.remind; put(c, r); return; }
@@ -521,15 +534,17 @@
     const slim = head.clientWidth < 320;
     const sig = JSON.stringify([c.key, r, meta.labels, meta.statusesAt, dark(), slim]);
     if (bar && bar.dataset.sig === sig && bar.previousElementSibling === head) { stripRow(bar); return; }
-    if (!bar) { bar = el('div'); bar.id = 'hv-lb'; }
+    const fresh = !bar;
+    if (!bar) { if (folding) folding.remove(); bar = el('div'); bar.id = 'hv-lb'; }
     if (bar.previousElementSibling !== head) head.after(bar);
     stripRow(bar);
     // a redraw of the same chat leaves the row where it was scrolled
     const was = laneOf(); const left = was && bar.dataset.chat === c.key ? was.scrollLeft : 0;
     bar.dataset.sig = sig; bar.dataset.chat = c.key;
     // width 0, at least 100 %: as wide as the chat, never making the chat wider by its own chips
-    bar.setAttribute('style', `flex:none;width:0;min-width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:6px 16px;background:${p.bar};border-bottom:1px solid ${p.line};font:13px/1.35 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif;color:${p.fg};position:relative;z-index:2`);
+    bar.setAttribute('style', `flex:none;width:0;min-width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:6px 16px;background:${p.bar};border-bottom:1px solid ${p.line};font:13px/1.35 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif;color:${p.fg};position:relative`);
     bar.textContent = '';
+    if (fresh) stripIn(bar);
     const row = el('div', `display:flex;align-items:center;gap:6px;${slim ? 'overflow-x:auto;scrollbar-width:none' : 'flex-wrap:wrap'}`);
     const st = statusOf(r.status);
     const sb = st ? chip(st.name, st.color, true) : btn(p, 'Статус');

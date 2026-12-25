@@ -544,7 +544,9 @@
   /** Фрейм сообщает, открыт ли в нём чат (app.js) — тогда прячем нижнюю панель. */
   function chatOpen(id, open) {
     if (id !== S.active) return;
-    document.body.classList.toggle("chat-open", !!open);
+    var b = document.body.classList;
+    if (!open && b.contains("chat-open")) b.add("chat-left"); // полоса аккаунтов возвращается с анимацией (shell.css)
+    b.toggle("chat-open", !!open);
   }
 
   // Долгое нажатие: меню аккаунта, а если плитку потянуть, она встаёт на новое место (dragstrip.js)
