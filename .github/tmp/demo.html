@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>(3) MAX</title><style>
+html,body{margin:0;height:100%;font:16px sans-serif;background:#fff}.app{height:100%;display:grid;grid-template:"aside" minmax(0,1fr) "tabbar" auto/1fr}
+aside{grid-area:aside;overflow:auto}main{display:none}.app--mainActive{grid-template-areas:"main" "tabbar"}.app--mainActive main{display:block;grid-area:main;position:relative}.app--mainActive aside,.app--mainActive nav{display:none}
+nav{grid-area:tabbar;height:56px;background:#f4f4f6}.content{width:100%;height:100%;display:flex;position:relative}
+.openedChat{grid-auto-rows:auto 1fr;width:100%;display:grid}header{height:56px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#fff}
+.history{display:flex;flex-direction:column;overflow:hidden;position:relative;background:#9cd3ea}.scroll{flex:1;min-height:0;overflow:auto}.m{margin:10px 16px;padding:12px;background:#fff;border-radius:14px;width:60%}
+.composer{padding:8px 16px 14px}[role=textbox]{min-height:24px;background:#fff;border-radius:22px;padding:10px 16px}.chat{display:flex;height:64px;align-items:center;padding:0 16px;border-bottom:1px solid #eee}
+.over{position:absolute;top:0;right:0;width:100%;height:100%;background:#eceef2}.over input{display:block;margin:40px 16px;height:56px;width:85%;border:0;border-radius:20px;font-size:17px;padding:0 16px}
+</style></head><body><div class="app"><aside></aside><main></main><nav></nav></div><script>
+const app=document.querySelector('.app'),as=document.querySelector('aside'),mn=document.querySelector('main');
+as.innerHTML='<header><h2>Чаты</h2></header>'+['Анна','Отдел продаж','Склад','Игорь','Марина','Логистика','Олег','Бухгалтерия','Ирина','Павел','Светлана'].map(n=>'<div class="chat" role="button"><div><b class="nm">'+n+'</b><div>Сообщение</div></div></div>').join('');
+as.onclick=e=>{const c=e.target.closest('.chat');if(!c)return;app.classList.add('app--mainActive');mn.innerHTML='<div class="content"><div class="openedChat"><header><span class="back">←</span><div class="info"><b>'+c.querySelector('.nm').textContent+'</b><div>был(-а) недавно</div></div></header><div class="history"><div class="scroll">'+Array.from({length:14},(_,i)=>'<div class="m messageWrapper">Сообщение '+(i+1)+'</div>').join('')+'</div><div class="composer"><div contenteditable="" role="textbox"></div></div></div></div></div>'};
+mn.onclick=e=>{if(e.target.closest('.over .back')){mn.querySelector('.over').remove();return}if(e.target.closest('.back')){app.classList.remove('app--mainActive');mn.innerHTML='';return}
+if(e.target.closest('.info')){const o=document.createElement('div');o.className='over';o.innerHTML='<header><span class="back">←</span><b>Новый контакт</b></header><input value="Анна"><input placeholder="Фамилия">';mn.firstChild.append(o)}};
+</script></body></html>
