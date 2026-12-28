@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/maxdom.js (HEAD, 1320cc1) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/maxdom.js (HEAD, f31eea7) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 // Max page helpers shared by labels.js, templates.js, personal.js and repeat.js (window.__hvDom).
 //
 // web.max.ru has no module loader to borrow data from (unlike WhatsApp Web), so everything here
@@ -186,16 +186,39 @@
     (document.activeElement || document.body).dispatchEvent(close);
     return false;
   };
-  const put = (f, t) => {
+  // ---- the message field (Lexical), as in Hivo WA
+  // The field's text; an emoji may be a picture there, its alt is the emoji itself.
+  const said = (el) => {
+    if (!el || !el.querySelector('img')) return norm(el && (el.innerText || el.value));
+    const c = el.cloneNode(true);
+    c.querySelectorAll('img').forEach((i) => i.replaceWith(i.getAttribute('data-plain-text') || i.alt || ''));
+    c.querySelectorAll('br').forEach((b) => b.replaceWith(' '));
+    c.querySelectorAll('p, div').forEach((b) => b.append(' '));
+    return norm(c.textContent);
+  };
+  // The field ignores execCommand('delete') on a selection it has not seen yet; it takes the same delete as an input event.
+  const clear = (f) => {
     f.focus();
     document.execCommand('selectAll');
-    document.execCommand('delete');
+    const ev = new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true });
+    f.dispatchEvent(ev);
+    if (!ev.defaultPrevented) document.execCommand('delete');
+  };
+  // The field takes a paste but shows it only after this script has ended: an empty field right after the paste does
+  // not mean it failed, and typing the text in as well would double it. A field that took the paste cancels the event.
+  const put = (f, t) => {
+    if (said(f)) clear(f); else f.focus();
+    let refused = true;
     try {
       const dt = new DataTransfer(); dt.setData('text/plain', t);
-      f.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-    } catch (e) { /* below */ }
-    if (!norm(f.innerText || f.value)) document.execCommand('insertText', false, t);
+      refused = f.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    } catch (e) { /* typed in below */ }
+    if (refused) document.execCommand('insertText', false, t);
   };
+  // What an older version left behind: the text put in twice (or more) and never sent.
+  const copies = (have, one) => { const h = have.replace(/ /g, ''); const o = one.replace(/ /g, ''); const n = o ? h.length / o.length : 0; return n > 0 && n % 1 === 0 && h === o.repeat(n) ? n : 0; };
+  // The same when the text is not known. A person's draft is not that: long halves of several words, the same to the letter.
+  const leftover = (have) => { const h = have.replace(/ /g, ''); const n = h.length / 2; return n >= 12 && n % 1 === 0 && h.slice(0, n) === h.slice(n) && have.split(' ').length > 3; };
   const dark = () => {
     const bg = getComputedStyle(document.body).backgroundColor.match(/\d+/g);
     if (bg && bg.length >= 3 && !(bg.length === 4 && bg[3] === '0')) return (Number(bg[0]) + Number(bg[1]) + Number(bg[2])) / 3 < 100;
@@ -211,5 +234,5 @@
     if (!/button--active/.test(cls(b))) b.click();
     return true;
   };
-  window.__hvDom = { tab, shown, all, norm, composer, loggedOut, rows, rowFrom, rowInfo, rowByKey, rowByName, rowTime, counterOf, listBox, searchField, header, openKey, messages, sendButton, click, markRead, put, dark, narrow };
+  window.__hvDom = { tab, shown, all, norm, composer, loggedOut, rows, rowFrom, rowInfo, rowByKey, rowByName, rowTime, counterOf, listBox, searchField, header, openKey, messages, sendButton, click, markRead, said, clear, put, copies, leftover, dark, narrow };
 })();

@@ -1,4 +1,4 @@
-// Скопировано из hivomax/src/{autoreply,broadcast,repeat}.js (HEAD, 1320cc1) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
+// Скопировано из hivomax/src/{autoreply,broadcast,repeat}.js (HEAD, f31eea7) скриптом hivomax-ios/tools/sync-shared.sh. Не править здесь.
 window.__hvSteps = window.__hvSteps || {};
 // The auto-reply's eyes in a Max page (web.max.ru), run by Hivo Max with webview.eval() about
 // once a second until it reports (autoreply.rs). Like broadcast.js it never waits on its own
@@ -307,6 +307,12 @@ window.__hvSteps.broadcast = (job) => {
     c.dispatchEvent(ev);
     if (!ev.defaultPrevented) document.execCommand('delete');
   };
+  // What the Автоповтор of 0.3.32 and older left in a chat: a whole message put in twice and never sent (Max keeps it
+  // with the chat). A person's draft is not that: long halves of several words, the same to the letter.
+  const leftover = (have) => {
+    const h = have.replace(/ /g, ''); const n = h.length / 2;
+    return n >= 12 && n % 1 === 0 && h.slice(0, n) === h.slice(n) && have.split(' ').length > 3;
+  };
   const files = job.files || [];
   // The attachments shown above the message field (Max: «Вложения сообщения»).
   const attachList = (c) => {
@@ -515,7 +521,12 @@ window.__hvSteps.broadcast = (job) => {
       if (!c) return fin('no_composer');
       if (location.href !== s.chatHref) return fin('interrupted');
       // Someone's unsent text in this chat: do not wipe it.
-      if (text(c) || attachItems(c).length) return fin('draft_present');
+      if (text(c) || attachItems(c).length) {
+        if (s.wiped || attachItems(c).length || !leftover(text(c))) return fin('draft_present');
+        s.wiped = true;
+        clearComposer(c); // the field shows it empty only after this script has ended: the text goes in on the next step
+        return go('insert');
+      }
       pasteText(c);
       return go('verify');
     }
@@ -724,7 +735,7 @@ window.__hvSteps.repeat = (job) => {
   const d = new Date();
   const clock = d.getHours() * 60 + d.getMinutes();
   const c = D.composer();
-  const draft = !!(c && norm(c.innerText || c.value));
+  const draft = !!D.said(c);
   const idle = Date.now() - window.__hvaIn;
 
   switch (job.mode) {
@@ -780,7 +791,7 @@ window.__hvSteps.repeat = (job) => {
       const opened = o && o.key === job.key;
       if (s.phase === 'start') {
         if (opened) return go('check');
-        if (draft) return fin('draft_present');
+        if (draft && !D.leftover(D.said(c))) return fin('draft_present'); // Max keeps the left-over with its chat
         const name = ((mem.seen[job.key] || {}).name) || '';
         const r = D.rowByKey(job.key) || (name && D.rowByName(name));
         if (!r) return age > 4000 ? fin('no_chat') : undefined;
@@ -810,18 +821,22 @@ window.__hvSteps.repeat = (job) => {
         if (!opened) return fin('interrupted');
         const f = D.composer();
         if (!f) return age > 6000 ? fin('no_composer') : undefined;
-        if (norm(f.innerText || f.value)) return fin('draft_present');
+        const old = D.said(f);
+        if (old && D.copies(old, norm(s.text)) < 2 && !D.leftover(old)) return fin('draft_present');
         D.put(f, s.text);
         return go('typed');
       }
       if (s.phase === 'typed') {
         const f = D.composer();
         if (!f) return fin('no_composer');
-        const have = norm(f.innerText || f.value); const want = norm(s.text);
+        if (!opened) return fin('interrupted');
+        const have = D.said(f); const want = norm(s.text);
         if (!have) return age > 3000 ? fin('insert_failed') : undefined;
-        if (have !== want && !(want.startsWith(have) && age < 2000)) {
+        if (have !== want) {
           if (age < 2000) return undefined;
-          f.focus(); document.execCommand('selectAll'); document.execCommand('delete');
+          // only our own text is taken out; what a person typed meanwhile stays
+          if (!want.startsWith(have) && !D.copies(have, want)) return fin('draft_present');
+          D.clear(f);
           return fin('insert_failed', { have: have.slice(0, 80) });
         }
         const b = D.sendButton();
